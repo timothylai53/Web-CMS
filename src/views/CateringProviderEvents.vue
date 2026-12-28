@@ -1,6 +1,5 @@
 <template>
   <div class="admin-container">
-    <Navbar />
     
     <div class="admin-content">
       <!-- Modern Hero -->
@@ -135,10 +134,9 @@
 
 <script>
 import { useOrdersStore } from '@/stores/orders'
-import Navbar from '@/components/Navbar.vue'
 
 export default {
-  components: { Navbar },
+  components: {},
   data() {
     return {
       currentDate: new Date(),

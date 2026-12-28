@@ -1,6 +1,5 @@
-﻿<template>
+<template>
   <div class="admin-container">
-    <Navbar />
     
     <div class="admin-content">
       <!-- Modern Hero -->
@@ -514,10 +513,9 @@
 import { useMenuStore } from '@/stores/menu'
 import { useAuthStore } from '@/stores/auth'
 import { menuAPI } from '@/services/api'
-import Navbar from '@/components/Navbar.vue'
 
 export default {
-  components: { Navbar },
+  components: {},
   data() {
     return {
       activeTab: 'packages',

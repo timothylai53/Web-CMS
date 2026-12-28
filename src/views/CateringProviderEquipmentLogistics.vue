@@ -1,6 +1,5 @@
 <template>
   <div class="admin-container">
-    <Navbar />
 
     <main class="admin-content">
       <!-- Header -->
@@ -545,7 +544,6 @@
 <script>
 import { ref, computed, onMounted } from 'vue';
 import api from '@/services/api';
-import Navbar from '@/components/Navbar.vue';
 
 const errorMessage = (error, fallback) => error?.response?.data?.message || fallback;
 
@@ -560,9 +558,7 @@ const toInputDate = (value, withTime = false) => {
 
 export default {
   name: 'CateringProviderEquipmentLogistics',
-  components: {
-    Navbar
-  },
+  components: {},
   setup() {
     const loading = ref(false);
     const saving = ref(false);

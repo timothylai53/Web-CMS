@@ -1,6 +1,5 @@
 <template>
   <div class="admin-container">
-    <Navbar />
     
     <div class="admin-content">
       <!-- Modern Dashboard Hero -->
@@ -152,10 +151,9 @@
 import { useOrdersStore } from '@/stores/orders'
 import { useMenuStore } from '@/stores/menu'
 import { useAuthStore } from '@/stores/auth' // Import Auth Store
-import Navbar from '@/components/Navbar.vue'
 
 export default {
-  components: { Navbar },
+  components: {},
   computed: {
     userName() {
       const authStore = useAuthStore()

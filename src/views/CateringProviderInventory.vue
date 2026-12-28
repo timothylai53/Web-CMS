@@ -1,6 +1,5 @@
 <template>
   <div class="admin-container">
-    <Navbar />
     
     <main class="admin-content">
       <!-- Header -->
@@ -771,15 +770,12 @@
 <script>
 import { ref, computed, onMounted } from 'vue';
 import axios from 'axios';
-import Navbar from '@/components/Navbar.vue';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
 export default {
   name: 'CateringProviderInventory',
-  components: {
-    Navbar
-  },
+  components: {},
   setup() {
     const activeTab = ref('raw-materials');
     const loading = ref(false);

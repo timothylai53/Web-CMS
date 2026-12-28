@@ -1,6 +1,5 @@
 <template>
   <div class="admin-container">
-    <Navbar />
 
     <div class="admin-content">
       <template v-if="!isQuoteEditor">
@@ -519,10 +518,9 @@ import { useAuthStore } from '@/stores/auth'
 import { quotationAPI } from '@/services/api'
 import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
-import Navbar from '@/components/Navbar.vue'
 
 export default {
-  components: { Navbar },
+  components: {},
   data() {
     return {
       filterStatus: 'all',

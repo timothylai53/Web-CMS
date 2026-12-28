@@ -12,7 +12,6 @@
 -->
 <template>
   <div class="admin-container">
-    <Navbar />
     
     <main class="admin-content">
       <header class="page-header">
@@ -654,16 +653,13 @@
 
 <script>
 import axios from 'axios'
-import Navbar from '@/components/Navbar.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
 export default {
   name: 'CateringProviderProfile',
-  components: {
-    Navbar
-  },
+  components: {},
   data() {
     return {
       activeTab: 'branding',

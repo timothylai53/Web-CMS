@@ -1,6 +1,5 @@
 <template>
   <div class="admin-container">
-    <Navbar />
     
     <div class="admin-content">
       <!-- Hero Section -->
@@ -160,11 +159,10 @@
 <script>
 import { useOrdersStore } from '@/stores/orders'
 import { useAuthStore } from '@/stores/auth'
-import Navbar from '@/components/Navbar.vue'
 import jsPDF from 'jspdf'
 
 export default {
-  components: { Navbar },
+  components: {},
   data() {
     return {
       dateFrom: '',
