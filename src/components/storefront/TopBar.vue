@@ -135,7 +135,8 @@ export default {
       return [
         { to: '/quotations', label: 'My quotations', icon: 'file-text', count: this.quotesToReview },
         { to: '/orders', label: 'My orders', icon: 'receipt', count: 0 },
-        { to: '/chat', label: 'Messages', icon: 'chat', count: this.unreadMessages }
+        { to: '/chat', label: 'Messages', icon: 'chat', count: this.unreadMessages },
+        { to: '/account', label: 'My account', icon: 'user', count: 0 }
       ]
     }
   },

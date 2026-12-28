@@ -132,6 +132,7 @@ The API tests add "Test Biz" caterers to the database; run `npm run seed` again 
 | My orders (cancel, review) | `/orders` | customers |
 | Payment / confirmation | `/payment`, `/payment/success/:orderId` | customers |
 | Messages | `/chat` | customers |
+| My account (details, password) | `/account` | customers |
 
 Old links (`/home`, `/menu`, `/cart`, `/checkout`) redirect to the new pages. Providers and super
 admins use their dashboards under `/provider/*` and `/superadmin/*`.

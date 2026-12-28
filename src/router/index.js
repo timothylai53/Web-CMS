@@ -30,6 +30,7 @@ import PackagePage from '@/views/storefront/PackagePage.vue'
 import Payment from '@/views/Payment.vue'
 import PaymentSuccess from '@/views/PaymentSuccess.vue'
 import Orders from '@/views/Orders.vue'
+import Account from '@/views/Account.vue'
 import Quotations from '@/views/Quotations.vue'
 
 // Catering Provider Views (renamed from Admin)
@@ -104,12 +105,14 @@ const routes = [
       { path: 'orders', name: 'Orders', component: Orders, meta: customerOnly },
       { path: 'payment', name: 'Payment', component: Payment, meta: customerOnly },
       { path: 'payment/success/:orderId', name: 'PaymentSuccess', component: PaymentSuccess, meta: customerOnly },
-      { path: 'chat', name: 'Chat', component: Chat, meta: { ...customerOnly, hideFooter: true } }
+      { path: 'chat', name: 'Chat', component: Chat, meta: { ...customerOnly, hideFooter: true } },
+      { path: 'account', name: 'Account', component: Account, meta: customerOnly }
     ]
   },
 
   // Old customer URLs
   { path: '/home', redirect: '/' },
+  { path: '/profile', redirect: '/account' },
   {
     path: '/menu',
     redirect: to => ({ path: to.query.providerId ? `/caterers/${to.query.providerId}` : '/caterers', query: {} })
