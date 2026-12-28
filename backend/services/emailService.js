@@ -1,4 +1,5 @@
 import sgMail from '@sendgrid/mail';
+import { escapeHtml } from '../utils/errors.js';
 
 // 🎯 将底层发送逻辑封装好，在执行的瞬间读取环境变量
 const safeSend = async (message) => {
@@ -72,11 +73,11 @@ export const sendQuotationStatusEmail = async ({
     html: `
       <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #0f172a;">
         <h2 style="margin-bottom: 8px;">Quotation Update</h2>
-        <p>Hi ${customerName || 'Customer'},</p>
-        <p>Your quotation <strong>${quotationId || '-'}</strong> has been updated.</p>
+        <p>Hi ${escapeHtml(customerName || 'Customer')},</p>
+        <p>Your quotation <strong>${escapeHtml(quotationId || '-')}</strong> has been updated.</p>
         <ul>
           <li><strong>Status:</strong> ${statusText}</li>
-          <li><strong>Provider:</strong> ${providerName || '-'}</li>
+          <li><strong>Provider:</strong> ${escapeHtml(providerName || '-')}</li>
           <li><strong>Quoted Amount:</strong> ${amountText}</li>
         </ul>
         <p>Please log in to your account to review full details.</p>
@@ -105,8 +106,8 @@ export const sendOrderCreatedEmails = async ({
       html: `
         <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #0f172a;">
           <h2 style="margin-bottom: 8px;">Order Confirmation</h2>
-          <p>Hi ${customerName || 'Customer'},</p>
-          <p>Your order <strong>${orderNumber || '-'}</strong> has been placed successfully.</p>
+          <p>Hi ${escapeHtml(customerName || 'Customer')},</p>
+          <p>Your order <strong>${escapeHtml(orderNumber || '-')}</strong> has been placed successfully.</p>
           <ul>
             <li><strong>Event Date:</strong> ${eventDateText}</li>
             <li><strong>Total Amount:</strong> RM ${amountText}</li>
@@ -122,8 +123,8 @@ export const sendOrderCreatedEmails = async ({
       html: `
         <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #0f172a;">
           <h2 style="margin-bottom: 8px;">New Order Received</h2>
-          <p>Hi ${providerName || 'Provider'},</p>
-          <p>A new order <strong>${orderNumber || '-'}</strong> has been placed.</p>
+          <p>Hi ${escapeHtml(providerName || 'Provider')},</p>
+          <p>A new order <strong>${escapeHtml(orderNumber || '-')}</strong> has been placed.</p>
           <ul>
             <li><strong>Event Date:</strong> ${eventDateText}</li>
             <li><strong>Total Amount:</strong> RM ${amountText}</li>
@@ -158,12 +159,12 @@ export const sendOrderStatusEmail = async ({
     html: `
       <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #0f172a;">
         <h2 style="margin-bottom: 8px;">Order Update</h2>
-        <p>Hi ${customerName || 'Customer'},</p>
-        <p>Your order <strong>${orderNumber || '-'}</strong> has an update:</p>
+        <p>Hi ${escapeHtml(customerName || 'Customer')},</p>
+        <p>Your order <strong>${escapeHtml(orderNumber || '-')}</strong> has an update:</p>
         <ul>
-          ${status ? `<li><strong>Order Status:</strong> ${status}</li>` : ''}
-          ${paymentStatus ? `<li><strong>Payment Status:</strong> ${paymentStatus}</li>` : ''}
-          ${deliveryStatus ? `<li><strong>Delivery Status:</strong> ${deliveryStatus}</li>` : ''}
+          ${status ? `<li><strong>Order Status:</strong> ${escapeHtml(status)}</li>` : ''}
+          ${paymentStatus ? `<li><strong>Payment Status:</strong> ${escapeHtml(paymentStatus)}</li>` : ''}
+          ${deliveryStatus ? `<li><strong>Delivery Status:</strong> ${escapeHtml(deliveryStatus)}</li>` : ''}
         </ul>
       </div>
     `
@@ -182,7 +183,7 @@ export const sendPasswordResetEmail = async ({ to, fullName, resetToken }) => {
     html: `
       <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #0f172a;">
         <h2 style="margin-bottom: 8px;">Password Reset Request</h2>
-        <p>Hi ${fullName || 'User'},</p>
+        <p>Hi ${escapeHtml(fullName || 'User')},</p>
         <p>We received a request to reset your password.</p>
         <p>
           <a href="${resetLink}" style="display: inline-block; padding: 10px 14px; background: #2563eb; color: #ffffff; border-radius: 8px; text-decoration: none; font-weight: 600;">

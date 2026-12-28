@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
+import { getSystemConfig } from '../models/SystemConfig.js';
 
 /**
  * Authentication Middleware
@@ -27,6 +28,10 @@ export const authenticate = async (req, res, next) => {
 
     if (user.isActive === false) {
       return res.status(403).json({ message: 'Your account has been deactivated. Please contact support.' });
+    }
+
+    if (user.role !== 'superadmin' && (await getSystemConfig()).maintenanceMode) {
+      return res.status(503).json({ message: 'The system is under maintenance. Please try again later.' });
     }
 
     req.user = {

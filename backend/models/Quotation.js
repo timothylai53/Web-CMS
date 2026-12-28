@@ -40,7 +40,8 @@ const quotationSchema = new mongoose.Schema({
   location: String,
   numberOfGuests: {
     type: Number,
-    required: true
+    required: [true, 'Number of guests is required'],
+    min: [1, 'Number of guests must be at least 1']
   },
   eventType: String,
   selectedFoods: [String],
@@ -57,6 +58,7 @@ const quotationSchema = new mongoose.Schema({
   },
   quotedAmount: {
     type: Number,
+    min: [0, 'Quoted amount cannot be negative'],
     default: null
   },
   adminNotes: {

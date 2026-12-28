@@ -226,16 +226,16 @@ export default {
     chatUnreadCount() {
       const chatStore = useChatStore()
       return chatStore.unreadCount
-    }
-  },
-  pendingQuotationsCount() {
+    },
+    pendingQuotationsCount() {
       const authStore = useAuthStore()
       if (!authStore.isCateringProvider) return 0
-      
+
       const quotationsStore = useQuotationsStore()
       // 过滤出 status 为 'pending' 的请求数量
       return quotationsStore.allQuotations.filter(q => q.status === 'pending').length
-    },
+    }
+  },
   methods: {
     logout() {
       const authStore = useAuthStore()

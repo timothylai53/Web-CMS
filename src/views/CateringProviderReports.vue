@@ -189,7 +189,8 @@ export default {
       return this.filteredOrders.length
     },
     averageOrderValue() {
-      return this.totalOrders > 0 ? this.totalSales / this.totalOrders : 0
+      const billableOrders = this.filteredOrders.filter(o => o.status !== 'cancelled').length
+      return billableOrders > 0 ? this.totalSales / billableOrders : 0
     },
     completedOrders() {
       return this.filteredOrders.filter(o => o.status === 'completed').length
@@ -203,7 +204,7 @@ export default {
     },
     topPackages() {
       const packages = {}
-      this.filteredOrders.forEach(order => {
+      this.filteredOrders.filter(order => order.status !== 'cancelled').forEach(order => {
         const pkgName = order.packageName || 'Unknown Package'
         if (!packages[pkgName]) {
           packages[pkgName] = { name: pkgName, count: 0, revenue: 0 }

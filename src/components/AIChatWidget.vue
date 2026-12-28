@@ -122,7 +122,14 @@ export default {
     },
     formatMessage(text) {
       if (!text) return '';
-      let formatted = text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+      // Escape first: replies can quote provider-written text (package names etc.)
+      let formatted = String(text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+      formatted = formatted.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
       formatted = formatted.replace(/\n/g, '<br>');
       return formatted;
     }

@@ -3,11 +3,17 @@ import multer from 'multer';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
+import crypto from 'crypto';
+import mongoose from 'mongoose';
 import Quotation from '../models/Quotation.js';
+import User from '../models/User.js';
+import { Package } from '../models/Menu.js';
 import { authenticate, isAdmin } from '../middleware/auth.js';
 import { sendEmail, sendQuotationStatusEmail } from '../services/emailService.js';
+import { sendError, validateObjectId, escapeHtml } from '../utils/errors.js';
 
 const router = express.Router();
+router.param('id', validateObjectId);
 
 const PACKAGE_POPULATE_FIELDS = 'name price discountEnabled discountMinPax discountedPrice waitersAvailable waiterQuantity waiterFee venueAvailable venueFee';
 
@@ -54,8 +60,8 @@ if (!fs.existsSync(quotationUploadsDir)) {
 const quotationPdfStorage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, quotationUploadsDir),
   filename: (req, file, cb) => {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
-    cb(null, `quotation-${uniqueSuffix}.pdf`);
+    // 128-bit random name: quotation PDF links cannot be guessed
+    cb(null, `quotation-${crypto.randomBytes(16).toString('hex')}.pdf`);
   }
 });
 
@@ -87,13 +93,40 @@ router.post('/upload-pdf', authenticate, isAdmin, uploadQuotationPdf.single('pdf
       fileName: req.file.originalname || req.file.filename
     });
   } catch (error) {
-    return res.status(500).json({ message: 'Server error', error: error.message });
+    return sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
-// Create quotation request
+// Create quotation request (customers only)
 router.post('/', authenticate, async (req, res) => {
   try {
+    if (req.user.role !== 'customer') {
+      return res.status(403).json({ message: 'Only customers can request quotations' });
+    }
+
+    const { providerId, packageId, eventDate } = req.body;
+    if (!mongoose.Types.ObjectId.isValid(providerId)) {
+      return res.status(400).json({ message: 'A valid catering provider is required' });
+    }
+    const provider = await User.findOne({ _id: providerId, role: 'cateringProvider', approvalStatus: 'approved', isActive: true }).select('_id');
+    if (!provider) {
+      return res.status(400).json({ message: 'This catering provider is not available' });
+    }
+    if (packageId) {
+      if (!mongoose.Types.ObjectId.isValid(packageId) || !(await Package.exists({ _id: packageId, providerId }))) {
+        return res.status(400).json({ message: 'Package does not belong to this provider' });
+      }
+    }
+    const date = new Date(eventDate);
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    if (!eventDate || Number.isNaN(date.getTime())) {
+      return res.status(400).json({ message: 'A valid event date is required' });
+    }
+    if (date < startOfToday) {
+      return res.status(400).json({ message: 'Event date cannot be in the past' });
+    }
+
     const quotation = new Quotation({
       ...pick(req.body, CUSTOMER_CREATE_FIELDS),
       userId: req.user.userId,
@@ -118,11 +151,11 @@ router.post('/', authenticate, async (req, res) => {
         html: `
           <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #0f172a;">
             <h2 style="margin-bottom: 8px;">Quotation Request Received</h2>
-            <p>Hi ${customerName},</p>
+            <p>Hi ${escapeHtml(customerName)},</p>
             <p>Your quotation request <strong>${populatedQuotation?.quotationId || '-'}</strong> has been submitted successfully.</p>
             <ul>
               <li><strong>Status:</strong> PENDING</li>
-              <li><strong>Provider:</strong> ${providerName}</li>
+              <li><strong>Provider:</strong> ${escapeHtml(providerName)}</li>
             </ul>
             <p>We will notify you once the quotation is reviewed.</p>
           </div>
@@ -135,10 +168,10 @@ router.post('/', authenticate, async (req, res) => {
         html: `
           <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #0f172a;">
             <h2 style="margin-bottom: 8px;">New Quotation Request</h2>
-            <p>Hi ${providerName},</p>
+            <p>Hi ${escapeHtml(providerName)},</p>
             <p>A new quotation request <strong>${populatedQuotation?.quotationId || '-'}</strong> has been submitted.</p>
             <ul>
-              <li><strong>Customer:</strong> ${customerName}</li>
+              <li><strong>Customer:</strong> ${escapeHtml(customerName)}</li>
               <li><strong>Status:</strong> PENDING</li>
             </ul>
             <p>Please log in to review and prepare the quotation.</p>
@@ -152,7 +185,7 @@ router.post('/', authenticate, async (req, res) => {
       quotation: populatedQuotation 
     });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -165,7 +198,7 @@ router.get('/my-quotations', authenticate, async (req, res) => {
       .sort({ createdAt: -1 });
     res.json(quotations);
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -201,7 +234,7 @@ router.get('/', authenticate, async (req, res) => {
       
     res.json(quotations);
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -226,7 +259,7 @@ router.get('/:id', authenticate, async (req, res) => {
 
     res.json(quotation);
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -269,7 +302,7 @@ router.put('/:id', authenticate, isAdmin, async (req, res) => {
 
     res.json({ message: 'Quotation updated', quotation });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -311,7 +344,7 @@ router.put('/:id/accept', authenticate, async (req, res) => {
 
     res.json({ message: 'Quotation accepted', quotation: updatedQuotation });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -327,6 +360,10 @@ router.put('/:id/reject', authenticate, async (req, res) => {
     // Verify user owns this quotation
     if (quotation.userId.toString() !== req.user.userId) {
       return res.status(403).json({ message: 'Not authorized to reject this quotation' });
+    }
+
+    if (['accepted', 'rejected'].includes(quotation.status)) {
+      return res.status(400).json({ message: `This quotation has already been ${quotation.status}` });
     }
 
     // Update status to rejected
@@ -348,7 +385,7 @@ router.put('/:id/reject', authenticate, async (req, res) => {
 
     res.json({ message: 'Quotation rejected', quotation: updatedQuotation });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -361,7 +398,7 @@ router.delete('/:id', authenticate, isAdmin, async (req, res) => {
     await quotation.deleteOne();
     res.json({ message: 'Quotation deleted' });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 

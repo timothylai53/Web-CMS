@@ -76,12 +76,33 @@ mongoose.connect(MONGODB_URI)
     process.exit(1);
   });
 
+// Unknown API routes -> JSON 404
+app.use('/api', (req, res) => {
+  res.status(404).json({ message: `Route not found: ${req.method} ${req.originalUrl}` });
+});
+
 // Error handling middleware
 app.use((err, req, res, next) => {
+  // Malformed JSON body
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({ message: 'Invalid JSON in request body' });
+  }
+  if (err.type === 'entity.too.large') {
+    return res.status(413).json({ message: 'Request is too large' });
+  }
+  // Upload problems: file too big, wrong field, or rejected by a fileFilter
+  if (err.name === 'MulterError') {
+    const message = err.code === 'LIMIT_FILE_SIZE' ? 'File is too large' : err.message;
+    return res.status(400).json({ message });
+  }
+  if (/only .* allowed|file type not allowed/i.test(err.message || '')) {
+    return res.status(400).json({ message: err.message });
+  }
+
   console.error(err.stack);
-  res.status(500).json({ 
-    message: 'Something went wrong!', 
-    error: process.env.NODE_ENV === 'development' ? err.message : undefined 
+  res.status(500).json({
+    message: 'Something went wrong!',
+    error: process.env.NODE_ENV === 'development' ? err.message : undefined
   });
 });
 

@@ -3,23 +3,29 @@ import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import User from '../models/User.js';
 import { sendPasswordResetEmail } from '../services/emailService.js';
+import { PRIVATE_FIELDS } from '../models/User.js';
+import { sendError, isValidDocumentData } from '../utils/errors.js';
+import { getSystemConfig } from '../models/SystemConfig.js';
+import { recordLogin } from '../models/LoginLog.js';
 
 const router = express.Router();
+
+// Strings only: blocks NoSQL operator injection such as { "$ne": null }
+const asString = (value) => (typeof value === 'string' ? value.trim() : '');
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // Register
 router.post('/register', async (req, res) => {
   try {
     const { 
-      username, email, password, role, fullName, phone, address, businessName,
+      fullName, phone, address, businessName,
       businessRegistration, foodLicense, bankStatement, halalCertificate 
     } = req.body;
-
-    console.log('Registration attempt:', { 
-      username, 
-      email, 
-      role, 
-      hasDocs: !!(businessRegistration && foodLicense && bankStatement && halalCertificate)
-    });
+    const username = asString(req.body.username);
+    const email = asString(req.body.email).toLowerCase();
+    const password = typeof req.body.password === 'string' ? req.body.password : '';
+    const role = req.body.role;
 
     // Only customer and provider accounts can be self-registered.
     // Superadmin accounts are created via seed.js, never through the API.
@@ -27,6 +33,35 @@ router.post('/register', async (req, res) => {
     const safeRole = role || 'customer';
     if (!allowedRoles.includes(safeRole)) {
       return res.status(400).json({ message: 'Invalid role' });
+    }
+
+    if (!username || !email || !password) {
+      return res.status(400).json({ message: 'Username, email and password are required' });
+    }
+    if (!EMAIL_PATTERN.test(email)) {
+      return res.status(400).json({ message: 'Please enter a valid email address' });
+    }
+    if (password.length < 6) {
+      return res.status(400).json({ message: 'Password must be at least 6 characters long' });
+    }
+
+    // Super admin switches in System Settings
+    const config = await getSystemConfig();
+    if (config.maintenanceMode) {
+      return res.status(503).json({ message: 'The system is under maintenance. Please try again later.' });
+    }
+    if (!config.registrationEnabled) {
+      return res.status(403).json({ message: 'New registrations are currently closed.' });
+    }
+    if (safeRole === 'cateringProvider' && !config.providerRegistrationEnabled) {
+      return res.status(403).json({ message: 'Catering provider applications are currently closed.' });
+    }
+
+    if (safeRole === 'cateringProvider' && !asString(businessName)) {
+      return res.status(400).json({ message: 'Business name is required for catering providers' });
+    }
+    if (![businessRegistration, foodLicense, bankStatement, halalCertificate].every(isValidDocumentData)) {
+      return res.status(400).json({ message: 'Documents must be PDF, JPG or PNG files' });
     }
 
     // Check if user exists
@@ -52,9 +87,8 @@ router.post('/register', async (req, res) => {
     });
 
     await user.save();
-    console.log('User saved successfully:', user._id);
 
-    // Generate token (only for customers, providers need approval)
+    // Token is returned for customers; providers cannot use it until approved
     const token = jwt.sign(
       { userId: user._id, role: user.role },
       process.env.JWT_SECRET,
@@ -77,26 +111,42 @@ router.post('/register', async (req, res) => {
     });
   } catch (error) {
     console.error('Registration error:', error);
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
 // Login
 router.post('/login', async (req, res) => {
+  const email = asString(req.body?.email).toLowerCase();
+  const ip = req.ip || '';
   try {
-    const { email, password } = req.body;
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+    if (!email || !password) {
+      return res.status(400).json({ message: 'Email and password are required' });
+    }
 
     // Find user
     const user = await User.findOne({ email });
     if (!user) {
+      await recordLogin({ email, success: false, reason: 'Unknown email', ip });
       return res.status(401).json({ message: 'Invalid credentials' });
     }
 
     // Check password
     const isMatch = await user.comparePassword(password);
     if (!isMatch) {
+      await recordLogin({ email, userId: user._id, role: user.role, success: false, reason: 'Wrong password', ip });
       return res.status(401).json({ message: 'Invalid credentials' });
     }
+
+    const config = await getSystemConfig();
+    if (config.maintenanceMode && user.role !== 'superadmin') {
+      await recordLogin({ email, userId: user._id, role: user.role, success: false, reason: 'Maintenance mode', ip });
+      return res.status(503).json({ message: 'The system is under maintenance. Please try again later.' });
+    }
+
+    await recordLogin({ email, userId: user._id, role: user.role, success: true, ip });
 
     // Generate token
     const token = jwt.sign(
@@ -123,7 +173,7 @@ router.post('/login', async (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -137,7 +187,7 @@ router.get('/verify', async (req, res) => {
     }
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(decoded.userId).select('-password');
+    const user = await User.findById(decoded.userId).select(PRIVATE_FIELDS);
 
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
@@ -196,7 +246,7 @@ router.post('/forgot-password', async (req, res) => {
     });
   } catch (error) {
     console.error('Forgot password error:', error);
-    return res.status(500).json({ message: 'Server error', error: error.message });
+    return sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -233,7 +283,7 @@ router.post('/reset-password', async (req, res) => {
     return res.json({ message: 'Password has been reset successfully' });
   } catch (error) {
     console.error('Reset password error:', error);
-    return res.status(500).json({ message: 'Server error', error: error.message });
+    return sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -248,7 +298,7 @@ router.get('/providers', async (req, res) => {
     
     res.json(providers);
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 

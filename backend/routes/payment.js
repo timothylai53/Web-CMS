@@ -3,8 +3,10 @@ import Stripe from 'stripe';
 import User from '../models/User.js';
 import { authenticate } from '../middleware/auth.js';
 import { computeOrderTotal, toCents, loadPayableQuotation } from '../services/pricing.js';
+import { sendError, validateObjectId } from '../utils/errors.js';
 
 const router = express.Router();
+router.param('id', validateObjectId);
 
 // Stripe is created lazily so the key is read after dotenv has loaded,
 // and so the server still starts when no Stripe key is configured.
@@ -50,7 +52,7 @@ router.post('/create-payment-intent', authenticate, async (req, res) => {
     });
   } catch (error) {
     console.error('Stripe Error:', error.message);
-    res.status(error.status || 500).json({ message: error.message, error: error.message });
+    sendError(res, error);
   }
 });
 
@@ -69,7 +71,7 @@ router.get('/:id', async (req, res) => {
 
   } catch (error) {
     console.error('Error fetching provider:', error);
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 

@@ -160,13 +160,13 @@
           <div v-if="wantsVenue" class="venue-cost-note">
             Venue add-on: RM {{ venueAddonTotal.toFixed(2) }}
           </div>
-          
+
           <div v-if="wantsVenue && selectedPackage.venues && selectedPackage.venues.length > 0" class="venue-selection-area">
             <h4 style="margin: 20px 0 10px; font-size: 14px; color: #475569;">Select Your Preferred Venue:</h4>
             <div class="selection-grid">
-              <label 
-                v-for="(venue, index) in selectedPackage.venues" 
-                :key="'venue-'+index" 
+              <label
+                v-for="(venue, index) in selectedPackage.venues"
+                :key="'venue-'+index"
                 class="selection-card venue-card"
                 :class="{ selected: selectedVenue === venue.name }"
               >
@@ -185,6 +185,38 @@
                 </div>
               </label>
             </div>
+          </div>
+        </div>
+
+        <!-- Event Details -->
+        <div class="form-section">
+          <div class="section-header">
+            <div class="section-icon"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
+                fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                <line x1="16" y1="2" x2="16" y2="6" />
+                <line x1="8" y1="2" x2="8" y2="6" />
+                <line x1="3" y1="10" x2="21" y2="10" />
+              </svg></div>
+            <div>
+              <h3>Event Details</h3>
+              <p class="section-subtitle">When and where is your event?</p>
+            </div>
+          </div>
+          <div class="event-details-grid">
+            <label class="event-field">
+              <span>Event Date *</span>
+              <input type="date" v-model="eventDate" :min="minEventDate" class="event-input" required />
+            </label>
+            <label class="event-field">
+              <span>Event Time *</span>
+              <input type="time" v-model="eventTime" class="event-input" required />
+            </label>
+            <label class="event-field event-field-wide">
+              <span>Event Location *</span>
+              <input type="text" v-model.trim="eventLocation" maxlength="300" placeholder="Full address of the event"
+                class="event-input" required />
+            </label>
           </div>
         </div>
 
@@ -260,7 +292,7 @@
               </div>
             </template>
           </div>
-        
+
         </div>
 
         <!-- Rice Selection -->
@@ -588,6 +620,9 @@ export default {
       wantsVenue: false,
       selectedVenue: null,
       remark: "",
+      eventDate: "",
+      eventTime: "12:00",
+      eventLocation: "",
       notification: {
         show: false,
         message: '',
@@ -705,6 +740,11 @@ export default {
     },
     isSelectedLumpSum() {
       return this.isLumpSumPackage(this.selectedPackage)
+    },
+    minEventDate() {
+      // Today in the user's local timezone (YYYY-MM-DD)
+      const now = new Date()
+      return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
     },
     isDiscountApplied() {
       if (!this.selectedPackage || !this.hasPackageDiscount) return false
@@ -852,8 +892,26 @@ export default {
         this.showNotification("Please select a package first.", "error")
         return
       }
-      if (!this.numberOfPax || this.numberOfPax < 1) {
+      if (!Number.isInteger(this.numberOfPax) || this.numberOfPax < 1) {
         this.showNotification("Please enter number of guests.", "error")
+        return
+      }
+      const minPax = Number(this.selectedPackage.minPax) || 1
+      const maxPax = Number(this.selectedPackage.maxPax) || 0
+      if (!this.isSelectedLumpSum && this.numberOfPax < minPax) {
+        this.showNotification(`This package requires at least ${minPax} guests.`, "error")
+        return
+      }
+      if (maxPax && this.numberOfPax > maxPax) {
+        this.showNotification(`This package serves at most ${maxPax} guests.`, "error")
+        return
+      }
+      if (!this.eventDate || !this.eventTime || !this.eventLocation) {
+        this.showNotification("Please enter the event date, time and location.", "error")
+        return
+      }
+      if (this.eventDate < this.minEventDate) {
+        this.showNotification("Event date cannot be in the past.", "error")
         return
       }
 
@@ -883,9 +941,9 @@ export default {
            this.showNotification("Please select a specific venue from the options.", "error")
            return;
         }
-        
-        const venueSelectionText = this.wantsVenue && this.selectedVenue 
-          ? `Yes (Selected: ${this.selectedVenue})` 
+
+        const venueSelectionText = this.wantsVenue && this.selectedVenue
+          ? `Yes (Selected: ${this.selectedVenue})`
           : (this.wantsVenue ? 'Yes' : 'No');
 
         itemsSummary.push(
@@ -934,10 +992,9 @@ ${this.remark || 'No special requests'}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━
 Note: Customer is requesting a custom quotation. Please review their requirements and provide a customized price quote.`,
-        // Default event details - customer will confirm later
-        eventDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-        eventTime: '12:00',
-        location: 'To be confirmed with quotation'
+        eventDate: this.eventDate,
+        eventTime: this.eventTime,
+        location: this.eventLocation
       }
 
       try {
@@ -957,6 +1014,9 @@ Note: Customer is requesting a custom quotation. Please review their requirement
         this.wantsWaiters = false
         this.wantsVenue = false
         this.remark = ""
+        this.eventDate = ""
+        this.eventTime = "12:00"
+        this.eventLocation = ""
 
         // Navigate to quotations page after 2 seconds
         setTimeout(() => {
@@ -1009,6 +1069,48 @@ Note: Customer is requesting a custom quotation. Please review their requirement
 </script>
 
 <style scoped>
+.event-details-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.event-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.event-field-wide {
+  grid-column: 1 / -1;
+}
+
+.event-input {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  font-size: 15px;
+  font-family: inherit;
+  background: #fff;
+  box-sizing: border-box;
+}
+
+.event-input:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+@media (max-width: 640px) {
+  .event-details-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Layout & Container */
 .menu-page {
   display: flex;

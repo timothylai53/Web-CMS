@@ -22,7 +22,8 @@ const userSchema = new mongoose.Schema({
     required: true,
     unique: true,
     lowercase: true,
-    trim: true
+    trim: true,
+    match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Please enter a valid email address']
   },
   password: {
     type: String,
@@ -251,5 +252,8 @@ userSchema.pre('save', async function(next) {
 userSchema.methods.comparePassword = async function(candidatePassword) {
   return await bcrypt.compare(candidatePassword, this.password);
 };
+
+// Fields that must never be sent to the browser
+export const PRIVATE_FIELDS = '-password -resetPasswordTokenHash -resetPasswordExpiresAt';
 
 export default mongoose.model('User', userSchema);

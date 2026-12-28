@@ -135,7 +135,6 @@
 
 <script>
 import { useOrdersStore } from '@/stores/orders'
-import { useAuthStore } from '@/stores/auth'
 import Navbar from '@/components/Navbar.vue'
 
 export default {
@@ -303,13 +302,8 @@ export default {
   },
   async mounted() {
     const ordersStore = useOrdersStore()
-    const authStore = useAuthStore()
-    // Explicitly pass provider ID to ensure we only get this provider's orders
-    if (authStore.user?.id) {
-        await ordersStore.fetchProviderOrders(authStore.user.id)
-    } else {
-        await ordersStore.fetchAllOrders()
-    }
+    // The backend scopes /orders to the logged-in provider
+    await ordersStore.fetchAllOrders()
   }
 }
 </script>

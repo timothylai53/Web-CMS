@@ -228,7 +228,9 @@ const routes = [
     name: 'SuperAdminSettings', 
     component: SuperAdminSettings,
     meta: { requiresAuth: true, role: 'superadmin' }
-  }
+  },
+  // Unknown URLs go back to the landing page
+  { path: '/:pathMatch(.*)*', redirect: '/' }
 ]
 
 const router = createRouter({

@@ -1,7 +1,7 @@
 <template>
   <div class="admin-container">
     <Navbar />
-    
+
     <div class="main-content">
       <header class="page-header">
         <div class="header-content">
@@ -11,7 +11,7 @@
       </header>
 
       <div class="settings-grid">
-        
+
         <!-- Platform Status Card -->
         <div class="settings-card status-card">
           <div class="card-header">
@@ -21,15 +21,15 @@
           <div class="card-body">
             <div class="info-row">
               <span class="label">Version</span>
-              <span class="value">v1.2.0 (Stable)</span>
+              <span class="value">v1.2.0 (Local)</span>
             </div>
             <div class="info-row">
               <span class="label">Environment</span>
-              <span class="value">Production</span>
+              <span class="value">Local Development</span>
             </div>
             <div class="info-row">
               <span class="label">Database Status</span>
-              <span class="value success">Connected (MongoDB Atlas)</span>
+              <span :class="['value', serverOnline ? 'success' : 'error']">{{ serverOnline === null ? 'Checking...' : (serverOnline ? 'Connected (Local MongoDB)' : 'Server unreachable') }}</span>
             </div>
              <div class="info-row">
               <span class="label">Server Time</span>
@@ -45,7 +45,7 @@
             <p>Manage access control and features</p>
           </div>
           <div class="card-body">
-            
+
             <div class="setting-item">
               <div class="setting-info">
                 <h4>Maintenance Mode</h4>
@@ -67,7 +67,7 @@
                 <span class="slider round"></span>
               </label>
             </div>
-            
+
              <div class="setting-item">
               <div class="setting-info">
                 <h4>Provider Registration</h4>
@@ -91,30 +91,30 @@
           <div class="card-body actions-body">
             <div class="action-row">
               <div class="action-info">
-                <h4>Clear System Cache</h4>
-                <p>Remove temporary files and cached data.</p>
+                <h4>Clean Up Stale Data</h4>
+                <p>Clear expired password-reset tokens and login logs older than 30 days.</p>
               </div>
-              <button class="btn-action secondary" @click="clearCache">
+              <button class="btn-action secondary" @click="clearCache" :disabled="cleaningUp">
                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                 Clear Cache
+                 {{ cleaningUp ? 'Cleaning...' : 'Clean Up' }}
               </button>
             </div>
 
              <div class="action-row">
               <div class="action-info">
                 <h4>Export User Data</h4>
-                <p>Download a CSV of all user records.</p>
+                <p>Download a CSV of all customer and provider accounts.</p>
               </div>
               <button class="btn-action primary" @click="exportData">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                 Export CSV
               </button>
             </div>
-            
+
              <div class="action-row danger">
               <div class="action-info">
-                <h4>System Logs</h4>
-                <p>View error logs and access attempts.</p>
+                <h4>Login Logs</h4>
+                <p>View recent successful and failed sign-in attempts.</p>
               </div>
               <button class="btn-action outline" @click="viewLogs">
                 View Logs
@@ -128,9 +128,45 @@
 
     </div>
 
+    <!-- Login Logs Modal -->
+    <div v-if="showLogs" class="logs-overlay" @click.self="showLogs = false">
+      <div class="logs-modal">
+        <div class="logs-header">
+          <h3>Login Logs</h3>
+          <button class="logs-close" @click="showLogs = false">&times;</button>
+        </div>
+        <div class="logs-body">
+          <p v-if="logsLoading" class="logs-empty">Loading...</p>
+          <p v-else-if="logs.length === 0" class="logs-empty">No login attempts recorded yet.</p>
+          <table v-else class="logs-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Result</th>
+                <th>IP</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="log in logs" :key="log._id">
+                <td>{{ new Date(log.createdAt).toLocaleString() }}</td>
+                <td>{{ log.email || '-' }}</td>
+                <td>{{ log.role || '-' }}</td>
+                <td>
+                  <span :class="['log-result', log.success ? 'ok' : 'fail']">{{ log.success ? 'Success' : (log.reason || 'Failed') }}</span>
+                </td>
+                <td>{{ log.ip || '-' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
     <!-- Toast Notification -->
     <div v-if="showToast" class="toast-notification">
-      Settings Saved Successfully
+      {{ toastMessage }}
     </div>
   </div>
 </template>
@@ -153,12 +189,19 @@ export default {
       },
       currentTime: '',
       timer: null,
-      showToast: false
+      showToast: false,
+      toastMessage: 'Settings Saved Successfully',
+      serverOnline: null,
+      cleaningUp: false,
+      showLogs: false,
+      logsLoading: false,
+      logs: []
     }
   },
   mounted() {
     this.loadConfig()
     this.startClock()
+    this.checkServer()
   },
   beforeUnmount() {
     if (this.timer) clearInterval(this.timer)
@@ -181,36 +224,191 @@ export default {
         console.error('Error loading config:', error)
       }
     },
+    async checkServer() {
+      try {
+        await api.get('/health')
+        this.serverOnline = true
+      } catch (error) {
+        this.serverOnline = false
+      }
+    },
+    toast(message) {
+      this.toastMessage = message
+      this.showToast = true
+      setTimeout(() => {
+        this.showToast = false
+      }, 3000)
+    },
     async saveConfig() {
       try {
-        await api.put('/admin/config', this.config)
-        this.showToast = true
-        setTimeout(() => {
-          this.showToast = false
-        }, 3000)
+        const response = await api.put('/admin/config', this.config)
+        if (response.data?.config) {
+          this.config = { ...this.config, ...response.data.config }
+        }
+        this.toast('Settings Saved Successfully')
       } catch (error) {
         console.error('Error saving config:', error)
-        alert('Failed to save settings')
+        alert(error.response?.data?.message || 'Failed to save settings')
+        await this.loadConfig()
       }
     },
-    clearCache() {
-      if (confirm('Clear all system cache? This might affect performance temporarily.')) {
-        // Mock action
-         setTimeout(() => alert('Cache cleared successfully'), 500)
+    async clearCache() {
+      if (!confirm('Clear expired password-reset tokens and login logs older than 30 days?')) return
+      this.cleaningUp = true
+      try {
+        const { data } = await api.post('/admin/maintenance/cleanup')
+        this.toast(`Cleanup complete: ${data.expiredResetTokensCleared} expired tokens, ${data.oldLogsDeleted} old logs removed`)
+      } catch (error) {
+        console.error('Error running cleanup:', error)
+        alert(error.response?.data?.message || 'Cleanup failed')
+      } finally {
+        this.cleaningUp = false
       }
     },
-    exportData() {
-      // Mock action
-      alert('Data export started. Download will begin shortly.')
+    async exportData() {
+      try {
+        const { data: users } = await api.get('/admin/users')
+        const columns = ['fullName', 'username', 'email', 'phone', 'role', 'businessName', 'approvalStatus', 'isActive', 'createdAt']
+        // Quote every cell; neutralise values that spreadsheet apps would run as formulas
+        const cell = (value) => {
+          let text = value === undefined || value === null ? '' : String(value)
+          if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`
+          return `"${text.replace(/"/g, '""')}"`
+        }
+        const rows = [columns.join(','), ...users.map(user => columns.map(col => cell(user[col])).join(','))]
+        const blob = new Blob([rows.join('\r\n')], { type: 'text/csv;charset=utf-8;' })
+        const url = URL.createObjectURL(blob)
+        const link = document.createElement('a')
+        link.href = url
+        link.download = `users-${new Date().toISOString().slice(0, 10)}.csv`
+        document.body.appendChild(link)
+        link.click()
+        link.remove()
+        URL.revokeObjectURL(url)
+        this.toast(`Exported ${users.length} users`)
+      } catch (error) {
+        console.error('Error exporting users:', error)
+        alert(error.response?.data?.message || 'Failed to export users')
+      }
     },
-    viewLogs() {
-      alert('Log viewer is not yet implemented.')
+    async viewLogs() {
+      this.showLogs = true
+      this.logsLoading = true
+      try {
+        const { data } = await api.get('/admin/logs', { params: { limit: 200 } })
+        this.logs = data
+      } catch (error) {
+        console.error('Error loading logs:', error)
+        this.logs = []
+        alert(error.response?.data?.message || 'Failed to load logs')
+      } finally {
+        this.logsLoading = false
+      }
     }
   }
 }
 </script>
 
 <style scoped>
+.value.error {
+  color: #dc2626;
+}
+
+.logs-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 16px;
+}
+
+.logs-modal {
+  background: #fff;
+  border-radius: 16px;
+  width: 100%;
+  max-width: 900px;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+}
+
+.logs-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 20px 24px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.logs-header h3 {
+  margin: 0;
+  font-size: 18px;
+  color: #0f172a;
+}
+
+.logs-close {
+  border: none;
+  background: none;
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+  color: #64748b;
+}
+
+.logs-body {
+  overflow: auto;
+  padding: 8px 24px 24px;
+}
+
+.logs-empty {
+  color: #64748b;
+  text-align: center;
+  padding: 32px 0;
+}
+
+.logs-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.logs-table th,
+.logs-table td {
+  text-align: left;
+  padding: 10px 8px;
+  border-bottom: 1px solid #f1f5f9;
+  white-space: nowrap;
+}
+
+.logs-table th {
+  color: #64748b;
+  font-weight: 600;
+  position: sticky;
+  top: 0;
+  background: #fff;
+}
+
+.log-result {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.log-result.ok {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.log-result.fail {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
 /* Layout */
 .admin-container {
   display: flex;
@@ -373,7 +571,7 @@ export default {
   height: 24px;
 }
 
-.switch input { 
+.switch input {
   opacity: 0;
   width: 0;
   height: 0;

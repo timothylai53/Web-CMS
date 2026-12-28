@@ -1,7 +1,7 @@
 <template>
   <div class="admin-container">
     <Navbar />
-    
+
     <main class="admin-content">
       <!-- Header -->
       <header class="page-header">
@@ -83,7 +83,7 @@
           <div class="spinner"></div>
           <p>Loading pack lists...</p>
         </div>
-        
+
         <div v-else-if="packLists.length === 0" class="empty-state">
           <div class="empty-icon">
              <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
@@ -147,10 +147,10 @@
                         <circle cx="12" cy="12" r="3"/>
                       </svg>
                     </button>
-                    <button 
+                    <button
                       v-if="packList.status === 'packed' || packList.status === 'ready-to-pack'"
-                      @click="checkOutEquipment(packList)" 
-                      class="btn-icon text-blue" 
+                      @click="checkOutEquipment(packList)"
+                      class="btn-icon text-blue"
                       title="Check Out"
                     >
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -158,20 +158,20 @@
                         <path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/>
                       </svg>
                     </button>
-                    <button 
+                    <button
                       v-if="packList.status === 'checked-out' || packList.status === 'on-site'"
-                      @click="checkInEquipment(packList)" 
-                      class="btn-icon text-green" 
+                      @click="checkInEquipment(packList)"
+                      class="btn-icon text-green"
                       title="Check In"
                     >
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M20 6L9 17l-5-5"/>
                       </svg>
                     </button>
-                    <button 
-                      v-if="packList.status === 'draft'"
+                    <button
+                      v-if="['draft', 'ready-to-pack', 'packed'].includes(packList.status)"
                       @click="editPackList(packList)" 
-                      class="btn-icon" 
+                      class="btn-icon"
                       title="Edit"
                     >
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -179,11 +179,11 @@
                         <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/>
                       </svg>
                     </button>
-                    <button 
-                      @click="deletePackList(packList)" 
-                      class="btn-icon delete" 
+                    <button
+                      @click="deletePackList(packList)"
+                      class="btn-icon delete"
                       title="Delete"
-                      v-if="packList.status === 'draft' || packList.status === 'completed'"
+                      v-if="['draft', 'ready-to-pack', 'packed', 'checked-in', 'completed', 'cancelled'].includes(packList.status)"
                     >
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/>
@@ -202,10 +202,10 @@
     <div v-if="showCreatePackListModal" class="modal-overlay" @click.self="closeModal">
       <div class="modal-content large">
         <div class="modal-header">
-          <h2>Create Pack List</h2>
+          <h2>{{ editingPackListId ? 'Edit Pack List' : 'Create Pack List' }}</h2>
           <button @click="closeModal" class="btn-close">&times;</button>
         </div>
-        
+
         <div class="modal-body">
           <div class="modal-section-title">Event Information</div>
           <div class="form-row">
@@ -236,7 +236,7 @@
                 + Add Equipment
              </button>
           </div>
-          
+
           <div class="equipment-list-container">
             <div v-if="packListForm.equipment.length === 0" class="empty-state-sm">
                 No equipment added yet
@@ -282,7 +282,7 @@
         <div class="modal-footer">
           <button @click="closeModal" class="btn-secondary">Cancel</button>
           <button @click="savePackList" class="btn-primary" :disabled="saving">
-            {{ saving ? 'Creating...' : 'Create Pack List' }}
+            {{ saving ? 'Saving...' : (editingPackListId ? 'Save Changes' : 'Create Pack List') }}
           </button>
         </div>
       </div>
@@ -295,22 +295,22 @@
           <h2>{{ viewingPackList.eventName }}</h2>
           <button @click="viewingPackList = null" class="btn-close">&times;</button>
         </div>
-        
+
         <div class="modal-body">
           <div class="detail-grid-container">
             <div class="detail-section">
               <h3>Event Information</h3>
               <div class="detail-rows">
                 <div class="detail-row">
-                  <span class="label">Date:</span> 
+                  <span class="label">Date:</span>
                   <span class="value">{{ formatDate(viewingPackList.eventDate) }}</span>
                 </div>
                 <div class="detail-row">
-                  <span class="label">Location:</span> 
+                  <span class="label">Location:</span>
                   <span class="value">{{ viewingPackList.eventLocation }}</span>
                 </div>
                 <div class="detail-row">
-                  <span class="label">Guests:</span> 
+                  <span class="label">Guests:</span>
                   <span class="value">{{ viewingPackList.guestCount }}</span>
                 </div>
                 <div class="detail-row">
@@ -352,15 +352,15 @@
               <h3>Check-Out Details</h3>
               <div class="detail-rows">
                 <div class="detail-row">
-                  <span class="label">Checked Out At:</span> 
+                  <span class="label">Checked Out At:</span>
                   <span class="value">{{ formatDateTime(viewingPackList.checkedOutAt) }}</span>
                 </div>
                 <div class="detail-row">
-                  <span class="label">Checked Out By:</span> 
+                  <span class="label">Checked Out By:</span>
                   <span class="value">{{ viewingPackList.checkedOutBy.name }}</span>
                 </div>
                 <div v-if="viewingPackList.checkoutNotes" class="detail-block">
-                  <span class="label">Notes:</span> 
+                  <span class="label">Notes:</span>
                   <p class="value-block">{{ viewingPackList.checkoutNotes }}</p>
                 </div>
               </div>
@@ -370,15 +370,15 @@
               <h3>Check-In Details</h3>
               <div class="detail-rows">
                 <div class="detail-row">
-                  <span class="label">Checked In At:</span> 
+                  <span class="label">Checked In At:</span>
                   <span class="value">{{ formatDateTime(viewingPackList.checkedInAt) }}</span>
                 </div>
                 <div class="detail-row">
-                  <span class="label">Checked In By:</span> 
+                  <span class="label">Checked In By:</span>
                   <span class="value">{{ viewingPackList.checkedInBy.name }}</span>
                 </div>
                 <div v-if="viewingPackList.checkinNotes" class="detail-block">
-                   <span class="label">Notes:</span> 
+                   <span class="label">Notes:</span>
                    <p class="value-block">{{ viewingPackList.checkinNotes }}</p>
                 </div>
               </div>
@@ -421,7 +421,7 @@
           <h2>Check Out Equipment</h2>
           <button @click="checkingOutPackList = null" class="btn-close">&times;</button>
         </div>
-        
+
         <div class="modal-body">
           <div class="info-alert mb-6">
              <strong>Event:</strong> {{ checkingOutPackList.eventName }}<br>
@@ -435,7 +435,7 @@
 
           <div class="form-group">
             <label>Notes</label>
-            <textarea v-model="checkoutForm.checkoutNotes" rows="3" class="form-textarea" 
+            <textarea v-model="checkoutForm.checkoutNotes" rows="3" class="form-textarea"
               placeholder="Any special notes for this check-out..."></textarea>
           </div>
         </div>
@@ -456,7 +456,7 @@
           <h2>Check In Equipment</h2>
           <button @click="checkingInPackList = null" class="btn-close">&times;</button>
         </div>
-        
+
         <div class="modal-body">
            <div class="info-alert mb-6">
             <strong>Event:</strong> {{ checkingInPackList.eventName }}<br>
@@ -544,10 +544,19 @@
 
 <script>
 import { ref, computed, onMounted } from 'vue';
-import axios from 'axios';
+import api from '@/services/api';
 import Navbar from '@/components/Navbar.vue';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+const errorMessage = (error, fallback) => error?.response?.data?.message || fallback;
+
+// Converts a stored date to the value format of <input type="date"> / "datetime-local"
+const toInputDate = (value, withTime = false) => {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString();
+  return withTime ? local.slice(0, 16) : local.slice(0, 10);
+};
 
 export default {
   name: 'CateringProviderEquipmentLogistics',
@@ -558,15 +567,16 @@ export default {
     const loading = ref(false);
     const saving = ref(false);
     const filterStatus = ref('');
-    
+
     const packLists = ref([]);
     const availableEquipment = ref([]);
-    
+
     const showCreatePackListModal = ref(false);
+    const editingPackListId = ref(null);
     const viewingPackList = ref(null);
     const checkingOutPackList = ref(null);
     const checkingInPackList = ref(null);
-    
+
     const packListForm = ref({
       eventName: '',
       eventDate: '',
@@ -577,12 +587,12 @@ export default {
       transportTime: '',
       specialInstructions: ''
     });
-    
+
     const checkoutForm = ref({
       checkedOutBy: { name: '' },
       checkoutNotes: ''
     });
-    
+
     const checkinForm = ref({
       checkedInBy: { name: '' },
       checkinNotes: '',
@@ -591,19 +601,19 @@ export default {
         items: []
       }
     });
-    
+
     const activePackLists = computed(() => {
-      return packLists.value.filter(p => 
+      return packLists.value.filter(p =>
         ['ready-to-pack', 'packed', 'checked-out', 'on-site'].includes(p.status)
       ).length;
     });
-    
+
     const checkedOutCount = computed(() => {
-      return packLists.value.filter(p => 
+      return packLists.value.filter(p =>
         ['checked-out', 'on-site'].includes(p.status)
       ).length;
     });
-    
+
     const pendingReturnsCount = computed(() => {
       const now = new Date();
       return packLists.value.filter(p => {
@@ -615,18 +625,17 @@ export default {
         return false;
       }).length;
     });
-    
+
     const loadPackLists = async () => {
       loading.value = true;
       try {
         const params = {};
         if (filterStatus.value) params.status = filterStatus.value;
-        
-        const response = await axios.get(API_URL + '/inventory/pack-lists', {
-          params,
-          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+
+        const response = await api.get('/inventory/pack-lists', {
+          params
         });
-        
+
         packLists.value = response.data;
       } catch (error) {
         console.error('Error loading pack lists:', error);
@@ -634,61 +643,65 @@ export default {
         loading.value = false;
       }
     };
-    
+
     const loadAvailableEquipment = async () => {
       try {
-        const response = await axios.get(API_URL + '/inventory/items', {
-          params: { itemType: 'equipment' },
-          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+        const response = await api.get('/inventory/items', {
+          params: { itemType: 'equipment' }
         });
-        
+
         availableEquipment.value = response.data.filter(eq => eq.availableQuantity > 0);
       } catch (error) {
         console.error('Error loading equipment:', error);
       }
     };
-    
+
     const addEquipmentItem = () => {
       packListForm.value.equipment.push({
         equipmentId: '',
         quantity: 1
       });
     };
-    
+
     const removeEquipmentItem = (index) => {
       packListForm.value.equipment.splice(index, 1);
     };
-    
+
     const savePackList = async () => {
-      if (!packListForm.value.eventName || !packListForm.value.eventDate || 
+      if (!packListForm.value.eventName || !packListForm.value.eventDate ||
           !packListForm.value.eventLocation || packListForm.value.equipment.length === 0) {
         alert('Please fill in all required fields and add at least one equipment item');
         return;
       }
-      
+
+      if (packListForm.value.equipment.some(item => !item.equipmentId || !Number.isInteger(item.quantity) || item.quantity < 1)) {
+        alert('Please select the equipment and enter a whole-number quantity of at least 1 for every line');
+        return;
+      }
+
       saving.value = true;
       try {
-        await axios.post(
-          API_URL + '/inventory/pack-lists',
-          packListForm.value,
-          { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }
-        );
-        
-        alert('Pack list created successfully');
+        if (editingPackListId.value) {
+          await api.put(`/inventory/pack-lists/${editingPackListId.value}`, packListForm.value);
+          alert('Pack list updated successfully');
+        } else {
+          await api.post('/inventory/pack-lists', packListForm.value);
+          alert('Pack list created successfully');
+        }
         closeModal();
-        await loadPackLists();
+        await Promise.all([loadPackLists(), loadAvailableEquipment()]);
       } catch (error) {
-        console.error('Error creating pack list:', error);
-        alert('Failed to create pack list');
+        console.error('Error saving pack list:', error);
+        alert(errorMessage(error, 'Failed to save pack list'));
       } finally {
         saving.value = false;
       }
     };
-    
+
     const viewPackList = (packList) => {
       viewingPackList.value = packList;
     };
-    
+
     const checkOutEquipment = (packList) => {
       checkingOutPackList.value = packList;
       checkoutForm.value = {
@@ -696,32 +709,30 @@ export default {
         checkoutNotes: ''
       };
     };
-    
+
     const confirmCheckOut = async () => {
       if (!checkoutForm.value.checkedOutBy.name) {
         alert('Please enter the name of the person checking out');
         return;
       }
-      
+
       saving.value = true;
       try {
-        await axios.post(
-          `${API_URL}/inventory/pack-lists/${checkingOutPackList.value._id}/check-out`,
-          checkoutForm.value,
-          { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }
+        await api.post(`/inventory/pack-lists/${checkingOutPackList.value._id}/check-out`,
+          checkoutForm.value
         );
-        
+
         alert('Equipment checked out successfully');
         checkingOutPackList.value = null;
-        await loadPackLists();
+        await Promise.all([loadPackLists(), loadAvailableEquipment()]);
       } catch (error) {
         console.error('Error checking out:', error);
-        alert('Failed to check out equipment');
+        alert(errorMessage(error, 'Failed to check out equipment'));
       } finally {
         saving.value = false;
       }
     };
-    
+
     const checkInEquipment = (packList) => {
       checkingInPackList.value = packList;
       checkinForm.value = {
@@ -733,7 +744,7 @@ export default {
         }
       };
     };
-    
+
     const addDamageItem = () => {
       checkinForm.value.damageReport.items.push({
         equipmentId: '',
@@ -746,11 +757,11 @@ export default {
         reportedAt: new Date()
       });
     };
-    
+
     const removeDamageItem = (index) => {
       checkinForm.value.damageReport.items.splice(index, 1);
     };
-    
+
     const updateEquipmentName = (item) => {
       const equipment = checkingInPackList.value.equipment.find(
         eq => eq.equipmentId._id === item.equipmentId
@@ -759,71 +770,89 @@ export default {
         item.equipmentName = equipment.equipmentId.itemName;
       }
     };
-    
+
     const confirmCheckIn = async () => {
       if (!checkinForm.value.checkedInBy.name) {
         alert('Please enter the name of the person checking in');
         return;
       }
-      
+
       // Validate damage report if present
       if (checkinForm.value.damageReport.hasDamage) {
         if (checkinForm.value.damageReport.items.length === 0) {
           alert('Please add at least one damage/loss item or uncheck the damage report option');
           return;
         }
-        
+
         for (const item of checkinForm.value.damageReport.items) {
-          if (!item.equipmentId || !item.description || !item.estimatedCost) {
+          if (!item.equipmentId || !item.description || item.estimatedCost === '' || item.estimatedCost === null) {
             alert('Please fill in all damage/loss item details');
+            return;
+          }
+          if (!Number.isInteger(Number(item.quantity)) || Number(item.quantity) < 1) {
+            alert('Damaged / lost quantity must be a whole number of at least 1');
+            return;
+          }
+          if (Number(item.estimatedCost) < 0) {
+            alert('Estimated cost cannot be negative');
             return;
           }
         }
       }
-      
+
       saving.value = true;
       try {
-        await axios.post(
-          `${API_URL}/inventory/pack-lists/${checkingInPackList.value._id}/check-in`,
-          checkinForm.value,
-          { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }
+        await api.post(`/inventory/pack-lists/${checkingInPackList.value._id}/check-in`,
+          checkinForm.value
         );
-        
+
         alert('Equipment checked in successfully');
         checkingInPackList.value = null;
-        await loadPackLists();
+        await Promise.all([loadPackLists(), loadAvailableEquipment()]);
       } catch (error) {
         console.error('Error checking in:', error);
-        alert('Failed to check in equipment');
+        alert(errorMessage(error, 'Failed to check in equipment'));
       } finally {
         saving.value = false;
       }
     };
-    
+
     const deletePackList = async (packList) => {
       if (!confirm(`Are you sure you want to delete the pack list for "${packList.eventName}"?`)) return;
-      
+
       try {
-        await axios.delete(
-          `${API_URL}/inventory/pack-lists/${packList._id}`,
-          { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }
+        await api.delete(`/inventory/pack-lists/${packList._id}`
         );
-        
+
         alert('Pack list deleted successfully');
-        await loadPackLists();
+        await Promise.all([loadPackLists(), loadAvailableEquipment()]);
       } catch (error) {
         console.error('Error deleting pack list:', error);
-        alert('Failed to delete pack list');
+        alert(errorMessage(error, 'Failed to delete pack list'));
       }
     };
-    
+
     const editPackList = (packList) => {
-      // TODO: Implement edit functionality
-      alert('Edit functionality coming soon');
+      editingPackListId.value = packList._id;
+      packListForm.value = {
+        eventName: packList.eventName || '',
+        eventDate: toInputDate(packList.eventDate),
+        eventLocation: packList.eventLocation || '',
+        guestCount: packList.guestCount || 1,
+        equipment: (packList.equipment || []).map(line => ({
+          equipmentId: line.equipmentId?._id || line.equipmentId,
+          quantity: line.quantity
+        })),
+        packingDeadline: toInputDate(packList.packingDeadline, true),
+        transportTime: toInputDate(packList.transportTime, true),
+        specialInstructions: packList.specialInstructions || ''
+      };
+      showCreatePackListModal.value = true;
     };
-    
+
     const closeModal = () => {
       showCreatePackListModal.value = false;
+      editingPackListId.value = null;
       packListForm.value = {
         eventName: '',
         eventDate: '',
@@ -835,36 +864,36 @@ export default {
         specialInstructions: ''
       };
     };
-    
+
     const formatDate = (date) => {
       if (!date) return '-';
       return new Date(date).toLocaleDateString();
     };
-    
+
     const formatDateTime = (date) => {
       if (!date) return '-';
       return new Date(date).toLocaleString();
     };
-    
+
     const formatStatus = (status) => {
       return status.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
     };
-    
+
     const getStatusClass = (status) => {
       // Returns CSS class suffix for status-pill
-      return status; 
+      return status;
     };
-    
+
     const getEquipmentStatusClass = (status) => {
        // Returns CSS class suffix for status-pill
        return status || 'default';
     };
-    
+
     onMounted(async () => {
       await loadPackLists();
       await loadAvailableEquipment();
     });
-    
+
     return {
       loading,
       saving,
@@ -872,6 +901,7 @@ export default {
       packLists,
       availableEquipment,
       showCreatePackListModal,
+      editingPackListId,
       viewingPackList,
       checkingOutPackList,
       checkingInPackList,

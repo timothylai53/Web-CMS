@@ -1,11 +1,14 @@
 import express from 'express';
 import Order from '../models/Order.js';
+import { Package } from '../models/Menu.js';
 import { authenticate, isAdmin } from '../middleware/auth.js';
 import { sendOrderCreatedEmails, sendOrderStatusEmail } from '../services/emailService.js';
 import { computeOrderTotal, toCents, loadPayableQuotation } from '../services/pricing.js';
 import { getStripe } from './payment.js';
+import { sendError, validateObjectId } from '../utils/errors.js';
 
 const router = express.Router();
+router.param('id', validateObjectId);
 
 const PAYMENT_METHODS = ['card', 'fpx', 'grabpay', 'manual_transfer'];
 
@@ -44,11 +47,58 @@ const retrieveVerifiedPaymentIntent = async ({ paymentIntentId, quotationId, use
   return paymentIntent;
 };
 
+// FPX / GrabPay are confirmed after a redirect. If the customer never came back to the
+// success page, re-check those pending payments with Stripe whenever orders are listed.
+const syncPendingPayments = async (orders) => {
+  const pending = orders.filter(o => o.paymentStatus === 'pending' && o.paymentIntentId);
+  if (pending.length === 0) return;
+  let stripe;
+  try {
+    stripe = getStripe();
+  } catch {
+    return; // Stripe not configured
+  }
+  await Promise.all(pending.map(async (order) => {
+    try {
+      const paymentIntent = await stripe.paymentIntents.retrieve(order.paymentIntentId);
+      if (paymentIntent.status === 'succeeded' && paymentIntent.amount === toCents(order.totalAmount)) {
+        order.paymentStatus = 'paid';
+        await Order.updateOne({ _id: order._id }, { paymentStatus: 'paid' });
+      }
+    } catch (error) {
+      console.warn('Could not sync payment for order', order.orderNumber, error.message);
+    }
+  }));
+};
+
 // Create order (from an accepted quotation)
 router.post('/', authenticate, async (req, res) => {
   try {
     const userId = req.user.userId;
     const quotation = await loadPayableQuotation(req.body.quotationId, userId);
+
+    // Event and contact details: what the customer entered, else the quotation's
+    const details = {
+      eventDate: req.body.eventDate || quotation.eventDate,
+      eventTime: req.body.eventTime || quotation.eventTime,
+      location: req.body.location || quotation.location,
+      customerName: req.body.customerName || quotation.customerName,
+      customerPhone: req.body.customerPhone || quotation.phoneNumber,
+      customerEmail: req.body.customerEmail || quotation.email
+    };
+    const missing = Object.keys(details).filter(key => !details[key] || !String(details[key]).trim());
+    if (missing.length) {
+      return res.status(400).json({ message: `Missing order details: ${missing.join(', ')}` });
+    }
+    if (Number.isNaN(new Date(details.eventDate).getTime())) {
+      return res.status(400).json({ message: 'Invalid event date' });
+    }
+
+    // One active order per quotation (a cancelled order can be replaced)
+    const existingOrder = await Order.findOne({ quotationId: quotation._id, status: { $ne: 'cancelled' } }).select('orderNumber');
+    if (existingOrder) {
+      return res.status(409).json({ message: `An order (${existingOrder.orderNumber}) already exists for this quotation` });
+    }
 
     // Price, pax, provider and package come from the quotation, not the browser
     const totalAmount = computeOrderTotal(quotation.quotedAmount);
@@ -82,15 +132,11 @@ router.post('/', authenticate, async (req, res) => {
       packageId: quotation.packageId || req.body.packageId,
       quotationId: quotation._id,
       isQuotationOrder: true,
-      packageName: req.body.packageName || `Custom Quotation ${quotation.quotationId || ''}`.trim(),
+      packageName: (await Package.findById(quotation.packageId).select('name'))?.name
+        || `Custom Quotation ${quotation.quotationId || ''}`.trim(),
       packagePrice: Number(quotation.quotedAmount) / (Number(quotation.numberOfGuests) || 1),
       numberOfPax: quotation.numberOfGuests,
-      eventDate: req.body.eventDate,
-      eventTime: req.body.eventTime,
-      location: req.body.location,
-      customerName: req.body.customerName,
-      customerPhone: req.body.customerPhone,
-      customerEmail: req.body.customerEmail,
+      ...details,
       selectedFoods: req.body.selectedFoods || quotation.selectedFoods || [],
       selectedDrinks: req.body.selectedDrinks || quotation.selectedDrinks || [],
       selectedCakes: req.body.selectedCakes || quotation.selectedCakes || [],
@@ -124,7 +170,7 @@ router.post('/', authenticate, async (req, res) => {
     });
   } catch (error) {
     console.error('Error creating order:', error);
-    res.status(error.status || 500).json({ message: error.status ? error.message : 'Server error', error: error.message });
+    sendError(res, error);
   }
 });
 
@@ -134,9 +180,10 @@ router.get('/my-orders', authenticate, async (req, res) => {
     const orders = await Order.find({ userId: req.user.userId })
       .populate('packageId')
       .sort({ createdAt: -1 });
+    await syncPendingPayments(orders);
     res.json(orders);
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -148,9 +195,10 @@ router.get('/', authenticate, isAdmin, async (req, res) => {
       .populate('packageId')
       .populate('providerId', 'businessName email')
       .sort({ createdAt: -1 });
+    await syncPendingPayments(orders);
     res.json(orders);
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -173,7 +221,7 @@ router.get('/:id', authenticate, async (req, res) => {
 
     res.json(order);
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -199,7 +247,7 @@ router.post('/:id/verify-payment', authenticate, async (req, res) => {
     res.json({ message: 'Payment status checked', order });
   } catch (error) {
     console.error('Error verifying payment:', error);
-    res.status(error.status || 500).json({ message: error.message, error: error.message });
+    sendError(res, error);
   }
 });
 
@@ -221,7 +269,7 @@ router.put('/:id/cancel', authenticate, async (req, res) => {
     await order.save();
     res.json({ message: 'Order cancelled', order });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -252,7 +300,7 @@ const providerFieldUpdate = (field) => async (req, res) => {
     if (error.name === 'ValidationError') {
       return res.status(400).json({ message: `Invalid ${field}`, error: error.message });
     }
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 };
 
@@ -274,7 +322,7 @@ router.delete('/:id', authenticate, isAdmin, async (req, res) => {
     await order.deleteOne();
     res.json({ message: 'Order deleted' });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 

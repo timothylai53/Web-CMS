@@ -198,11 +198,11 @@
                 <div class="divider"></div>
                 <div class="info-row">
                   <span class="label">Method</span>
-                  <span class="value">{{ selectedOrder.paymentMethod || 'Online' }}</span>
+                  <span class="value">{{ formatPaymentMethod(selectedOrder.paymentMethod) }}</span>
                 </div>
                 <div class="info-row">
                   <span class="label">Payment</span>
-                  <span :class="['status-badge', selectedOrder.paymentStatus]">{{ selectedOrder.paymentStatus || 'Pending' }}</span>
+                  <span :class="['status-badge', selectedOrder.paymentStatus]">{{ formatPaymentStatus(selectedOrder.paymentStatus) }}</span>
                 </div>
                 <div v-if="selectedOrder.paymentStatus === 'pending_verification'" class="info-row">
                   <span class="label">Bank transfer</span>
@@ -314,6 +314,14 @@ export default {
     }
   },
   methods: {
+    formatPaymentMethod(method) {
+      const labels = { card: 'Card', fpx: 'FPX Online Banking', grabpay: 'GrabPay', manual_transfer: 'Manual Bank Transfer' }
+      return labels[method] || 'Card'
+    },
+    formatPaymentStatus(status) {
+      const labels = { pending: 'Pending', pending_verification: 'Awaiting Verification', paid: 'Paid', refunded: 'Refunded' }
+      return labels[status] || 'Pending'
+    },
     async updateStatus(orderId, status) {
       try {
         const ordersStore = useOrdersStore()

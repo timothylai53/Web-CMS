@@ -1,21 +1,28 @@
 import express from 'express';
+import { authenticate } from '../middleware/auth.js';
 import { generateCateringRecommendation } from '../services/geminiService.js';
 import { Package } from '../models/Menu.js'; // 确保路径正确
 
 const router = express.Router();
 
-router.post('/chat', async (req, res) => {
+// Login required: every request costs Gemini API quota
+router.post('/chat', authenticate, async (req, res) => {
   try {
     const { message } = req.body;
 
-    if (!message) {
-      return res.status(400).json({ error: "Message is required" });
+    if (typeof message !== 'string' || !message.trim()) {
+      return res.status(400).json({ message: 'Message is required', error: 'Message is required' });
+    }
+    if (message.length > 1000) {
+      return res.status(400).json({ message: 'Message is too long (max 1000 characters)' });
     }
 
     // 1. 抓取最全的数据库数据 (新增了 state, address, serviceLocations 等关键字段)
-    const packages = await Package.find()
-      .populate('providerId', 'businessName state address serviceLocations phone')
-      .lean();
+    // Only recommend packages from approved, active providers
+    const packages = (await Package.find()
+      .populate('providerId', 'businessName state address serviceLocations phone approvalStatus isActive')
+      .lean())
+      .filter(pkg => pkg.providerId?.approvalStatus === 'approved' && pkg.providerId?.isActive !== false);
     
     console.log(`[AI Chat] Processing request, found ${packages.length} packages in database.`);
 

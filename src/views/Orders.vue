@@ -1,7 +1,7 @@
 <template>
   <div class="orders-page">
     <Navbar />
-    
+
     <div class="orders-container">
       <!-- Modern Hero Section -->
       <div class="hero-section">
@@ -19,26 +19,26 @@
         <!-- Tabs -->
         <div class="tabs-wrapper">
           <div class="tabs">
-            <button 
-              @click="activeTab = 'all'" 
+            <button
+              @click="activeTab = 'all'"
               :class="{ active: activeTab === 'all' }"
             >
               All Orders
             </button>
-            <button 
-              @click="activeTab = 'pending'" 
+            <button
+              @click="activeTab = 'pending'"
               :class="{ active: activeTab === 'pending' }"
             >
               Pending
             </button>
-            <button 
-              @click="activeTab = 'confirmed'" 
+            <button
+              @click="activeTab = 'confirmed'"
               :class="{ active: activeTab === 'confirmed' }"
             >
               Confirmed
             </button>
-            <button 
-              @click="activeTab = 'completed'" 
+            <button
+              @click="activeTab = 'completed'"
               :class="{ active: activeTab === 'completed' }"
             >
               Completed
@@ -58,7 +58,7 @@
         <div v-else class="orders-grid">
           <div v-for="order in filteredOrders" :key="order._id" class="order-card">
             <div class="card-status-bar" :class="order.status"></div>
-            
+
             <div class="card-header">
               <div class="header-top">
                 <span class="id-badge">#{{ (order._id || '').slice(-8).toUpperCase() }}</span>
@@ -84,7 +84,7 @@
                   <span class="value amount">RM {{ order.totalAmount.toFixed(2) }}</span>
                 </div>
               </div>
-              
+
               <div class="delivery-status-wrapper">
                  <span class="label">Delivery:</span>
                  <span :class="['mini-badge', order.deliveryStatus || 'pending']">
@@ -124,7 +124,7 @@
                 </span>
                </div>
             </div>
-            
+
             <div class="detail-section">
               <h4>📦 Package Information</h4>
               <div class="info-row">
@@ -223,15 +223,15 @@ export default {
     formatDate(dateString) {
       if (!dateString) return 'N/A'
       const date = new Date(dateString)
-      return date.toLocaleDateString('en-MY', { 
-        year: 'numeric', 
-        month: 'long', 
+      return date.toLocaleDateString('en-MY', {
+        year: 'numeric',
+        month: 'long',
         day: 'numeric'
       })
     },
     capitalizeStatus(status) {
       if (!status) return 'Pending'
-      return status.split('-').map(word => 
+      return status.split(/[-_]/).map(word =>
         word.charAt(0).toUpperCase() + word.slice(1)
       ).join(' ')
     },
@@ -298,7 +298,7 @@ export default {
   left: 0;
   width: 100%;
   height: 100%;
-  background-image: 
+  background-image:
     radial-gradient(circle at 10% 20%, rgba(37, 99, 235, 0.1) 0%, transparent 20%),
     radial-gradient(circle at 90% 80%, rgba(6, 182, 212, 0.1) 0%, transparent 20%);
   z-index: 1;

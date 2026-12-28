@@ -5,8 +5,10 @@ import { fileURLToPath } from 'url';
 import fs from 'fs';
 import { Package, FoodItem } from '../models/Menu.js';
 import { authenticate, isAdmin } from '../middleware/auth.js';
+import { sendError, validateObjectId } from '../utils/errors.js';
 
 const router = express.Router();
+router.param('id', validateObjectId);
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -75,7 +77,7 @@ router.post('/packages/upload-image', authenticate, isAdmin, uploadPackageImage.
       imagePath: `/uploads/packages/${req.file.filename}`
     });
   } catch (error) {
-    return res.status(500).json({ message: 'Server error', error: error.message });
+    return sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -90,7 +92,7 @@ router.post('/foods/upload-image', authenticate, isAdmin, uploadFoodImage.single
       imagePath: `/uploads/foods/${req.file.filename}`
     });
   } catch (error) {
-    return res.status(500).json({ message: 'Server error', error: error.message });
+    return sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -104,7 +106,7 @@ router.get('/packages', async (req, res) => {
       .sort({ createdAt: -1 });
     res.json(packages);
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -117,7 +119,7 @@ router.get('/packages/:id', async (req, res) => {
     }
     res.json(package_);
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -131,7 +133,7 @@ router.post('/packages', authenticate, isAdmin, async (req, res) => {
     await package_.save();
     res.status(201).json({ message: 'Package created', package: package_ });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -147,14 +149,13 @@ router.put('/packages/:id', authenticate, isAdmin, async (req, res) => {
       return res.status(403).json({ message: 'You can only update your own packages' });
     }
     
-    const package_ = await Package.findByIdAndUpdate(
-      req.params.id,
-      { ...req.body, providerId: req.user.userId }, // Prevent changing providerId
-      { new: true, runValidators: true }
-    );
-    res.json({ message: 'Package updated', package: package_ });
+    // set + save runs the full document validation (incl. minPax <= maxPax)
+    const { _id, providerId, createdAt, ...changes } = req.body;
+    existingPackage.set(changes);
+    await existingPackage.save();
+    res.json({ message: 'Package updated', package: existingPackage });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -173,7 +174,7 @@ router.delete('/packages/:id', authenticate, isAdmin, async (req, res) => {
     await Package.findByIdAndDelete(req.params.id);
     res.json({ message: 'Package deleted' });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -185,7 +186,7 @@ router.get('/foods', async (req, res) => {
     const foods = await FoodItem.find(query).sort({ category: 1, name: 1 });
     res.json(foods);
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -200,7 +201,7 @@ router.get('/foods/available', async (req, res) => {
     const foods = await FoodItem.find(query).sort({ category: 1, name: 1 });
     res.json(foods);
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -214,7 +215,7 @@ router.post('/foods', authenticate, isAdmin, async (req, res) => {
     await food.save();
     res.status(201).json({ message: 'Food item created', food });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -230,14 +231,12 @@ router.put('/foods/:id', authenticate, isAdmin, async (req, res) => {
       return res.status(403).json({ message: 'You can only update your own food items' });
     }
     
-    const food = await FoodItem.findByIdAndUpdate(
-      req.params.id,
-      { ...req.body, providerId: req.user.userId }, // Prevent changing providerId
-      { new: true, runValidators: true }
-    );
-    res.json({ message: 'Food item updated', food });
+    const { _id, providerId, createdAt, ...changes } = req.body;
+    existingFood.set(changes);
+    await existingFood.save();
+    res.json({ message: 'Food item updated', food: existingFood });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -256,7 +255,7 @@ router.delete('/foods/:id', authenticate, isAdmin, async (req, res) => {
     await FoodItem.findByIdAndDelete(req.params.id);
     res.json({ message: 'Food item deleted' });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 

@@ -29,27 +29,27 @@ const orderSchema = new mongoose.Schema({
   },
   eventDate: {
     type: Date,
-    required: true
+    required: [true, 'Event date is required']
   },
   eventTime: {
     type: String,
-    required: true
+    required: [true, 'Event time is required']
   },
   location: {
     type: String,
-    required: true
+    required: [true, 'Event location is required']
   },
   customerName: {
     type: String,
-    required: true
+    required: [true, 'Customer name is required']
   },
   customerPhone: {
     type: String,
-    required: true
+    required: [true, 'Customer phone is required']
   },
   customerEmail: {
     type: String,
-    required: true
+    required: [true, 'Customer email is required']
   },
   selectedFoods: [String],
   selectedDrinks: [String],
