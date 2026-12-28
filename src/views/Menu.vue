@@ -861,7 +861,7 @@ export default {
       const authStore = useAuthStore()
       if (!authStore.isAuthenticated) {
         this.showNotification("Please login to request a quotation.", "error")
-        this.$router.push('/login')
+        this.$router.push('/')
         return
       }
 

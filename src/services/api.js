@@ -86,10 +86,18 @@ export const orderAPI = {
   getMyOrders: () => api.get('/orders/my-orders'),
   getAllOrders: () => api.get('/orders'),
   getOrderById: (id) => api.get(`/orders/${id}`),
+  verifyPayment: (id) => api.post(`/orders/${id}/verify-payment`),
+  cancelOrder: (id) => api.put(`/orders/${id}/cancel`),
   updateOrderStatus: (id, status) => api.put(`/orders/${id}/status`, { status }),
   updatePaymentStatus: (id, paymentStatus) => api.put(`/orders/${id}/payment`, { paymentStatus }),
   updateDeliveryStatus: (id, deliveryStatus) => api.put(`/orders/${id}/delivery`, { deliveryStatus }),
   deleteOrder: (id) => api.delete(`/orders/${id}`)
+}
+
+// Payment API
+export const paymentAPI = {
+  createPaymentIntent: (quotationId, paymentMethod) =>
+    api.post('/payment/create-payment-intent', { quotationId, paymentMethod })
 }
 
 // Quotation API

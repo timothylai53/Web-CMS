@@ -510,11 +510,6 @@ export default {
       if (!quotedAmount || !pax) return 0
       return quotedAmount / pax
     },
-    getPackageName(quotation) {
-      return quotation?.packageId?.name || quotation?.packageName || 'Custom Package'
-    },
-
-    // ADD THIS NEW METHOD HERE
     getOriginalPackagePrice(quotation) {
       const pkg = quotation?.packageId;
       if (!pkg) return 0;
@@ -533,10 +528,6 @@ export default {
 
       // For Normal packages, return Price * Guests
       return basePrice * guests;
-    },
-
-    getQuotedPerPax(quotation) {
-      // ... existing code
     },
     resolveUploadUrl(filePath) {
       if (!filePath) return ''

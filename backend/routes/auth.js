@@ -21,6 +21,14 @@ router.post('/register', async (req, res) => {
       hasDocs: !!(businessRegistration && foodLicense && bankStatement && halalCertificate)
     });
 
+    // Only customer and provider accounts can be self-registered.
+    // Superadmin accounts are created via seed.js, never through the API.
+    const allowedRoles = ['customer', 'cateringProvider'];
+    const safeRole = role || 'customer';
+    if (!allowedRoles.includes(safeRole)) {
+      return res.status(400).json({ message: 'Invalid role' });
+    }
+
     // Check if user exists
     const existingUser = await User.findOne({ $or: [{ email }, { username }] });
     if (existingUser) {
@@ -35,7 +43,7 @@ router.post('/register', async (req, res) => {
       fullName,
       phone,
       address,
-      role: role || 'customer',
+      role: safeRole,
       businessName: businessName || '',
       businessRegistration: businessRegistration || null,
       foodLicense: foodLicense || null,

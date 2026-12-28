@@ -9,8 +9,8 @@
             <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
           </div>
           
-          <h1>Payment Successful!</h1>
-          <p class="subtitle">Thank you for your order. Your catering service has been confirmed.</p>
+          <h1>{{ statusText.title }}</h1>
+          <p class="subtitle">{{ statusText.subtitle }}</p>
           
           <div class="order-details-card">
             <div class="detail-row">
@@ -19,7 +19,7 @@
             </div>
             <div class="detail-row">
               <span class="label">Status</span>
-              <span class="status-badge">Confirmed</span>
+              <span class="status-badge">{{ statusText.badge }}</span>
             </div>
             <div class="detail-row">
               <span class="label">Confirmation Sent To</span>
@@ -48,7 +48,7 @@
 
 <script>
 import Navbar from '@/components/Navbar.vue'
-import { useOrdersStore } from '@/stores/orders'
+import { orderAPI } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 
 export default {
@@ -56,30 +56,51 @@ export default {
   data() {
     return {
       orderNumber: '',
-      userEmail: ''
+      userEmail: '',
+      paymentStatus: 'paid'
+    }
+  },
+  computed: {
+    statusText() {
+      if (this.paymentStatus === 'pending_verification') {
+        return {
+          title: 'Order Placed!',
+          subtitle: 'Your order was received. The provider will confirm it once they have verified your bank transfer.',
+          badge: 'Awaiting Verification'
+        }
+      }
+      if (this.paymentStatus === 'pending') {
+        return {
+          title: 'Payment Processing',
+          subtitle: 'Your order was created but the payment has not been confirmed yet. Check the Orders page for updates.',
+          badge: 'Payment Pending'
+        }
+      }
+      return {
+        title: 'Payment Successful!',
+        subtitle: 'Thank you for your order. Your catering service has been confirmed.',
+        badge: 'Paid'
+      }
     }
   },
   async mounted() {
     const orderId = this.$route.params.orderId
     const authStore = useAuthStore()
-    const ordersStore = useOrdersStore()
-    
+
     this.userEmail = authStore.user?.email || 'your email'
 
     if (orderId) {
-      // Try to find in existing orders
-      let order = ordersStore.allOrders.find(o => o.id == orderId || o._id == orderId)
-      
-      // If not found, fetch latest
-      if (!order) {
-        await ordersStore.fetchOrders()
-        order = ordersStore.allOrders.find(o => o.id == orderId || o._id == orderId)
-      }
-
-      if (order) {
-        this.orderNumber = order.orderNumber || order._id.slice(-6).toUpperCase()
-      } else {
-        this.orderNumber = orderId.slice(-6).toUpperCase()
+      this.orderNumber = String(orderId).slice(-6).toUpperCase()
+      try {
+        // Ask the server to re-check the payment with Stripe
+        // (needed after FPX / GrabPay redirects back to this page)
+        const { data } = await orderAPI.verifyPayment(orderId)
+        const order = data.order
+        this.orderNumber = order.orderNumber || this.orderNumber
+        this.paymentStatus = order.paymentStatus || 'pending'
+      } catch (error) {
+        console.error('Failed to load order:', error)
+        this.paymentStatus = 'pending'
       }
     }
     

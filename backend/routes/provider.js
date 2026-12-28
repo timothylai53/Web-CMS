@@ -1,7 +1,6 @@
 import express from 'express';
 import User from '../models/User.js';
 import { authenticate, isCateringProvider } from '../middleware/auth.js';
-import bcrypt from 'bcryptjs';
 
 /**
  * Provider Profile Routes
@@ -283,9 +282,13 @@ router.put('/change-password', authenticate, isCateringProvider, async (req, res
       return res.status(401).json({ message: 'Current password is incorrect' });
     }
 
-    // Hash and update new password
-    const salt = await bcrypt.genSalt(10);
-    user.password = await bcrypt.hash(newPassword, salt);
+    if (!newPassword || String(newPassword).length < 6) {
+      return res.status(400).json({ message: 'New password must be at least 6 characters long' });
+    }
+
+    // Assign the plain password; the User model's pre('save') hook hashes it.
+    // (Hashing here as well would double-hash it and lock the provider out.)
+    user.password = newPassword;
     await user.save();
 
     res.json({ message: 'Password changed successfully' });

@@ -336,10 +336,13 @@ import { useCartStore } from '@/stores/cart'
 import { useOrdersStore } from '@/stores/orders'
 import { useAuthStore } from '@/stores/auth'
 import Navbar from '@/components/Navbar.vue'
-import api from '@/services/api'
+import api, { paymentAPI } from '@/services/api'
 
 import { loadStripe } from '@stripe/stripe-js'
-import axios from 'axios'
+
+// Stripe publishable (test) key; override with VITE_STRIPE_PUBLISHABLE_KEY in .env
+const STRIPE_PUBLISHABLE_KEY = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY ||
+  'pk_test_51TQrGhB8ZaIWMBPR0ob61zDhxXT0PWc8JIMAKwJryEdjj9GDmYncICh1MOSY3iLfo1l3zfoQxFGLYyqZBPofULC000edU8MPfx'
 
 export default {
   components: { Navbar },
@@ -414,20 +417,19 @@ export default {
         const authStore = useAuthStore();
 
         if (!this.orderData.providerId) throw new Error('Provider ID missing.');
+        if (!this.orderData.quotationId) throw new Error('Quotation reference missing. Please accept a quotation first.');
 
         // Validation checks
         if (this.paymentMethod === 'card' && !this.cardDetails.name) throw new Error("Please enter cardholder name.");
         if (this.paymentMethod === 'fpx' && !this.fpxBank) throw new Error("Please select a bank.");
         if (this.paymentMethod === 'ewallet' && !this.ewalletProvider) throw new Error("Please select an E-Wallet.");
 
-        // 1. Prepare the Order Payload for MongoDB
+        // 1. Prepare the order payload. The server works out the price, pax and
+        //    payment status itself from the accepted quotation and Stripe.
         const orderPayload = {
+          quotationId: this.orderData.quotationId,
           packageId: this.orderData.packageId,
-          providerId: this.orderData.providerId,
           packageName: this.orderData.packageName,
-          packagePrice: this.orderData.packagePrice,
-          numberOfPax: this.orderData.numberOfGuests,
-          totalAmount: this.orderData.total,
           eventDate: this.orderData.eventDate,
           eventTime: this.orderData.eventTime,
           location: this.orderData.eventLocation,
@@ -437,27 +439,34 @@ export default {
           selectedFoods: this.orderData.selectedFoods || [],
           selectedDrinks: this.orderData.selectedDrinks || [],
           selectedCakes: this.orderData.selectedCakes || [],
-          specialRequests: this.orderData.notes || '',
-          paymentStatus: 'pending' // Default to pending for now!
+          specialRequests: this.orderData.notes || ''
         };
 
-        if (this.orderData.quotationId) {
-          orderPayload.quotationId = this.orderData.quotationId;
-          orderPayload.isQuotationOrder = true;
+        const finishOrder = () => {
+          cartStore.clearCart();
+          sessionStorage.removeItem('quotationOrder');
+        };
+
+        // --- PATH 1: MANUAL QR / BANK TRANSFER (no Stripe involved) ---
+        if (this.paymentMethod === 'qr') {
+          orderPayload.paymentMethod = 'manual_transfer';
+          const order = await ordersStore.createOrder(orderPayload);
+          finishOrder();
+
+          this.isProcessing = false;
+          this.$router.push({ name: 'PaymentSuccess', params: { orderId: order._id || order.id } });
+          return;
         }
 
-        // 2. Request client secret from your Node.js backend
-        const amountInCents = Math.round(this.orderData.total * 100);
-        const userToken = authStore.token || localStorage.getItem('token');
+        // 2. Online payments: ask the backend for a PaymentIntent for this quotation
+        if (!this.stripe) throw new Error('Online payment is unavailable right now. Please use Direct Bank Transfer / QR.');
 
-        const response = await axios.post('http://localhost:5000/api/payment/create-payment-intent',
-          { amount: amountInCents },
-          { headers: { Authorization: `Bearer ${userToken}` } }
-        );
+        const { data: intent } = await paymentAPI.createPaymentIntent(this.orderData.quotationId, this.paymentMethod);
+        orderPayload.paymentIntentId = intent.paymentIntentId;
 
-        // --- PATH 1: CARD PAYMENT (Instant) ---
+        // --- PATH 2: CARD PAYMENT (Instant) ---
         if (this.paymentMethod === 'card') {
-          const result = await this.stripe.confirmCardPayment(response.data.clientSecret, {
+          const result = await this.stripe.confirmCardPayment(intent.clientSecret, {
             payment_method: {
               card: this.cardElement,
               billing_details: { name: this.cardDetails.name, email: orderPayload.customerEmail }
@@ -466,71 +475,39 @@ export default {
 
           if (result.error) throw new Error(result.error.message);
 
-          // Card success! Save order as Paid.
-          orderPayload.paymentStatus = 'paid';
+          // The server re-checks the PaymentIntent with Stripe before marking it paid
+          orderPayload.paymentMethod = 'card';
           const order = await ordersStore.createOrder(orderPayload);
-          cartStore.clearCart();
-          sessionStorage.removeItem('quotationOrder');
+          finishOrder();
 
           this.isProcessing = false;
           this.$router.push({ name: 'PaymentSuccess', params: { orderId: order._id || order.id } });
+          return;
         }
 
-        // --- PATH 2: FPX REDIRECT FLOW ---
-        else if (this.paymentMethod === 'fpx') {
-          // Save order to DB first as 'pending'
-          const order = await ordersStore.createOrder(orderPayload);
-          cartStore.clearCart();
-          sessionStorage.removeItem('quotationOrder');
+        // --- PATH 3 & 4: FPX / GRABPAY REDIRECT FLOWS ---
+        // Save the order first as 'pending'; PaymentSuccess verifies it with the server on return.
+        orderPayload.paymentMethod = this.paymentMethod === 'fpx' ? 'fpx' : 'grabpay';
+        const order = await ordersStore.createOrder(orderPayload);
+        finishOrder();
 
-          // Construct the exact URL to send them back to after Maybank
-          const routeInfo = this.$router.resolve({ name: 'PaymentSuccess', params: { orderId: order._id || order.id } });
-          const returnUrl = `${window.location.origin}${routeInfo.href}`;
+        const routeInfo = this.$router.resolve({ name: 'PaymentSuccess', params: { orderId: order._id || order.id } });
+        const returnUrl = `${window.location.origin}${routeInfo.href}`;
 
-          // Tell Stripe to redirect them
-          const { error } = await this.stripe.confirmFpxPayment(response.data.clientSecret, {
-            payment_method: {
-              fpx: { bank: this.fpxBank }
-            },
-            return_url: returnUrl
-          });
+        const { error } = this.paymentMethod === 'fpx'
+          ? await this.stripe.confirmFpxPayment(intent.clientSecret, {
+              payment_method: { fpx: { bank: this.fpxBank } },
+              return_url: returnUrl
+            })
+          : await this.stripe.confirmGrabPayPayment(intent.clientSecret, {
+              return_url: returnUrl
+            });
 
-          if (error) throw new Error(error.message);
-        }
-
-        // --- PATH 3: GRABPAY REDIRECT FLOW ---
-        else if (this.paymentMethod === 'ewallet') {
-          const order = await ordersStore.createOrder(orderPayload);
-          cartStore.clearCart();
-          sessionStorage.removeItem('quotationOrder');
-
-          const returnUrl = `${window.location.origin}/payment-success/${order._id || order.id}`;
-
-          const { error } = await this.stripe.confirmGrabPayPayment(response.data.clientSecret, {
-            return_url: returnUrl
-          });
-
-          if (error) throw new Error(error.message);
-        }
-
-        // --- PATH 4: MANUAL QR PAYMENT (NEW) ---
-        if (this.paymentMethod === 'qr') {
-          orderPayload.paymentStatus = 'pending_verification'; // Mark as pending manual check
-          orderPayload.paymentMethod = 'manual_transfer';
-          
-          // Save order directly to DB without calling Stripe
-          const order = await ordersStore.createOrder(orderPayload);
-          cartStore.clearCart();
-          sessionStorage.removeItem('quotationOrder');
-
-          this.isProcessing = false;
-          this.$router.push({ name: 'PaymentSuccess', params: { orderId: order._id || order.id } });
-          return; // Exit function so it doesn't run Stripe code below
-        }
+        if (error) throw new Error(error.message);
 
       } catch (error) {
         console.error('Payment error:', error);
-        alert(error.message || 'Payment failed. Please try again.');
+        alert(error.response?.data?.message || error.message || 'Payment failed. Please try again.');
         this.isProcessing = false;
       }
     }
@@ -546,7 +523,17 @@ export default {
       return;
     }
 
-    this.stripe = await loadStripe('pk_test_51TQrGhB8ZaIWMBPR0ob61zDhxXT0PWc8JIMAKwJryEdjj9GDmYncICh1MOSY3iLfo1l3zfoQxFGLYyqZBPofULC000edU8MPfx');
+    try {
+      this.stripe = await loadStripe(STRIPE_PUBLISHABLE_KEY);
+    } catch (error) {
+      // e.g. offline: Stripe.js could not be loaded. Bank transfer / QR still works.
+      console.error('Failed to load Stripe:', error);
+      this.stripe = null;
+    }
+    if (!this.stripe) {
+      this.paymentMethod = 'qr';
+      return;
+    }
     const elements = this.stripe.elements();
 
     this.cardElement = elements.create('card', {

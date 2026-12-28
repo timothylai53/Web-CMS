@@ -297,7 +297,7 @@ router.beforeEach((to, from, next) => {
       } else if (userRole === 'cateringProvider') {
         next('/provider/dashboard')
       } else {
-        next('/dashboard')
+        next('/home')
       }
       return
     }

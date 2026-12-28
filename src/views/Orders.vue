@@ -245,10 +245,10 @@ export default {
       if (confirm('Are you sure you want to cancel this order?')) {
         try {
           const ordersStore = useOrdersStore()
-          await ordersStore.updateOrderStatus(orderId, 'cancelled')
+          await ordersStore.cancelOrder(orderId)
           alert('Order cancelled successfully')
         } catch (error) {
-          alert('Failed to cancel order')
+          alert(error.response?.data?.message || 'Failed to cancel order')
         }
       }
     }

@@ -505,39 +505,6 @@ export default {
     }
   },
 
-  exportToCSV() {
-      if (this.filteredOrders.length === 0) {
-        alert('No data to export.');
-        return;
-      }
-      
-      // 1. 设置 CSV 的表头 (字段名)
-      let csvContent = "data:text/csv;charset=utf-8,Order ID,Date,Customer,Pax,Amount (RM),Status\n";
-      
-      // 2. 循环填入过滤后的订单数据
-      this.filteredOrders.forEach(order => {
-        const orderNum = this.getOrderNumber(order);
-        const date = this.formatDate(order.eventDate || order.createdAt).replace(/,/g, ''); // 移除日期里的逗号防止错格
-        const customer = (order.customerName || 'Unknown').replace(/,/g, '');
-        const pax = order.numberOfPax || 0;
-        const amount = order.totalAmount.toFixed(2);
-        const status = order.status;
-        
-        // 用逗号拼接成一行
-        csvContent += `${orderNum},${date},${customer},${pax},${amount},${status}\n`;
-      });
-      
-      // 3. 触发浏览器下载
-      const encodedUri = encodeURI(csvContent);
-      const link = document.createElement("a");
-      link.setAttribute("href", encodedUri);
-      link.setAttribute("download", `Sales_Report_${new Date().toISOString().split('T')[0]}.csv`);
-      document.body.appendChild(link);
-      
-      link.click(); // 虚拟点击触发下载
-      document.body.removeChild(link);
-    },
-
   async mounted() {
     const ordersStore = useOrdersStore()
     await ordersStore.fetchAllOrders()

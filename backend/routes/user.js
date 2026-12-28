@@ -1,6 +1,6 @@
 import express from 'express';
 import User from '../models/User.js';
-import { authenticate, isAdmin } from '../middleware/auth.js';
+import { authenticate, isSuperAdmin } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -20,10 +20,12 @@ router.get('/profile', authenticate, async (req, res) => {
 // Update user profile
 router.put('/profile', authenticate, async (req, res) => {
   try {
-    const { username, phoneNumber, address } = req.body;
+    // Accept "phoneNumber" from older clients, but the schema field is "phone"
+    const { username, address } = req.body;
+    const phone = req.body.phone ?? req.body.phoneNumber;
     const user = await User.findByIdAndUpdate(
       req.user.userId,
-      { username, phoneNumber, address },
+      { username, phone, address },
       { new: true, runValidators: true }
     ).select('-password');
 
@@ -37,8 +39,8 @@ router.put('/profile', authenticate, async (req, res) => {
   }
 });
 
-// Get all users (Admin only)
-router.get('/', authenticate, isAdmin, async (req, res) => {
+// Get all users (Super Admin only)
+router.get('/', authenticate, isSuperAdmin, async (req, res) => {
   try {
     const users = await User.find().select('-password').sort({ createdAt: -1 });
     res.json(users);

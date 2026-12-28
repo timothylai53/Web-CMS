@@ -1,38 +1,75 @@
-# Catering-Management-System
+# CaterFlow CMS – Catering Management System
 
-This template should help get you started developing with Vue 3 in Vite.
+A multi-vendor catering platform (Vue 3 + Vite frontend, Node/Express + MongoDB backend) with three roles: **customer**, **catering provider** and **super admin**.
 
-## Recommended IDE Setup
+This project is set up to run **on localhost only**.
 
-[VS Code](https://code.visualstudio.com/) + [Vue (Official)](https://marketplace.visualstudio.com/items?itemName=Vue.volar) (and disable Vetur).
+## Requirements
 
-## Recommended Browser Setup
+- Node.js 20.19+ or 22.12+
+- MongoDB Community Server running locally on `127.0.0.1:27017`
+  (Windows: `winget install MongoDB.Server` – it runs as the `MongoDB` Windows service)
 
-- Chromium-based browsers (Chrome, Edge, Brave, etc.):
-  - [Vue.js devtools](https://chromewebstore.google.com/detail/vuejs-devtools/nhdogjmejiglipccpnnnanhbledajbpd) 
-  - [Turn on Custom Object Formatter in Chrome DevTools](http://bit.ly/object-formatters)
-- Firefox:
-  - [Vue.js devtools](https://addons.mozilla.org/en-US/firefox/addon/vue-js-devtools/)
-  - [Turn on Custom Object Formatter in Firefox DevTools](https://fxdx.dev/firefox-devtools-custom-object-formatters/)
+## 1. Configure the backend
 
-## Customize configuration
+Create `backend/.env`:
 
-See [Vite Configuration Reference](https://vite.dev/config/).
+```env
+PORT=5000
+MONGODB_URI=mongodb://127.0.0.1:27017/catering_management
+JWT_SECRET=change-me-to-a-long-random-string
+NODE_ENV=development
+APP_BASE_URL=http://localhost:5173
 
-## Project Setup
+# Optional – features are skipped/disabled if left empty
+SENDGRID_API_KEY=
+EMAIL_FROM=
+STRIPE_SECRET_KEY=
+GEMINI_API_KEY=
+```
+
+- Without `SENDGRID_API_KEY`/`EMAIL_FROM`, emails are skipped (logged to the console).
+- Without `STRIPE_SECRET_KEY`, card/FPX/GrabPay payments are unavailable; "Direct Bank Transfer / QR" still works.
+- Without `GEMINI_API_KEY`, the AI assistant replies with a fallback message.
+
+The frontend reads `VITE_API_URL` from `.env` (already set to `http://localhost:5000/api`).
+
+## 2. Install and seed
 
 ```sh
 npm install
+cd backend
+npm install
+npm run seed
 ```
 
-### Compile and Hot-Reload for Development
+`npm run seed` **wipes** the users/packages/foods collections and creates the test accounts:
+
+| Role | Email | Password |
+|---|---|---|
+| Super Admin | superadmin@catering.com | superadmin123 |
+| Catering Provider | provider@catering.com | provider123 |
+| Customer | customer@example.com | customer123 |
+
+## 3. Run
+
+In two terminals:
+
+```sh
+cd backend
+npm run dev
+```
 
 ```sh
 npm run dev
 ```
 
-### Compile and Minify for Production
+Open http://localhost:5173.
 
-```sh
-npm run build
-```
+## Main flow
+
+1. Provider creates packages and food items (**Menu Management**).
+2. Customer picks a provider → package → dishes, and **requests a quotation**.
+3. Provider prices the quotation (a PDF is generated).
+4. Customer accepts it → checkout (subtotal + 5% service fee + RM 50 delivery) → payment.
+5. Provider manages the order status, delivery status and, for bank transfers, marks it as paid.
