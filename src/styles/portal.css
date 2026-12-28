@@ -82,8 +82,22 @@
 /* Stat tiles */
 .pp-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 16px;
+}
+
+@media (max-width: 480px) {
+  .pp-stats {
+    gap: 10px;
+  }
+
+  .pp-stat {
+    padding: 14px;
+  }
+
+  .pp-stat__value {
+    font-size: var(--cf-text-lg);
+  }
 }
 
 .pp-stat {
