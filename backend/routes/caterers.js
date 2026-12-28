@@ -2,7 +2,7 @@ import express from 'express';
 import User from '../models/User.js';
 import Order from '../models/Order.js';
 import { Package } from '../models/Menu.js';
-import mongoose from 'mongoose';
+import Review from '../models/Review.js';
 import { sendError, validateObjectId } from '../utils/errors.js';
 import {
   VISIBLE_PROVIDER_QUERY,
@@ -35,11 +35,10 @@ router.get('/', async (req, res) => {
 router.get('/stats', async (req, res) => {
   try {
     const ids = await visibleProviderIds();
-    const Review = mongoose.models.Review;
     const [packages, completedOrders, reviews] = await Promise.all([
       Package.countDocuments({ providerId: { $in: ids } }),
       Order.countDocuments({ status: 'completed' }),
-      Review ? Review.countDocuments({ providerId: { $in: ids } }) : 0
+      Review.countDocuments({ providerId: { $in: ids } })
     ]);
     res.json({ caterers: ids.length, packages, completedOrders, reviews });
   } catch (error) {
@@ -66,6 +65,31 @@ router.get('/:id', async (req, res) => {
     });
   } catch (error) {
     sendError(res, error, { message: 'Failed to load caterer' });
+  }
+});
+
+// Public reviews of one caterer, newest first, 10 per page
+const REVIEWS_PER_PAGE = 10;
+router.get('/:id/reviews', async (req, res) => {
+  try {
+    const visible = await User.exists({ _id: req.params.id, ...VISIBLE_PROVIDER_QUERY });
+    if (!visible) {
+      return res.status(404).json({ message: 'Caterer not found' });
+    }
+    const requested = Number.parseInt(req.query.page, 10);
+    const filter = { providerId: req.params.id };
+    const total = await Review.countDocuments(filter);
+    const totalPages = Math.max(1, Math.ceil(total / REVIEWS_PER_PAGE));
+    const page = Number.isInteger(requested) && requested >= 1 ? Math.min(requested, totalPages) : 1;
+    const reviews = await Review.find(filter)
+      .select('rating comment customerName createdAt')
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * REVIEWS_PER_PAGE)
+      .limit(REVIEWS_PER_PAGE)
+      .lean();
+    res.json({ reviews, page, totalPages, total });
+  } catch (error) {
+    sendError(res, error, { message: 'Failed to load reviews' });
   }
 });
 

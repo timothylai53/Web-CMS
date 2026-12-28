@@ -19,6 +19,7 @@ import chatRoutes from './routes/chat.js';
 import paymentRoutes from './routes/payment.js';
 import aiRoutes from './routes/aiRoutes.js';
 import catererRoutes from './routes/caterers.js';
+import reviewRoutes from './routes/reviews.js';
 
 
 // Get __dirname equivalent in ES modules
@@ -56,6 +57,7 @@ app.use('/api/chat', chatRoutes);
 app.use('/api/payment', paymentRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/caterers', catererRoutes);
+app.use('/api/reviews', reviewRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {

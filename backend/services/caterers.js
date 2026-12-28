@@ -1,5 +1,5 @@
-import mongoose from 'mongoose';
 import User from '../models/User.js';
+import Review from '../models/Review.js';
 import { Package } from '../models/Menu.js';
 import { deriveArea } from '../utils/area.js';
 
@@ -42,10 +42,9 @@ const summarisePackages = (packages) => {
   };
 };
 
-// Map of providerId -> { rating, reviewCount }. Empty until the Review model exists.
+// Map of providerId -> { rating, reviewCount }
 const ratingsFor = async (providerIds) => {
-  const Review = mongoose.models.Review;
-  if (!Review || providerIds.length === 0) return new Map();
+  if (providerIds.length === 0) return new Map();
   const rows = await Review.aggregate([
     { $match: { providerId: { $in: providerIds } } },
     { $group: { _id: '$providerId', average: { $avg: '$rating' }, count: { $sum: 1 } } }
