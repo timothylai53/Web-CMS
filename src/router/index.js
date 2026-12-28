@@ -22,10 +22,10 @@ import ResetPassword from '../views/ResetPassword.vue'
 
 // Customer Views
 import CustomerLayout from '@/layouts/CustomerLayout.vue'
-import PlaceholderPage from '@/views/storefront/PlaceholderPage.vue'
 import LandingPage from '@/views/storefront/LandingPage.vue'
 import CatererListPage from '@/views/storefront/CatererListPage.vue'
 import CatererProfilePage from '@/views/storefront/CatererProfilePage.vue'
+import PackagePage from '@/views/storefront/PackagePage.vue'
 import Payment from '@/views/Payment.vue'
 import PaymentSuccess from '@/views/PaymentSuccess.vue'
 import Orders from '@/views/Orders.vue'
@@ -90,7 +90,7 @@ const routes = [
       { path: '', name: 'Landing', component: LandingPage, meta: { requiresAuth: false } },
       { path: 'caterers', name: 'CatererList', component: CatererListPage, meta: { requiresAuth: false } },
       { path: 'caterers/:id', name: 'CatererProfile', component: CatererProfilePage, meta: { requiresAuth: false } },
-      { path: 'packages/:id', name: 'PackagePage', component: PlaceholderPage, meta: { requiresAuth: false } },
+      { path: 'packages/:id', name: 'PackagePage', component: PackagePage, meta: { requiresAuth: false } },
       { path: 'quotations', name: 'Quotations', component: Quotations, meta: customerOnly },
       { path: 'orders', name: 'Orders', component: Orders, meta: customerOnly },
       { path: 'payment', name: 'Payment', component: Payment, meta: customerOnly },
