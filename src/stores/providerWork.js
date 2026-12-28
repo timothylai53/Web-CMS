@@ -12,7 +12,9 @@ export const useProviderWorkStore = defineStore('providerWork', {
     loaded: false,
     error: '',
     // Public summary of the caterer's own shop (logo, rating, reviewCount), or null if not loaded
-    shop: null
+    shop: null,
+    // Whose data this is, so a different caterer signing in on the same tab never sees it
+    ownerId: ''
   }),
   getters: {
     items: state => actionItems(state.orders, state.quotations),
@@ -25,6 +27,15 @@ export const useProviderWorkStore = defineStore('providerWork', {
     }
   },
   actions: {
+    // Called when the portal opens: loads this caterer's work, clearing another caterer's first
+    async startFor(providerId) {
+      const id = String(providerId || '')
+      if (id !== this.ownerId) {
+        this.$reset()
+        this.ownerId = id
+      }
+      await Promise.all([this.refresh(), this.loadShop(id)])
+    },
     async refresh() {
       this.loading = true
       try {

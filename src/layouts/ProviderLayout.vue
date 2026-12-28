@@ -69,8 +69,7 @@ export default {
   mounted() {
     window.addEventListener('keydown', this.onKeydown)
     this.chatStore.startPolling()
-    this.work.refresh()
-    this.work.loadShop(this.authStore.user?.id)
+    this.work.startFor(this.authStore.user?.id)
   },
   beforeUnmount() {
     window.removeEventListener('keydown', this.onKeydown)
