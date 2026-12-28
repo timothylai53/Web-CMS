@@ -82,7 +82,8 @@ export default {
           title: 'Sales',
           links: [
             { to: '/provider/orders', label: 'Orders', icon: 'bag', badge: badges.orders },
-            { to: '/provider/quotations', label: 'Quotations', icon: 'file-text', badge: badges.quotations }
+            { to: '/provider/quotations', label: 'Quotations', icon: 'file-text', badge: badges.quotations },
+            { to: '/provider/reviews', label: 'Reviews', icon: 'star' }
           ]
         },
         { title: 'Menu', links: [{ to: '/provider/menu', label: 'Packages & dishes', icon: 'book' }] },

@@ -52,6 +52,7 @@ import SuperAdminSettings from '@/views/SuperAdminSettings.vue'
 // Chat Views
 import Chat from '@/views/Chat.vue'
 import CateringProviderChat from '@/views/CateringProviderChat.vue'
+import ProviderReviews from '@/views/provider/ProviderReviews.vue'
 
 
 const customerOnly = { requiresAuth: true, role: 'customer' }
@@ -126,7 +127,8 @@ const routes = [
       { path: 'logistics', name: 'CateringProviderEquipmentLogistics', component: CateringProviderEquipmentLogistics, meta: providerOnly },
       { path: 'reports', name: 'CateringProviderReports', component: CateringProviderReports, meta: providerOnly },
       { path: 'profile', name: 'CateringProviderProfile', component: CateringProviderProfile, meta: providerOnly },
-      { path: 'chat', name: 'CateringProviderChat', component: CateringProviderChat, meta: { ...providerOnly, fullBleed: true } }
+      { path: 'chat', name: 'CateringProviderChat', component: CateringProviderChat, meta: { ...providerOnly, fullBleed: true } },
+      { path: 'reviews', name: 'ProviderReviews', component: ProviderReviews, meta: providerOnly }
     ]
   },
 
