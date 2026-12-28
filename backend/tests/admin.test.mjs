@@ -174,3 +174,22 @@ test('caterers is super-admin only', async () => {
   const r = await call('GET', '/admin/caterers', customer);
   assert.equal(r.status, 403);
 });
+
+test('an order paid and then cancelled never counts as paid value', async () => {
+  const caterer = await newCaterer();
+  const order = await placeOrder(caterer, 700);
+  const statsBefore = await statistics();
+  const monthBefore = (await activity('?range=12m')).monthly.find(m => m.month === currentMonth()).paidValue;
+  await markPaid(caterer, order);
+  const cancel = await call('PUT', `/orders/${order._id}/cancel`, customer);
+  assert.equal(cancel.status, 200, cancel.data?.message);
+
+  assert.equal((await statistics()).paidValueThisMonth, statsBefore.paidValueThisMonth);
+  const after = await activity('?range=12m');
+  assert.equal(after.monthly.find(m => m.month === currentMonth()).paidValue, monthBefore);
+  assert.ok(!after.topCaterers.some(c => c.id === caterer.id), 'not a top caterer');
+  const row = (await call('GET', '/admin/caterers', admin)).data.find(c => c.id === caterer.id);
+  assert.equal(row.paidValue, 0);
+  assert.equal(row.paidOrders, 0);
+  assert.equal(row.orders, 1);
+});

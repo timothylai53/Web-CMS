@@ -216,6 +216,10 @@ const hasPendingChange = () => ({
   $or: Object.values(PENDING_CHANGE_FIELDS).map(({ flag }) => ({ [flag]: true }))
 });
 
+// Platform value counts paid orders only, and never an order that was cancelled after payment
+const PAID_VALUE = { paymentStatus: 'paid', status: { $ne: 'cancelled' } };
+const isPaidValue = { $and: [{ $eq: ['$paymentStatus', 'paid'] }, { $ne: ['$status', 'cancelled'] }] };
+
 router.get('/statistics', authenticate, isSuperAdmin, async (req, res) => {
   try {
     const totalCustomers = await User.countDocuments({ role: 'customer' });
@@ -227,7 +231,7 @@ router.get('/statistics', authenticate, isSuperAdmin, async (req, res) => {
     });
     const now = new Date();
     const [paidThisMonth] = await Order.aggregate([
-      { $match: { paymentStatus: 'paid', createdAt: { $gte: new Date(now.getFullYear(), now.getMonth(), 1) } } },
+      { $match: { ...PAID_VALUE, createdAt: { $gte: new Date(now.getFullYear(), now.getMonth(), 1) } } },
       { $group: { _id: null, total: { $sum: '$totalAmount' } } }
     ]);
 
@@ -355,11 +359,10 @@ router.get('/activity', authenticate, isSuperAdmin, async (req, res) => {
     const now = new Date();
     const firstMonth = new Date(now.getFullYear(), now.getMonth() - 5, 1);
     const inRange = { createdAt: { $gte: since } };
-    const paid = { paymentStatus: 'paid' };
 
     const [paidTotals, orders, quotations, reviewTotals, monthlyRows, byStatus, topCaterers, recentOrders, recentReviews] = await Promise.all([
       Order.aggregate([
-        { $match: { ...paid, ...inRange } },
+        { $match: { ...PAID_VALUE, ...inRange } },
         { $group: { _id: null, paidValue: { $sum: '$totalAmount' }, paidOrders: { $sum: 1 } } }
       ]),
       Order.countDocuments(inRange),
@@ -369,7 +372,7 @@ router.get('/activity', authenticate, isSuperAdmin, async (req, res) => {
         { $group: { _id: null, reviews: { $sum: 1 }, averageRating: { $avg: '$rating' } } }
       ]),
       Order.aggregate([
-        { $match: { ...paid, createdAt: { $gte: firstMonth } } },
+        { $match: { ...PAID_VALUE, createdAt: { $gte: firstMonth } } },
         { $group: {
           _id: { $dateToString: { format: '%Y-%m', date: '$createdAt', timezone: TIME_ZONE } },
           paidValue: { $sum: '$totalAmount' },
@@ -382,7 +385,7 @@ router.get('/activity', authenticate, isSuperAdmin, async (req, res) => {
         { $sort: { count: -1, _id: 1 } }
       ]),
       Order.aggregate([
-        { $match: { ...paid, ...inRange } },
+        { $match: { ...PAID_VALUE, ...inRange } },
         { $group: { _id: '$providerId', paidValue: { $sum: '$totalAmount' }, paidOrders: { $sum: 1 } } },
         { $sort: { paidValue: -1 } },
         { $limit: 5 },
@@ -470,8 +473,8 @@ router.get('/caterers', authenticate, isSuperAdmin, async (req, res) => {
         { $group: {
           _id: '$providerId',
           orders: { $sum: 1 },
-          paidOrders: { $sum: { $cond: [{ $eq: ['$paymentStatus', 'paid'] }, 1, 0] } },
-          paidValue: { $sum: { $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalAmount', 0] } }
+          paidOrders: { $sum: { $cond: [isPaidValue, 1, 0] } },
+          paidValue: { $sum: { $cond: [isPaidValue, '$totalAmount', 0] } }
         } }
       ]),
       Review.aggregate([
