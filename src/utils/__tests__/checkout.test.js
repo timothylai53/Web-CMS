@@ -68,4 +68,9 @@ describe('buildCheckoutData', () => {
     expect(data.total).toBe(1100)
     expect(data.selectedFoods).toEqual([])
   })
+
+  it('names the caterer for the order summary', () => {
+    expect(buildCheckoutData(quotation, null).providerName).toBe('Dapur Mak Long')
+    expect(buildCheckoutData({ ...quotation, providerId: 'p1' }, null).providerName).toBe('')
+  })
 })

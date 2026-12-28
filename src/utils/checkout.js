@@ -23,6 +23,7 @@ export function buildCheckoutData(quotation, user) {
     quotationNumber: quotation.quotationId || '',
     isQuotationOrder: true,
     providerId: idOf(quotation.providerId),
+    providerName: (quotation.providerId && typeof quotation.providerId === 'object' && quotation.providerId.businessName) || '',
     packageId: idOf(quotation.packageId),
     packageName,
     numberOfGuests: Number(quotation.numberOfGuests) || 0,

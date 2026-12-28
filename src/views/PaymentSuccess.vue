@@ -1,84 +1,77 @@
 <template>
-  <div class="success-page">
-    <Navbar />
-    
-    <div class="success-container">
-      <div class="success-content">
-        <div class="success-card">
-          <div class="icon-wrapper">
-            <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
-          </div>
-          
-          <h1>{{ statusText.title }}</h1>
-          <p class="subtitle">{{ statusText.subtitle }}</p>
-          
-          <div class="order-details-card">
-            <div class="detail-row">
-              <span class="label">Order ID</span>
-              <span class="value">#{{ orderNumber || 'PENDING' }}</span>
-            </div>
-            <div class="detail-row">
-              <span class="label">Status</span>
-              <span class="status-badge">{{ statusText.badge }}</span>
-            </div>
-            <div class="detail-row">
-              <span class="label">Confirmation Sent To</span>
-              <span class="value">{{ userEmail }}</span>
-            </div>
-          </div>
-
-          <div class="message-box">
-            <p>We have sent a confirmation email with full details of your order. You can track the status of your catering in the Orders section.</p>
-          </div>
-
-          <div class="action-buttons">
-            <router-link to="/orders" class="btn-primary">
-              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-              View My Orders
-            </router-link>
-            <router-link to="/menu" class="btn-secondary">
-              Continue Shopping
-            </router-link>
-          </div>
-        </div>
+  <div class="cf-container cf-page">
+    <UiCard class="done">
+      <div v-if="loading" class="done__loading" role="status">
+        <UiSkeleton width="64px" height="64px" radius="999px" style="margin:0 auto" />
+        <p>Checking your payment…</p>
       </div>
-    </div>
+      <template v-else>
+        <div :class="['done__icon', isPaid ? 'done__icon--ok' : 'done__icon--wait']" aria-hidden="true">
+          <UiIcon :name="isPaid ? 'check' : 'clock'" :size="32" />
+        </div>
+        <h1 class="done__title">{{ statusText.title }}</h1>
+        <p class="done__sub">{{ statusText.subtitle }}</p>
+
+        <dl class="done__rows">
+          <div><dt>Order</dt><dd>{{ orderNumber || 'Being created' }}</dd></div>
+          <div><dt>Payment</dt><dd><UiBadge :tone="badge.tone">{{ badge.label }}</UiBadge></dd></div>
+          <div><dt>Confirmation sent to</dt><dd>{{ userEmail }}</dd></div>
+        </dl>
+
+        <div class="done__actions">
+          <UiButton to="/orders" size="lg">View my orders</UiButton>
+          <UiButton to="/" variant="secondary" size="lg">Back to home</UiButton>
+        </div>
+      </template>
+    </UiCard>
   </div>
 </template>
 
 <script>
-import Navbar from '@/components/Navbar.vue'
 import { orderAPI } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
+import { paymentStatus } from '@/utils/statusLabels.js'
+import UiBadge from '@/components/ui/UiBadge.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiIcon from '@/components/ui/UiIcon.vue'
+import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 
 export default {
-  components: { Navbar },
+  components: { UiBadge, UiButton, UiCard, UiIcon, UiSkeleton },
   data() {
     return {
+      loading: true,
       orderNumber: '',
       userEmail: '',
       paymentStatus: 'paid'
     }
   },
   computed: {
+    isPaid() {
+      return this.paymentStatus === 'paid'
+    },
+    badge() {
+      return paymentStatus(this.paymentStatus)
+    },
     statusText() {
       if (this.paymentStatus === 'pending_verification') {
         return {
-          title: 'Order Placed!',
-          subtitle: 'Your order was received. The provider will confirm it once they have verified your bank transfer.',
+          title: 'Order placed',
+          subtitle: "We've told the caterer about your bank transfer. They'll confirm your booking once the money arrives.",
           badge: 'Awaiting Verification'
         }
       }
       if (this.paymentStatus === 'pending') {
         return {
-          title: 'Payment Processing',
-          subtitle: 'Your order was created but the payment has not been confirmed yet. Check the Orders page for updates.',
+          title: 'Payment processing',
+          subtitle: "Your order is saved but the payment isn't confirmed yet. We'll update My orders as soon as it is.",
           badge: 'Payment Pending'
         }
       }
       return {
-        title: 'Payment Successful!',
-        subtitle: 'Thank you for your order. Your catering service has been confirmed.',
+        title: 'Payment successful',
+        subtitle: 'Thanks for booking with CaterFlow. Your caterer has been notified.',
         badge: 'Paid'
       }
     }
@@ -90,13 +83,12 @@ export default {
     this.userEmail = authStore.user?.email || 'your email'
 
     if (orderId) {
-      this.orderNumber = String(orderId).slice(-6).toUpperCase()
       try {
         // Ask the server to re-check the payment with Stripe
         // (needed after FPX / GrabPay redirects back to this page)
         const { data } = await orderAPI.verifyPayment(orderId)
         const order = data.order
-        this.orderNumber = order.orderNumber || this.orderNumber
+        this.orderNumber = order.orderNumber || ''
         this.paymentStatus = order.paymentStatus || 'pending'
       } catch (error) {
         console.error('Failed to load order:', error)
@@ -104,6 +96,8 @@ export default {
       }
     }
     
+    this.loading = false
+
     // Clear checkout data
     sessionStorage.removeItem('checkoutData')
     sessionStorage.removeItem('quotationOrder')
@@ -112,201 +106,87 @@ export default {
 </script>
 
 <style scoped>
-.success-page {
-  min-height: 100vh;
-  background-color: #f8fafc;
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  color: #0f172a;
-}
-
-.success-container {
-  margin-left: 260px;
-  min-height: 100vh;
-  transition: margin-left 0.3s ease;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 40px;
-}
-
-.success-content {
-  width: 100%;
-  max-width: 600px;
-  animation: slideUp 0.5s ease-out;
-}
-
-@keyframes slideUp {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.success-card {
-  background: white;
-  border-radius: 24px;
-  padding: 50px 40px;
+.done {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 40px 28px !important;
   text-align: center;
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
-  border: 1px solid #e2e8f0;
 }
 
-.icon-wrapper {
-  width: 100px;
-  height: 100px;
-  background: #ecfdf5;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0 auto 30px;
-  color: #10b981;
+.done__loading {
+  display: grid;
+  gap: 16px;
+  color: var(--cf-muted);
 }
 
-.icon-wrapper svg {
-  animation: scaleIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) 0.2s both;
+.done__icon {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 18px;
+  place-items: center;
+  border-radius: var(--cf-radius-pill);
 }
 
-@keyframes scaleIn {
-  from {
-    transform: scale(0);
-    opacity: 0;
-  }
-  to {
-    transform: scale(1);
-    opacity: 1;
-  }
+.done__icon--ok {
+  background: var(--cf-green-100);
+  color: var(--cf-green-700);
 }
 
-h1 {
-  font-size: 32px;
-  font-weight: 800;
-  color: #0f172a;
-  margin: 0 0 10px 0;
-  letter-spacing: -0.5px;
+.done__icon--wait {
+  background: #fef3c7;
+  color: #92400e;
 }
 
-.subtitle {
-  color: #64748b;
-  font-size: 16px;
-  margin: 0 0 40px 0;
+.done__title {
+  font-size: var(--cf-text-2xl);
 }
 
-.order-details-card {
-  background: #f8fafc;
-  border-radius: 16px;
-  padding: 25px;
-  margin-bottom: 30px;
+.done__sub {
+  max-width: 420px;
+  margin: 8px auto 0;
+  color: var(--cf-text);
+}
+
+.done__rows {
+  display: grid;
+  gap: 10px;
+  margin: 28px 0;
+  padding: 16px;
+  border-radius: var(--cf-radius);
+  background: var(--cf-surface);
   text-align: left;
 }
 
-.detail-row {
+.done__rows > div {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  align-items: center;
-  padding: 12px 0;
-  border-bottom: 1px dashed #e2e8f0;
+  gap: 16px;
+  font-size: var(--cf-text-sm);
 }
 
-.detail-row:last-child {
-  border-bottom: none;
+.done__rows dt {
+  color: var(--cf-muted);
 }
 
-.detail-row .label {
-  color: #64748b;
-  font-weight: 500;
-  font-size: 14px;
-}
-
-.detail-row .value {
-  color: #0f172a;
+.done__rows dd {
+  margin: 0;
+  color: var(--cf-ink);
   font-weight: 600;
-  font-size: 15px;
+  overflow-wrap: anywhere;
+  text-align: right;
 }
 
-.status-badge {
-  background: #d1fae5;
-  color: #059669;
-  padding: 4px 12px;
-  border-radius: 20px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.message-box {
-  margin-bottom: 40px;
-}
-
-.message-box p {
-  color: #64748b;
-  font-size: 14px;
-  line-height: 1.6;
-}
-
-.action-buttons {
+.done__actions {
   display: flex;
-  gap: 15px;
+  flex-wrap: wrap;
   justify-content: center;
+  gap: 10px;
 }
 
-.btn-primary, .btn-secondary {
-  padding: 14px 24px;
-  border-radius: 12px;
-  font-weight: 600;
-  font-size: 15px;
-  cursor: pointer;
-  text-decoration: none;
-  transition: all 0.2s;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.btn-primary {
-  background: #0f172a;
-  color: white;
-  box-shadow: 0 4px 6px -1px rgba(15, 23, 42, 0.2);
-}
-
-.btn-primary:hover {
-  background: #1e293b;
-  transform: translateY(-2px);
-  box-shadow: 0 10px 15px -3px rgba(15, 23, 42, 0.2);
-}
-
-.btn-secondary {
-  background: white;
-  color: #475569;
-  border: 1px solid #e2e8f0;
-}
-
-.btn-secondary:hover {
-  background: #f8fafc;
-  color: #0f172a;
-  border-color: #cbd5e1;
-}
-
-/* Mobile adjustments */
-@media (max-width: 768px) {
-  .success-container {
-    margin-left: 70px;
-    padding: 20px;
-  }
-  
-  .success-card {
-    padding: 30px 20px;
-  }
-
-  .action-buttons {
-    flex-direction: column;
-  }
-
-  .btn-primary, .btn-secondary {
-    justify-content: center;
+@media (max-width: 479px) {
+  .done__actions > * {
     width: 100%;
   }
 }
