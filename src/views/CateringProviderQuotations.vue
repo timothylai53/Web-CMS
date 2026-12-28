@@ -283,6 +283,9 @@
               <div><dt>Location</dt><dd>{{ getEventLocation(selectedQuotation) }}</dd></div>
               <div><dt>Package</dt><dd>{{ getPackageName(selectedQuotation) }}</dd></div>
             </dl>
+            <UiButton v-if="customerChatLink(selectedQuotation)" size="sm" variant="secondary" class="quotes__chat" :to="customerChatLink(selectedQuotation)">
+              <UiIcon name="chat" :size="14" /> Message customer
+            </UiButton>
           </section>
           <section class="quotes__box">
             <h3 class="quotes__heading">Your quote</h3>
@@ -319,7 +322,7 @@ import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { useToastStore } from '@/stores/toast'
 import { useProviderWorkStore } from '@/stores/providerWork'
-import { matchesQuotationTab, providerQuotationStatus, quoteMessageForEditing } from '@/utils/providerWork.js'
+import { customerChatLink, matchesQuotationTab, providerQuotationStatus, quoteMessageForEditing } from '@/utils/providerWork.js'
 import { formatDate, formatRM } from '@/utils/format.js'
 import RequirementGroups from '@/components/portal/RequirementGroups.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
@@ -491,6 +494,7 @@ export default {
     }
   },
   methods: {
+    customerChatLink,
     // 在 methods 里面添加这个函数
 isNewQuotation(createdAt, status) {
   if (status !== 'pending') return false; // 只有 pending 才算新提醒
@@ -1537,6 +1541,10 @@ isNewQuotation(createdAt, status) {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   gap: 16px;
+}
+
+.quotes__chat {
+  margin-top: 12px;
 }
 
 .quotes__box {

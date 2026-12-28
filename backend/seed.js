@@ -164,9 +164,73 @@ const seedDemoData = async (baseProvider) => {
       });
       reviewCount++;
     }
+
+    if (entry.liveWork) await seedLiveWork(caterer, packages, customers, entry);
   }
 
   return { caterers: DEMO_CATERERS.length, packages: packageCount, reviews: reviewCount };
+};
+
+// Open quote requests and upcoming orders, so a demo caterer's dashboard has work waiting
+const seedLiveWork = async (caterer, packages, customers, entry) => {
+  const customerFor = username => customers.find(c => c.username === username);
+  const packageFor = name => packages.find(p => p.name === name);
+  const daysFromNow = days => new Date(Date.now() + days * DAY);
+
+  for (const q of entry.liveWork.quotations) {
+    const customer = customerFor(q.customer);
+    const pkg = packageFor(q.package);
+    const created = daysFromNow(-q.bookedDaysAgo);
+    await Quotation.create({
+      userId: customer._id,
+      providerId: caterer._id,
+      packageId: pkg._id,
+      customerName: customer.fullName,
+      email: customer.email,
+      phoneNumber: customer.phone,
+      eventDate: daysFromNow(q.inDays),
+      eventTime: q.eventTime,
+      location: q.location,
+      numberOfGuests: q.guests,
+      eventType: q.eventType,
+      selectedFoods: q.foods,
+      selectedDrinks: q.drinks,
+      selectedCakes: q.cakes,
+      additionalRequests: q.notes,
+      status: q.status || 'pending',
+      quotedAmount: q.quotedAmount ?? null,
+      adminNotes: q.message || '',
+      createdAt: created,
+      updatedAt: created
+    });
+  }
+
+  for (const o of entry.liveWork.orders) {
+    const customer = customerFor(o.customer);
+    const pkg = packageFor(o.package);
+    const guests = pkg.isLumpSumPackage ? pkg.minPax : o.guests;
+    await Order.create({
+      userId: customer._id,
+      providerId: caterer._id,
+      packageId: pkg._id,
+      packageName: pkg.name,
+      packagePrice: pkg.price,
+      numberOfPax: guests,
+      eventDate: daysFromNow(o.inDays),
+      eventTime: '12:00',
+      location: entry.user.address,
+      customerName: customer.fullName,
+      customerPhone: customer.phone,
+      customerEmail: customer.email,
+      specialRequests: o.notes,
+      totalAmount: pkg.isLumpSumPackage ? pkg.price : pkg.price * guests,
+      status: o.status,
+      paymentStatus: o.paymentStatus,
+      paymentMethod: 'manual_transfer',
+      deliveryStatus: o.deliveryStatus || 'pending',
+      createdAt: daysFromNow(-o.bookedDaysAgo)
+    });
+  }
 };
 
 seedData();

@@ -8,7 +8,8 @@ import {
   nextOrderStep,
   matchesOrderTab,
   matchesQuotationTab,
-  quoteMessageForEditing
+  quoteMessageForEditing,
+  customerChatLink
 } from '../providerWork.js'
 
 // Wednesday 15 Sep 2027, midday local time
@@ -177,5 +178,29 @@ describe('quoteMessageForEditing', () => {
   it('leaves a message without generated parts alone and copes with nothing', () => {
     expect(quoteMessageForEditing('Just a note.')).toBe('Just a note.')
     expect(quoteMessageForEditing(undefined)).toBe('')
+  })
+})
+
+describe('customerChatLink', () => {
+  it('opens the seller chat with the customer of a populated order', () => {
+    const order = { userId: { _id: 'c1', username: 'aisyah' }, customerName: 'Aisyah Rahman' }
+    expect(customerChatLink(order)).toEqual({
+      path: '/provider/chat',
+      query: { userId: 'c1', userName: 'Aisyah Rahman', userRole: 'customer' }
+    })
+  })
+
+  it('accepts a plain customer id, as quotations may carry', () => {
+    expect(customerChatLink({ userId: 'c2', customerName: 'Hafiz' }).query.userId).toBe('c2')
+  })
+
+  it('falls back to the username, then "Customer", for the name', () => {
+    expect(customerChatLink({ userId: { _id: 'c3', username: 'priya' } }).query.userName).toBe('priya')
+    expect(customerChatLink({ userId: 'c4' }).query.userName).toBe('Customer')
+  })
+
+  it('returns null when the customer account is gone', () => {
+    expect(customerChatLink({ userId: null, customerName: 'Deleted' })).toBe(null)
+    expect(customerChatLink(null)).toBe(null)
   })
 })

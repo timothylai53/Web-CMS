@@ -165,7 +165,9 @@ in-page dialogs and messages instead of browser pop-ups.
 | Shop profile | `/provider/profile` | Cover photo, logo, gallery, order rules, opening hours, documents, banking, password |
 
 To try it with full demo data, sign in as a demo caterer, e.g. **maklong@demo.caterflow.local** /
-`demo12345` (Dapur Mak Long). `provider@catering.com` shows the portal for a caterer with no orders yet.
+`demo12345` (Dapur Mak Long). Its seed includes open quote requests, an order to confirm, a bank
+transfer to verify and events in the next few days, so the dashboard has work to act on. Badges refresh
+every minute while the portal is open. `provider@catering.com` shows the portal for a caterer with no orders yet.
 
 ## More documentation
 

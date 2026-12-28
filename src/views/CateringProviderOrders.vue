@@ -134,6 +134,9 @@
               <div><dt>Phone</dt><dd>{{ selected.customerPhone || '—' }}</dd></div>
               <div><dt>Email</dt><dd>{{ selected.customerEmail || selected.userId?.email || '—' }}</dd></div>
             </dl>
+            <UiButton v-if="customerChatLink(selected)" size="sm" variant="secondary" class="detail__verify" :to="customerChatLink(selected)">
+              <UiIcon name="chat" :size="14" /> Message customer
+            </UiButton>
           </section>
           <section>
             <h3 class="detail__heading">Event</h3>
@@ -233,7 +236,7 @@ import { useConfirmStore } from '@/stores/confirm'
 import { useProviderWorkStore } from '@/stores/providerWork'
 import { useToastStore } from '@/stores/toast'
 import { formatDate, formatRM } from '@/utils/format.js'
-import { matchesOrderTab, nextOrderStep, providerOrderStatus } from '@/utils/providerWork.js'
+import { customerChatLink, matchesOrderTab, nextOrderStep, providerOrderStatus } from '@/utils/providerWork.js'
 import { paymentStatus } from '@/utils/statusLabels.js'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -342,6 +345,7 @@ export default {
   methods: {
     formatDate,
     formatRM,
+    customerChatLink,
     nextOrderStep,
     providerOrderStatus,
     paymentStatus,

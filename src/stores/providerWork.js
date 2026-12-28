@@ -2,6 +2,10 @@ import { defineStore } from 'pinia'
 import { catererAPI, orderAPI, quotationAPI } from '@/services/api'
 import { actionItems } from '@/utils/providerWork.js'
 
+// Kept outside the state so resetting the state can never leave a timer running unseen
+let pollTimer = null
+const tabHidden = () => typeof document !== 'undefined' && document.hidden
+
 // The signed-in caterer's orders and quotations, shared by the portal sidebar badges and the dashboard.
 // Pages call refresh() after they change an order or quotation so the counts stay right.
 export const useProviderWorkStore = defineStore('providerWork', {
@@ -64,7 +68,20 @@ export const useProviderWorkStore = defineStore('providerWork', {
         this.shop = null
       }
     },
+    // Re-checks for new orders and quote requests while the portal is open (badges, dashboard)
+    startPolling(intervalMs = 60000) {
+      if (pollTimer) return
+      pollTimer = setInterval(() => {
+        if (tabHidden() || this.loading) return
+        this.refresh()
+      }, intervalMs)
+    },
+    stopPolling() {
+      clearInterval(pollTimer)
+      pollTimer = null
+    },
     reset() {
+      this.stopPolling()
       this.$reset()
     }
   }

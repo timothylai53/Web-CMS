@@ -70,11 +70,13 @@ export default {
     window.addEventListener('keydown', this.onKeydown)
     this.chatStore.startPolling()
     this.work.startFor(this.authStore.user?.id)
+    this.work.startPolling()
   },
   beforeUnmount() {
     window.removeEventListener('keydown', this.onKeydown)
     if (this.navOpen) unlockScroll()
     this.chatStore.stopPolling()
+    this.work.stopPolling()
   },
   methods: {
     onKeydown(event) {

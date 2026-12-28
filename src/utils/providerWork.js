@@ -127,3 +127,12 @@ export const matchesQuotationTab = (quotation, tab) => Boolean(QUOTATION_TABS[ta
 // appended internal notes). Strip those before the caterer edits it, so a resend doesn't repeat them.
 const GENERATED_QUOTE_PARTS = /\n*(\[Additional Items \/ Quantity Changes\]|Quote Valid Until:|\[Internal Notes\])[\s\S]*$/
 export const quoteMessageForEditing = message => String(message || '').replace(GENERATED_QUOTE_PARTS, '').trim()
+
+// Route that opens the seller chat with an order's or quotation's customer, or null if the account is gone
+export function customerChatLink(record) {
+  const customer = record?.userId
+  const userId = String(customer?._id || (typeof customer === 'string' ? customer : '') || '')
+  if (!userId) return null
+  const userName = record.customerName || customer?.username || 'Customer'
+  return { path: '/provider/chat', query: { userId, userName, userRole: 'customer' } }
+}
