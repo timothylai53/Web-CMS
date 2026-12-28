@@ -149,7 +149,9 @@ const seedDemoData = async (baseProvider) => {
         status: 'completed',
         paymentStatus: 'paid',
         paymentMethod: 'manual_transfer',
-        deliveryStatus: 'delivered'
+        deliveryStatus: 'delivered',
+        // Booked two weeks before the event, so revenue lands in past weeks instead of today
+        createdAt: new Date(eventDate.getTime() - 14 * DAY)
       });
       await Review.create({
         orderId: order._id,
