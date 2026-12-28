@@ -6,6 +6,7 @@ import fs from 'fs';
 import { Package, FoodItem } from '../models/Menu.js';
 import { authenticate, isAdmin } from '../middleware/auth.js';
 import { sendError, validateObjectId } from '../utils/errors.js';
+import { visibleProviderIds } from '../services/caterers.js';
 
 const router = express.Router();
 router.param('id', validateObjectId);
@@ -100,9 +101,13 @@ router.post('/foods/upload-image', authenticate, isAdmin, uploadFoodImage.single
 router.get('/packages', async (req, res) => {
   try {
     const { providerId } = req.query;
-    const query = providerId ? { providerId } : {};
+    // Only packages of approved, active caterers are listed
+    const visibleIds = await visibleProviderIds();
+    const query = providerId
+      ? { providerId: visibleIds.some(id => String(id) === String(providerId)) ? providerId : null }
+      : { providerId: { $in: visibleIds } };
     const packages = await Package.find(query)
-      .populate('providerId', 'businessName email')
+      .populate('providerId', 'businessName email logo')
       .sort({ createdAt: -1 });
     res.json(packages);
   } catch (error) {
@@ -113,11 +118,15 @@ router.get('/packages', async (req, res) => {
 // Get package by ID
 router.get('/packages/:id', async (req, res) => {
   try {
-    const package_ = await Package.findById(req.params.id);
+    const visibleIds = await visibleProviderIds();
+    const package_ = await Package.findOne({ _id: req.params.id, providerId: { $in: visibleIds } })
+      .populate('providerId', 'businessName logo')
+      .lean();
     if (!package_) {
       return res.status(404).json({ message: 'Package not found' });
     }
-    res.json(package_);
+    const foods = await FoodItem.find({ packageIds: package_._id, available: { $ne: false } }).lean();
+    res.json({ ...package_, foods });
   } catch (error) {
     sendError(res, error, { message: 'Server error', error: error.message });
   }

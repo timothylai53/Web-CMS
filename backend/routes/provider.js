@@ -21,7 +21,8 @@ const router = express.Router();
 router.param('providerId', validateObjectId);
 
 // Public provider bank details (for payment page)
-router.get('/public/:providerId', async (req, res) => {
+// Bank details for the payment page (signed-in users only)
+router.get('/public/:providerId', authenticate, async (req, res) => {
   try {
     const provider = await User.findById(req.params.providerId)
       .select('businessName bankAccount bankName accountHolderName bankQr bankQrFileName');
