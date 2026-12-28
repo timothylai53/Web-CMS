@@ -171,7 +171,7 @@
         </div>
 
         <div class="auth-links">
-          <router-link to="/" class="text-link">Sign In here</router-link>
+          <router-link to="/login" class="text-link">Sign In here</router-link>
         </div>
       </div>
     </div>
@@ -310,7 +310,7 @@ export default {
           if (this.formData.role === 'cateringProvider') {
             this.success = 'Application submitted successfully! Redirecting...'
             setTimeout(() => {
-              this.$router.push('/')
+              this.$router.push('/login')
             }, 3000)
           } else {
             this.success = 'Registration successful! Redirecting...'

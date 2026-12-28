@@ -50,6 +50,20 @@ export const authAPI = {
   resetPassword: (token, password) => api.post('/auth/reset-password', { token, password })
 }
 
+// Public storefront API (no sign-in needed)
+export const catererAPI = {
+  list: () => api.get('/caterers'),
+  stats: () => api.get('/caterers/stats'),
+  get: (id) => api.get(`/caterers/${id}`),
+  reviews: (id, page = 1) => api.get(`/caterers/${id}/reviews`, { params: { page } })
+}
+
+// Reviews API
+export const reviewAPI = {
+  create: (data) => api.post('/reviews', data),
+  mine: () => api.get('/reviews/mine')
+}
+
 // Menu API
 export const menuAPI = {
   getPackages: (providerId = null) => {

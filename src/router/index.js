@@ -3,8 +3,9 @@
  * Role: All Users
  * Function: Defines application routes and navigation guards
  * Features:
- *   - Public routes (login, register)
- *   - Customer routes (menu, orders, quotations)
+ *   - Public storefront (landing, caterers, packages) inside CustomerLayout
+ *   - Auth pages (login, register, password reset)
+ *   - Customer routes (quotations, orders, payment, chat) inside CustomerLayout
  *   - Catering Provider routes (manage menu, orders, events)
  *   - Super Admin routes (user management, provider approval, settings)
  *   - Role-based access control
@@ -20,10 +21,8 @@ import ForgotPassword from '../views/ForgotPassword.vue'
 import ResetPassword from '../views/ResetPassword.vue'
 
 // Customer Views
-import Home from '../views/Home.vue'
-import Menu from '@/views/Menu.vue'
-import Cart from '@/views/Cart.vue'
-import Checkout from '@/views/Checkout.vue'
+import CustomerLayout from '@/layouts/CustomerLayout.vue'
+import PlaceholderPage from '@/views/storefront/PlaceholderPage.vue'
 import Payment from '@/views/Payment.vue'
 import PaymentSuccess from '@/views/PaymentSuccess.vue'
 import Orders from '@/views/Orders.vue'
@@ -51,11 +50,13 @@ import Chat from '@/views/Chat.vue'
 import CateringProviderChat from '@/views/CateringProviderChat.vue'
 
 
+const customerOnly = { requiresAuth: true, role: 'customer' }
+
 const routes = [
-  // Public Routes
-  { 
-    path: '/', 
-    name: 'Login', 
+  // Auth pages (no layout)
+  {
+    path: '/login',
+    name: 'Login',
     component: Login,
     meta: { requiresAuth: false }
   },
@@ -78,61 +79,31 @@ const routes = [
     meta: { requiresAuth: false }
   },
 
-  // Customer Routes
-  { 
-    path: '/home', 
-    name: 'Home', 
-    component: Home,
-    meta: { requiresAuth: true, role: 'customer' }
+  // Storefront and customer pages share the customer layout
+  {
+    path: '/',
+    component: CustomerLayout,
+    children: [
+      { path: '', name: 'Landing', component: PlaceholderPage, meta: { requiresAuth: false } },
+      { path: 'caterers', name: 'CatererList', component: PlaceholderPage, meta: { requiresAuth: false } },
+      { path: 'caterers/:id', name: 'CatererProfile', component: PlaceholderPage, meta: { requiresAuth: false } },
+      { path: 'packages/:id', name: 'PackagePage', component: PlaceholderPage, meta: { requiresAuth: false } },
+      { path: 'quotations', name: 'Quotations', component: Quotations, meta: customerOnly },
+      { path: 'orders', name: 'Orders', component: Orders, meta: customerOnly },
+      { path: 'payment', name: 'Payment', component: Payment, meta: customerOnly },
+      { path: 'payment/success/:orderId', name: 'PaymentSuccess', component: PaymentSuccess, meta: customerOnly },
+      { path: 'chat', name: 'Chat', component: Chat, meta: { ...customerOnly, hideFooter: true } }
+    ]
   },
-  { 
-    path: '/menu', 
-    name: 'Menu', 
-    component: Menu,
-    meta: { requiresAuth: true, role: 'customer' }
+
+  // Old customer URLs
+  { path: '/home', redirect: '/' },
+  {
+    path: '/menu',
+    redirect: to => ({ path: to.query.providerId ? `/caterers/${to.query.providerId}` : '/caterers', query: {} })
   },
-  { 
-    path: '/cart', 
-    name: 'Cart', 
-    component: Cart,
-    meta: { requiresAuth: true, role: 'customer' }
-  },
-  { 
-    path: '/checkout', 
-    name: 'Checkout', 
-    component: Checkout,
-    meta: { requiresAuth: true, role: 'customer' }
-  },
-  { 
-    path: '/payment', 
-    name: 'Payment', 
-    component: Payment,
-    meta: { requiresAuth: true, role: 'customer' }
-  },
-  { 
-    path: '/payment/success/:orderId', 
-    name: 'PaymentSuccess', 
-    component: PaymentSuccess,
-    meta: { requiresAuth: true, role: 'customer' }
-  },
-  { 
-    path: '/orders', 
-    name: 'Orders', 
-    component: Orders,
-    meta: { requiresAuth: true, role: 'customer' }
-  },
-  { 
-    path: '/quotations', 
-    name: 'Quotations', 
-    component: Quotations,
-    meta: { requiresAuth: true, role: 'customer' }
-  },
-  { 
-    path: '/chat', 
-    name: 'Chat', 
-    component: Chat,
-    meta: { requiresAuth: true, role: 'customer' }
-  },
+  { path: '/cart', redirect: '/caterers' },
+  { path: '/checkout', redirect: '/caterers' },
 
   // Catering Provider Routes (renamed from /admin to /provider)
   { 
@@ -238,74 +209,49 @@ const router = createRouter({
   routes
 })
 
+const dashboardFor = role => {
+  if (role === 'superadmin') return '/superadmin/dashboard'
+  if (role === 'cateringProvider') return '/provider/dashboard'
+  return '/'
+}
+
 // Navigation Guard
-router.beforeEach((to, from, next) => {
+router.beforeEach((to) => {
   const authStore = useAuthStore()
-  
+
   // Load auth from storage if not loaded
   if (!authStore.isAuthenticated && (sessionStorage.getItem('token') || localStorage.getItem('token'))) {
     authStore.loadFromStorage()
   }
 
-  const requiresAuth = to.meta.requiresAuth
   const isAuthenticated = authStore.isAuthenticated
+  const user = authStore.user
+
+  // A deactivated account or an unapproved provider is signed out
+  if (isAuthenticated) {
+    const blocked = user?.isActive === false
+      || (user?.role === 'cateringProvider' && user?.approvalStatus !== 'approved')
+    if (blocked) {
+      authStore.logout()
+      return to.meta.requiresAuth ? { path: '/login' } : true
+    }
+  }
 
   // Public routes - allow access
-  if (requiresAuth === false) {
-    next()
-    return
+  if (!to.meta.requiresAuth) return true
+
+  // Protected routes - sign in first, then come back here
+  if (!isAuthenticated) {
+    return { path: '/login', query: { redirect: to.fullPath } }
   }
 
-  // Protected routes - require authentication
-  if (requiresAuth && !isAuthenticated) {
-    if (to.path !== '/') {
-      next('/')
-    } else {
-      next()
-    }
-    return
+  // Role-based access: send people to their own home
+  const requiredRole = to.meta.role
+  if (requiredRole && user?.role !== requiredRole) {
+    return dashboardFor(user?.role)
   }
 
-  // User is authenticated
-  if (isAuthenticated) {
-    const userRole = authStore.user?.role
-    const requiredRole = to.meta.role
-    const approvalStatus = authStore.user?.approvalStatus
-    const isActive = authStore.user?.isActive
-
-    // Check if account is deactivated
-    if (isActive === false) {
-      authStore.logout()
-      next('/')
-      return
-    }
-
-    // Check provider approval
-    if (userRole === 'cateringProvider' && approvalStatus !== 'approved') {
-      if (to.path !== '/') {
-        authStore.logout()
-        next('/')
-      } else {
-        next()
-      }
-      return
-    }
-
-    // Check role-based access
-    if (requiredRole && userRole !== requiredRole) {
-      // Redirect to appropriate dashboard
-      if (userRole === 'superadmin') {
-        next('/superadmin/dashboard')
-      } else if (userRole === 'cateringProvider') {
-        next('/provider/dashboard')
-      } else {
-        next('/home')
-      }
-      return
-    }
-  }
-
-  next()
+  return true
 })
 
 export default router

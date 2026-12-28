@@ -332,7 +332,6 @@
 </template>
 
 <script>
-import { useCartStore } from '@/stores/cart'
 import { useOrdersStore } from '@/stores/orders'
 import { useAuthStore } from '@/stores/auth'
 import Navbar from '@/components/Navbar.vue'
@@ -413,7 +412,6 @@ export default {
 
       try {
         const ordersStore = useOrdersStore();
-        const cartStore = useCartStore();
         const authStore = useAuthStore();
 
         if (!this.orderData.providerId) throw new Error('Provider ID missing.');
@@ -443,7 +441,6 @@ export default {
         };
 
         const finishOrder = () => {
-          cartStore.clearCart();
           sessionStorage.removeItem('quotationOrder');
         };
 
@@ -519,7 +516,7 @@ export default {
       this.orderData = JSON.parse(checkoutData)
       this.fetchProviderDetails()
     } else {
-      this.$router.push('/menu')
+      this.$router.push('/quotations')
       return;
     }
 

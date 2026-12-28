@@ -19,20 +19,10 @@
         <template v-if="isCustomer">
           <li class="nav-category">Menu</li>
           <li>
-            <router-link to="/home" active-class="active-link">
+            <router-link to="/" exact-active-class="active-link">
               <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
               <span class="nav-text">Home</span>
             </router-link>
-          </li>
-          
-          <li>
-            <router-link to="/cart" class="cart-link" active-class="active-link">
-              <div class="icon-wrapper">
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
-                <span v-if="cartCount > 0" class="cart-pulse"></span>
-              </div>
-              <span class="nav-text">Cart</span>
-              </router-link>
           </li>
           
           <li class="nav-category">Manage</li>
@@ -169,14 +159,14 @@
 
 <script>
 import { useAuthStore } from '@/stores/auth'
-import { useCartStore } from '@/stores/cart'
 import { useChatStore } from '@/stores/chat'
 import { useQuotationsStore } from '@/stores/quotations'
 
 export default {
  mounted() {
     const authStore = useAuthStore()
-    if (authStore.isAuthenticated && authStore.user?.role !== 'superadmin') {
+    // Customers get chat polling from CustomerLayout instead.
+    if (authStore.isAuthenticated && authStore.user?.role !== 'superadmin' && !authStore.isCustomer) {
       const chatStore = useChatStore()
       chatStore.startPolling()
       
@@ -188,8 +178,8 @@ export default {
     }
   },
   beforeUnmount() {
-    const chatStore = useChatStore()
-    chatStore.stopPolling()
+    const authStore = useAuthStore()
+    if (!authStore.isCustomer) useChatStore().stopPolling()
   },
   computed: {
     isCustomer() {
@@ -218,10 +208,6 @@ export default {
     userName() {
       const authStore = useAuthStore()
       return authStore.user?.fullName || authStore.user?.username || 'User'
-    },
-    cartCount() {
-      const cartStore = useCartStore()
-      return cartStore.cartItemCount
     },
     chatUnreadCount() {
       const chatStore = useChatStore()

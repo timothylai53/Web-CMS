@@ -382,7 +382,7 @@
 <script>
 import { useQuotationsStore } from '@/stores/quotations'
 import { useAuthStore } from '@/stores/auth'
-import { useCartStore } from '@/stores/cart'
+import { buildCheckoutData } from '@/utils/checkout.js'
 import Navbar from '@/components/Navbar.vue'
 
 export default {
@@ -730,19 +730,10 @@ export default {
       return group.items.join(' ').replace(/\s+/g, ' ').trim()
     },
     async acceptQuotation(quotation) {
-      if (confirm('Accept this quotation and add to cart for checkout?')) {
+      if (confirm('Accept this quotation and continue to payment?')) {
         try {
           await this.quotationsStore.acceptQuotation(quotation._id || quotation.id)
-
-          // Automatically add to cart
-          this.addQuotationToCart(quotation)
-
-          alert('Quotation accepted and added to cart! Redirecting to checkout...')
-
-          // Redirect to checkout after 1 second
-          setTimeout(() => {
-            this.$router.push('/checkout')
-          }, 1000)
+          this.proceedToOrder(quotation)
         } catch (error) {
           alert('Failed to accept quotation. Please try again.')
         }
@@ -759,48 +750,8 @@ export default {
       }
     },
     proceedToOrder(quotation) {
-      this.addQuotationToCart(quotation)
-      this.$router.push('/checkout')
-    },
-    addQuotationToCart(quotation) {
-      const cartStore = useCartStore()
-
-      // Clear existing cart items to avoid conflicts
-      cartStore.clearCart()
-
-      // Create cart item from quotation
-      const cartItem = {
-        id: `quotation-${quotation._id}`,
-        packageId: quotation.packageId || quotation._id,
-        providerId: quotation.providerId?._id || quotation.providerId,
-        name: `Custom Quotation ${quotation.quotationId || ''}`,
-        price: quotation.quotedAmount / quotation.numberOfGuests, // Price per pax
-        quantity: quotation.numberOfGuests,
-        category: 'quotation',
-        quotationId: quotation._id,
-        foods: quotation.selectedFoods || [],
-        drinks: quotation.selectedDrinks || [],
-        cakes: quotation.selectedCakes || [],
-        eventDate: quotation.eventDate,
-        eventTime: quotation.eventTime || '12:00',
-        location: quotation.location,
-        specialRequirements: quotation.additionalRequests
-      }
-
-      cartStore.addToCart(cartItem)
-
-      // Store quotation reference
-      sessionStorage.setItem('quotationOrder', JSON.stringify({
-        quotationId: quotation._id,
-        quotationNumber: quotation.quotationId,
-        quotedAmount: quotation.quotedAmount,
-        numberOfGuests: quotation.numberOfGuests,
-        eventDate: quotation.eventDate,
-        providerId: quotation.providerId?._id || quotation.providerId,
-        packageId: quotation.packageId,
-        eventTime: quotation.eventTime,
-        location: quotation.location
-      }))
+      sessionStorage.setItem('checkoutData', JSON.stringify(buildCheckoutData(quotation, this.authStore.user)))
+      this.$router.push('/payment')
     }
   },
   async mounted() {

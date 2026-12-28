@@ -105,7 +105,7 @@ export default {
   },
   methods: {
     goLogin() {
-      this.$router.push('/')
+      this.$router.push('/login')
     },
     async submitForgotPassword() {
       this.error = ''
