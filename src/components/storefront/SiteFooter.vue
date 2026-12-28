@@ -12,9 +12,17 @@
       </nav>
       <nav class="footer__col" aria-label="Account">
         <h2 class="footer__heading">Account</h2>
-        <RouterLink to="/login">Sign in</RouterLink>
-        <RouterLink to="/register">Create an account</RouterLink>
-        <RouterLink to="/register?role=cateringProvider">Become a caterer</RouterLink>
+        <template v-if="isCustomer">
+          <RouterLink to="/quotations">My quotations</RouterLink>
+          <RouterLink to="/orders">My orders</RouterLink>
+          <RouterLink to="/chat">Messages</RouterLink>
+        </template>
+        <template v-else-if="!isSignedIn">
+          <RouterLink to="/login">Sign in</RouterLink>
+          <RouterLink to="/register">Create an account</RouterLink>
+          <RouterLink to="/register?role=cateringProvider">Become a caterer</RouterLink>
+        </template>
+        <RouterLink v-else :to="dashboardPath">Dashboard</RouterLink>
       </nav>
     </div>
     <div class="cf-container footer__bottom">
@@ -25,11 +33,26 @@
 </template>
 
 <script>
+import { useAuthStore } from '@/stores/auth'
 import BrandLogo from './BrandLogo.vue'
 
 export default {
   name: 'SiteFooter',
-  components: { BrandLogo }
+  components: { BrandLogo },
+  computed: {
+    authStore() {
+      return useAuthStore()
+    },
+    isSignedIn() {
+      return this.authStore.isAuthenticated
+    },
+    isCustomer() {
+      return this.isSignedIn && this.authStore.user?.role === 'customer'
+    },
+    dashboardPath() {
+      return this.authStore.user?.role === 'superadmin' ? '/superadmin/dashboard' : '/provider/dashboard'
+    }
+  }
 }
 </script>
 

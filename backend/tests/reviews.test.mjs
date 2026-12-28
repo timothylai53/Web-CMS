@@ -83,3 +83,11 @@ test('customer can list their own reviews', async () => {
   assert.equal(status, 200);
   assert.ok(data.some(r => String(r.orderId) === String(order._id)));
 });
+
+test('my orders name the caterer without exposing their email', async () => {
+  const { status, data } = await call('GET', '/orders/my-orders', customer);
+  assert.equal(status, 200);
+  const mine = data.find(o => String(o._id) === String(order._id));
+  assert.match(mine.providerId?.businessName || '', /^Test Biz /);
+  assert.equal(mine.providerId.email, undefined);
+});

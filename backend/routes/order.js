@@ -179,6 +179,7 @@ router.get('/my-orders', authenticate, async (req, res) => {
   try {
     const orders = await Order.find({ userId: req.user.userId })
       .populate('packageId')
+      .populate('providerId', 'businessName logo')
       .sort({ createdAt: -1 });
     await syncPendingPayments(orders);
     res.json(orders);
