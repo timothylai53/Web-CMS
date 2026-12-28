@@ -124,6 +124,17 @@ export const useAuthStore = defineStore('auth', {
       }
     },
 
+    // After the user edits their own details: refresh the copy used across the app
+    // (top bar greeting, quote requests). Identity fields such as role and email never change here.
+    updateUser(details) {
+      if (!this.user) return
+      const editable = ['fullName', 'phone', 'address', 'username']
+      for (const field of editable) {
+        if (details?.[field] !== undefined) this.user = { ...this.user, [field]: details[field] }
+      }
+      sessionStorage.setItem('user', JSON.stringify(this.user))
+    },
+
     logout() {
       this.user = null
       this.isAuthenticated = false

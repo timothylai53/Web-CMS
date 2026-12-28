@@ -39,7 +39,7 @@
       :message="search ? 'Try a name, an email or a business name.' : 'Accounts appear here as soon as people sign up.'"
     />
 
-    <div v-else class="pp-table-card">
+    <div v-else v-fit-table class="pp-table-card">
       <table class="pp-table">
         <thead>
           <tr>
@@ -275,9 +275,7 @@ export default {
   margin-top: 6px;
 }
 
-@media (max-width: 767px) {
-  .users__role {
-    justify-items: end;
-  }
+.pp-table-card--stacked .users__role {
+  justify-items: end;
 }
 </style>

@@ -16,6 +16,7 @@
           <RouterLink to="/quotations">My quotations</RouterLink>
           <RouterLink to="/orders">My orders</RouterLink>
           <RouterLink to="/chat">Messages</RouterLink>
+          <RouterLink to="/account">My account</RouterLink>
         </template>
         <template v-else-if="!isSignedIn">
           <RouterLink to="/login">Sign in</RouterLink>

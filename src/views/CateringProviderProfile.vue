@@ -744,7 +744,7 @@ export default {
       } catch (error) {
         console.error('Error changing password:', error)
         const message = errorMessage(error, "We couldn't change your password. Try again.")
-        if (error?.response?.status === 401) this.errors = { currentPassword: message }
+        if (error?.response?.data?.message === 'Current password is incorrect') this.errors = { currentPassword: message }
         else useToastStore().show(message, 'error')
       } finally {
         this.saving = ''

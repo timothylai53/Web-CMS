@@ -6,7 +6,9 @@ import Quotation from './models/Quotation.js';
 import Order from './models/Order.js';
 import Review, { publicCustomerName } from './models/Review.js';
 import Counter from './models/Counter.js';
+import Message from './models/Message.js';
 import { DEMO_CATERERS, DEMO_CUSTOMERS, DEMO_PASSWORD, BASE_PROVIDER_EXTRAS } from './seed/demoData.js';
+import { seedCustomerJourney } from './seed/customerJourney.js';
 
 dotenv.config();
 
@@ -24,6 +26,7 @@ const seedData = async () => {
     await Order.deleteMany({});
     await Review.deleteMany({});
     await Counter.deleteMany({});
+    await Message.deleteMany({});
     console.log('🗑️  Cleared existing data');
 
     // Create super admin user
@@ -74,6 +77,8 @@ const seedData = async () => {
 
     const demo = await seedDemoData(provider);
     console.log(`🧪 Demo data for local use: ${demo.caterers} caterers, ${demo.packages} packages, ${demo.reviews} reviews (demo password: ${DEMO_PASSWORD})`);
+    await seedCustomerJourney(customer);
+    console.log('🧾 Sample orders, quotes and a message for customer@example.com');
 
     console.log('\n✨ Database seeded successfully!');
     console.log('\nYou can now login with:');

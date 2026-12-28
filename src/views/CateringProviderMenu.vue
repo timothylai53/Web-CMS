@@ -139,7 +139,7 @@
           :message="hasFoodFilters ? 'Try another name, category or status.' : 'Add the first dish with the form above.'"
         />
 
-        <div v-else class="pp-table-card">
+        <div v-else v-fit-table class="pp-table-card">
           <table class="pp-table">
             <thead>
               <tr>

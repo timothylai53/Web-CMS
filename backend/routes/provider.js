@@ -3,6 +3,7 @@ import User from '../models/User.js';
 import { authenticate, isCateringProvider } from '../middleware/auth.js';
 import { PRIVATE_FIELDS } from '../models/User.js';
 import { sendError, validateObjectId, isValidDocumentData } from '../utils/errors.js';
+import { changePassword } from '../utils/password.js';
 
 /**
  * Provider Profile Routes
@@ -276,37 +277,6 @@ router.post('/upload-document', authenticate, isCateringProvider, async (req, re
 });
 
 // Change password
-router.put('/change-password', authenticate, isCateringProvider, async (req, res) => {
-  try {
-    const { currentPassword, newPassword } = req.body;
-
-    // Get user with password
-    const user = await User.findById(req.user.userId);
-    
-    if (!user) {
-      return res.status(404).json({ message: 'User not found' });
-    }
-
-    // Verify current password
-    const isMatch = await user.comparePassword(currentPassword);
-    if (!isMatch) {
-      return res.status(401).json({ message: 'Current password is incorrect' });
-    }
-
-    if (!newPassword || String(newPassword).length < 6) {
-      return res.status(400).json({ message: 'New password must be at least 6 characters long' });
-    }
-
-    // Assign the plain password; the User model's pre('save') hook hashes it.
-    // (Hashing here as well would double-hash it and lock the provider out.)
-    user.password = newPassword;
-    await user.save();
-
-    res.json({ message: 'Password changed successfully' });
-  } catch (error) {
-    console.error('Error changing password:', error);
-    sendError(res, error, { message: 'Server error', error: error.message });
-  }
-});
+router.put('/change-password', authenticate, isCateringProvider, changePassword);
 
 export default router;
