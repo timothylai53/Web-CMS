@@ -1,5 +1,5 @@
 <template>
-  <div class="portal">
+  <div :class="['portal', { 'portal--collapsed': navCollapsed }]">
     <a href="#pp-main" class="portal__skip">Skip to content</a>
 
     <header class="portal__bar">
@@ -19,7 +19,13 @@
       <span class="portal__bar-spacer"></span>
     </header>
 
-    <PortalSidebar :open="navOpen" @close="navOpen = false" @sign-out="signOut" />
+    <PortalSidebar
+      :open="navOpen"
+      :collapsed="navCollapsed"
+      @close="navOpen = false"
+      @sign-out="signOut"
+      @toggle-collapse="toggleCollapsed"
+    />
     <div v-if="navOpen" class="portal__overlay" aria-hidden="true" @click="navOpen = false"></div>
 
     <main id="pp-main" :class="['pp-main', { 'pp-main--bleed': $route.meta.fullBleed }]" tabindex="-1">
@@ -41,6 +47,7 @@ import UiIcon from '@/components/ui/UiIcon.vue'
 import UiToast from '@/components/ui/UiToast.vue'
 import UiConfirmHost from '@/components/ui/UiConfirmHost.vue'
 import { lockScroll, unlockScroll } from '@/utils/scrollLock.js'
+import { browserStorage, readNavCollapsed, saveNavCollapsed } from '@/utils/navPreference.js'
 
 export default {
   name: 'ProviderLayout',
@@ -49,7 +56,7 @@ export default {
     return { authStore: useAuthStore(), chatStore: useChatStore(), work: useProviderWorkStore() }
   },
   data() {
-    return { navOpen: false }
+    return { navOpen: false, navCollapsed: readNavCollapsed(browserStorage()) }
   },
   computed: {
     totalBadges() {
@@ -79,6 +86,10 @@ export default {
     this.work.stopPolling()
   },
   methods: {
+    toggleCollapsed() {
+      this.navCollapsed = !this.navCollapsed
+      saveNavCollapsed(browserStorage(), this.navCollapsed)
+    },
     onKeydown(event) {
       if (event.key === 'Escape' && this.navOpen) this.navOpen = false
     },
@@ -94,6 +105,8 @@ export default {
 
 <style scoped>
 .portal {
+  /* Sidebar width, shared with PortalSidebar; the icon strip narrows it on desktop */
+  --pp-nav-width: 256px;
   min-height: 100vh;
   background: var(--cf-surface);
   font-family: var(--cf-font);
@@ -121,9 +134,16 @@ export default {
 
 .pp-main {
   min-height: 100vh;
-  margin-left: 256px;
+  margin-left: var(--pp-nav-width);
   padding: 28px 32px 48px;
   outline: none;
+  transition: margin-left 0.2s var(--cf-ease);
+}
+
+@media (min-width: 1024px) {
+  .portal--collapsed {
+    --pp-nav-width: 72px;
+  }
 }
 
 .pp-main--bleed {

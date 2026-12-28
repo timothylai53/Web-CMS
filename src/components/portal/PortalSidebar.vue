@@ -1,5 +1,5 @@
 <template>
-  <aside :class="['portal-nav', { 'is-open': open }]" aria-label="Caterer menu">
+  <aside :class="['portal-nav', { 'is-open': open, 'is-collapsed': collapsed }]" aria-label="Caterer menu">
     <div class="portal-nav__top">
       <router-link to="/provider/dashboard" class="portal-nav__brand" aria-label="CaterFlow seller dashboard">
         <BrandLogo />
@@ -10,7 +10,7 @@
       </button>
     </div>
 
-    <div class="portal-nav__shop">
+    <div class="portal-nav__shop" @mouseenter="showTip($event, businessName)" @mouseleave="hideTip">
       <UiAvatar :src="logoSrc" :name="businessName" :size="40" shape="rounded" />
       <div class="portal-nav__shop-text">
         <p class="portal-nav__shop-name">{{ businessName }}</p>
@@ -29,6 +29,10 @@
           :to="link.to"
           class="portal-nav__link"
           active-class="is-active"
+          @mouseenter="showTip($event, tipFor(link))"
+          @mouseleave="hideTip"
+          @focus="showTip($event, tipFor(link))"
+          @blur="hideTip"
         >
           <UiIcon :name="link.icon" :size="18" />
           <span class="portal-nav__label">{{ link.label }}</span>
@@ -37,10 +41,36 @@
       </div>
     </nav>
 
-    <button type="button" class="portal-nav__signout" @click="$emit('sign-out')">
-      <UiIcon name="log-out" :size="18" />
-      <span>Sign out</span>
-    </button>
+    <div class="portal-nav__foot">
+      <button
+        type="button"
+        class="portal-nav__action portal-nav__collapse"
+        :aria-expanded="collapsed ? 'false' : 'true'"
+        @click="toggle"
+        @mouseenter="showTip($event, 'Expand menu')"
+        @mouseleave="hideTip"
+        @focus="showTip($event, 'Expand menu')"
+        @blur="hideTip"
+      >
+        <UiIcon :name="collapsed ? 'chevron-right' : 'chevron-left'" :size="18" />
+        <span class="portal-nav__label">{{ collapsed ? 'Expand menu' : 'Collapse menu' }}</span>
+      </button>
+      <button
+        type="button"
+        class="portal-nav__action portal-nav__signout"
+        @click="$emit('sign-out')"
+        @mouseenter="showTip($event, 'Sign out')"
+        @mouseleave="hideTip"
+        @focus="showTip($event, 'Sign out')"
+        @blur="hideTip"
+      >
+        <UiIcon name="log-out" :size="18" />
+        <span class="portal-nav__label">Sign out</span>
+      </button>
+    </div>
+
+    <!-- Labels for the icon strip. Fixed so the scrolling link list can't clip them; screen readers use the hidden labels instead. -->
+    <div v-if="collapsed && tip.text" class="portal-nav__tip" aria-hidden="true" :style="{ top: `${tip.top}px` }">{{ tip.text }}</div>
   </aside>
 </template>
 
@@ -57,11 +87,39 @@ export default {
   name: 'PortalSidebar',
   components: { BrandLogo, UiAvatar, UiIcon },
   props: {
-    open: { type: Boolean, default: false }
+    open: { type: Boolean, default: false },
+    // Desktop only: icons without labels
+    collapsed: { type: Boolean, default: false }
   },
-  emits: ['close', 'sign-out'],
+  emits: ['close', 'sign-out', 'toggle-collapse'],
   setup() {
     return { authStore: useAuthStore(), chatStore: useChatStore(), work: useProviderWorkStore() }
+  },
+  data() {
+    return { tip: { text: '', top: 0 } }
+  },
+  watch: {
+    '$route.fullPath'() {
+      this.hideTip()
+    }
+  },
+  methods: {
+    toggle() {
+      this.hideTip()
+      this.$emit('toggle-collapse')
+    },
+    tipFor(link) {
+      return link.badge ? `${link.label} · ${link.badge} waiting` : link.label
+    },
+    showTip(event, text) {
+      // The drawer on smaller screens always shows labels, even with the strip saved
+      if (!this.collapsed || !window.matchMedia('(min-width: 1024px)').matches) return
+      const box = event.currentTarget.getBoundingClientRect()
+      this.tip = { text, top: box.top + box.height / 2 }
+    },
+    hideTip() {
+      this.tip = { text: '', top: 0 }
+    }
   },
   computed: {
     businessName() {
@@ -115,8 +173,9 @@ export default {
   inset: 0 auto 0 0;
   z-index: 60;
   display: flex;
-  width: 256px;
+  width: var(--pp-nav-width, 256px);
   flex-direction: column;
+  overflow-x: hidden;
   border-right: 1px solid var(--cf-border);
   background: var(--cf-white);
 }
@@ -236,7 +295,7 @@ export default {
 }
 
 .portal-nav__link:focus-visible,
-.portal-nav__signout:focus-visible,
+.portal-nav__action:focus-visible,
 .portal-nav__close:focus-visible,
 .portal-nav__brand:focus-visible {
   outline: none;
@@ -245,6 +304,7 @@ export default {
 
 .portal-nav__label {
   flex: 1;
+  white-space: nowrap;
 }
 
 .portal-nav__badge {
@@ -258,25 +318,117 @@ export default {
   text-align: center;
 }
 
-.portal-nav__signout {
+.portal-nav__foot {
+  display: grid;
+  gap: 2px;
+  margin: 0 12px 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--cf-border-soft);
+}
+
+.portal-nav__action {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 0 12px 14px;
-  padding: 10px;
+  padding: 9px 10px;
   border: 0;
-  border-top: 1px solid var(--cf-border-soft);
-  border-radius: 0;
+  border-radius: var(--cf-radius-sm);
   background: none;
   color: var(--cf-text);
   font: inherit;
   font-size: var(--cf-text-sm);
   font-weight: 600;
+  text-align: left;
   cursor: pointer;
+}
+
+.portal-nav__action:hover {
+  background: var(--cf-surface);
+  color: var(--cf-ink);
 }
 
 .portal-nav__signout:hover {
   color: var(--cf-danger);
+}
+
+.portal-nav__tip {
+  position: fixed;
+  left: calc(var(--pp-nav-width, 72px) + 8px);
+  z-index: 70;
+  padding: 6px 10px;
+  border-radius: var(--cf-radius-sm);
+  background: var(--cf-ink);
+  box-shadow: var(--cf-shadow-md);
+  color: var(--cf-white);
+  font-size: var(--cf-text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+/* Desktop icon strip */
+@media (min-width: 1024px) {
+  .portal-nav {
+    transition: width 0.2s var(--cf-ease);
+  }
+
+  .portal-nav.is-collapsed .portal-nav__top {
+    justify-content: center;
+    padding: 18px 0 14px;
+  }
+
+  .portal-nav.is-collapsed :deep(.brand__name),
+  .portal-nav.is-collapsed .portal-nav__tag,
+  .portal-nav.is-collapsed .portal-nav__shop-text {
+    display: none;
+  }
+
+  .portal-nav.is-collapsed .portal-nav__shop {
+    justify-content: center;
+    margin: 4px 12px 8px;
+    padding: 6px 0;
+    background: none;
+  }
+
+  .portal-nav.is-collapsed .portal-nav__group-title {
+    height: 1px;
+    margin: 0 8px 8px;
+    overflow: hidden;
+    background: var(--cf-border-soft);
+    font-size: 0;
+  }
+
+  .portal-nav.is-collapsed .portal-nav__group + .portal-nav__group {
+    margin-top: 10px;
+  }
+
+  .portal-nav.is-collapsed .portal-nav__link,
+  .portal-nav.is-collapsed .portal-nav__action {
+    position: relative;
+    justify-content: center;
+    padding: 10px 0;
+  }
+
+  /* Still read by screen readers; the tooltip shows it on hover and focus */
+  .portal-nav.is-collapsed .portal-nav__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .portal-nav.is-collapsed .portal-nav__badge {
+    position: absolute;
+    top: 2px;
+    right: 6px;
+    min-width: 18px;
+    padding: 0 4px;
+    border: 2px solid var(--cf-white);
+    font-size: 10px;
+    line-height: 14px;
+  }
 }
 
 @media (max-width: 1023px) {
@@ -295,6 +447,11 @@ export default {
 
   .portal-nav__close {
     display: inline-flex;
+  }
+
+  /* Phones and tablets use the slide-out drawer, which never collapses */
+  .portal-nav__collapse {
+    display: none;
   }
 }
 </style>
