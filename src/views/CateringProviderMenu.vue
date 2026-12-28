@@ -1,511 +1,332 @@
 <template>
-  <div class="admin-container">
-    
-    <div class="admin-content">
-      <!-- Modern Hero -->
-      <div class="dashboard-hero">
-        <div class="hero-bg"></div>
-        <div class="hero-content">
-          <div class="hero-text">
-            <h2>Menu Management</h2>
-            <p>Create packages and manage your food inventory.</p>
-          </div>
-          <div class="stats-summary">
-            <div class="stat-pill blue">
-              <span class="label">Packages</span>
-              <span class="value">{{ packages.length }}</span>
-            </div>
-            <div class="stat-pill purple">
-              <span class="label">Foods</span>
-              <span class="value">{{ foods.length }}</span>
-            </div>
-          </div>
-        </div>
+  <div class="pp-page">
+    <header class="pp-head">
+      <div>
+        <h1 class="pp-title">Packages &amp; dishes</h1>
+        <p class="pp-sub">The packages customers request quotes for, and the dishes they can choose in each one.</p>
       </div>
-
-      <!-- Tabs -->
-      <div class="dashboard-section">
-        <div class="tabs-bar">
-          <button @click="activeTab = 'packages'" :class="['tab-btn', { active: activeTab === 'packages' }]">
-            Packages
-          </button>
-          <button @click="activeTab = 'foods'" :class="['tab-btn', { active: activeTab === 'foods' }]">
-            Food Items
-          </button>
-        </div>
+      <div class="pp-actions">
+        <UiButton variant="secondary" @click="openSpecialPackageModal()">Lump-sum package</UiButton>
+        <UiButton @click="openPackageModal()"><UiIcon name="plus" :size="16" /> New package</UiButton>
       </div>
+    </header>
 
-      <!-- Packages Section -->
-      <div v-if="activeTab === 'packages'" class="dashboard-section">
-        <div class="section-header">
-          <h3>Your Packages</h3>
-          <div class="header-actions">
-            <button @click="openPackageModal()" class="btn-primary-action">+ New Package</button>
-            <button @click="openSpecialPackageModal()" class="btn-special-action">+ Special Package (Lump Sum)</button>
-          </div>
-        </div>
+    <UiTabs v-model="tab" :tabs="tabs" label="Menu sections" />
 
-        <div v-if="packages.length === 0" class="empty-state">
-          <div class="empty-icon">
-            <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.29 7 12 12 20.71 7"></polyline><line x1="12" y1="22" x2="12" y2="12"></line></svg>
-          </div>
-          <p>You haven't created any packages yet.</p>
-          <button @click="openPackageModal()" class="btn-secondary-action">Create First Package</button>
-        </div>
+    <UiEmptyState
+      v-if="loadError && !loaded"
+      icon="alert"
+      tone="error"
+      title="We couldn't load your menu"
+      :message="loadError"
+    >
+      <UiButton :loading="reloading" @click="reload">Retry</UiButton>
+    </UiEmptyState>
 
-        <div class="packages-grid">
-          <div v-for="pkg in packages" :key="pkg.id || pkg._id" class="package-card">
-            <div class="pkg-image-wrap">
-              <img v-if="pkg.image" :src="resolveImageUrl(pkg.image)" :alt="pkg.name" class="pkg-image" />
-              <div v-else class="pkg-image-placeholder">No Image</div>
-            </div>
-            <div class="pkg-header">
-              <h4>{{ pkg.name }}</h4>
-              <span class="pkg-category-badge">{{ pkg.category }}</span>
-            </div>
-            
-            <div class="pkg-price-row">
-              <div class="price-main">
-                <span class="currency">RM</span>
-                <span class="amount">{{ pkg.price?.toFixed(2) }}</span>
-                <span v-if="!pkg.isLumpSumPackage" class="per-pax">/ pax</span>
-                <span v-else class="per-pax"> (Total)</span>
-              </div>
-              <div class="min-pax-inline">
-                <span class="min-pax-label">{{ pkg.isLumpSumPackage ? 'Included Pax' : 'Min Pax' }}</span>
-                <span class="min-pax-value">{{ pkg.minPax || pkg.maxPax || 1 }}</span>
-              </div>
-            </div>
-            <div
-              v-if="pkg.discountEnabled && Number(pkg.discountMinPax) > 0 && Number(pkg.discountedPrice) >= 0"
-              class="helper-text"
-            >
-              <template v-if="pkg.isLumpSumPackage">
-                Excess: RM {{ Number(pkg.discountedPrice).toFixed(2) }} / extra pax
-              </template>
-              <template v-else>
-                Discount: {{ Number(pkg.discountMinPax) }}+ pax at RM {{ Number(pkg.discountedPrice).toFixed(2) }} / pax
-              </template>
-            </div>
-            
-            <p class="pkg-desc">{{ pkg.description || 'No description provided.' }}</p>
-            
-            <div class="pkg-meta">
-              <div class="meta-item">
-                <span class="label">Waiters</span>
-                <span class="value">{{ pkg.waitersAvailable ? `${pkg.waiterQuantity || 0} included` : 'Not available' }}</span>
-              </div>
-              <div class="meta-item" v-if="pkg.waitersAvailable">
-                <span class="label">Waiter Fee</span>
-                <span class="value">RM {{ Number(pkg.waiterFee || 0).toFixed(2) }} each</span>
-              </div>
-              <div class="meta-item">
-                <span class="label">Venue</span>
-                <span class="value">{{ pkg.venueAvailable ? `Included option (RM ${Number(pkg.venueFee || 0).toFixed(2)})` : 'Not available' }}</span>
-              </div>
-              <div class="meta-item">
-                <span class="label">Food Limits</span>
-                <span class="value">M {{ pkg.mainDishLimit || 8 }} • S {{ pkg.sideDishLimit || 5 }} • B {{ pkg.beverageLimit || 3 }} • D {{ pkg.dessertLimit || 3 }}</span>
-              </div>
-              <div class="meta-item" v-if="pkg.discountEnabled && Number(pkg.discountMinPax) > 0 && Number(pkg.discountedPrice) >= 0">
-                <span class="label">Bulk Discount</span>
-                <span class="value">{{ Number(pkg.discountMinPax) }}+ pax → RM {{ Number(pkg.discountedPrice).toFixed(2) }}/pax</span>
-              </div>
-            </div>
-
-            <div class="pkg-actions">
-              <button @click="editPackage(pkg)" class="btn-icon-edit" title="Edit">
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
-              </button>
-              <button @click="deletePackage(pkg._id || pkg.id)" class="btn-icon-delete" title="Delete">
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Foods Section -->
-      <div v-if="activeTab === 'foods'" class="dashboard-section">
-        <div class="section-header">
-          <h3>Food Items</h3>
-        </div>
-
-        <!-- Inline Filter/Add Bar -->
-        <div class="filter-controls-card">
-          <div class="control-group">
-            <label>Manage items for package:</label>
-            <select v-model="selectedPackageForAdd" class="form-select">
-              <option value="">Select a package to view items...</option>
-              <option v-for="pkg in packages" :key="pkg._id || pkg.id" :value="pkg._id || pkg.id">
-                {{ pkg.name }}
-              </option>
-            </select>
-          </div>
-
-          <div v-if="selectedPackageForAdd" class="quick-search-row">
-            <div class="search-wrapper">
-              <input
-                type="text"
-                v-model="foodSearch"
-                placeholder="Search by food name..."
-                class="form-input-compact"
-              />
-            </div>
-            <div class="select-wrapper">
-              <select v-model="foodCategoryFilter" class="form-select-compact">
-                <option value="all">All Categories</option>
-                <option value="rice">Rice</option>
-                <option value="main">Main Dish</option>
-                <option value="side">Side Dish</option>
-                <option value="drink">Drink</option>
-                <option value="dessert">Dessert</option>
-              </select>
-            </div>
-            <div class="select-wrapper">
-              <select v-model="foodAvailabilityFilter" class="form-select-compact">
-                <option value="all">All Status</option>
-                <option value="available">Available</option>
-                <option value="unavailable">Unavailable</option>
-              </select>
-            </div>
-          </div>
-          
-          <div v-if="selectedPackageForAdd" class="quick-add-container">
-            <div class="quick-add-row">
-              <div class="input-wrapper">
-                <input 
-                  type="text" 
-                  v-model="newFood.name" 
-                  placeholder="New food name..." 
-                  class="form-input-compact"
-                />
-              </div>
-              <div class="select-wrapper">
-                <select v-model="newFood.category" class="form-select-compact">
-                  <option value="" disabled selected>Category</option>
-                  <option value="rice">Rice</option>
-                  <option value="main">Main Dish</option>
-                  <option value="side">Side Dish</option>
-                  <option value="drink">Drink</option>
-                  <option value="dessert">Dessert</option>
-                </select>
-              </div>
-              <div class="input-wrapper">
-                <input type="file" accept="image/*" @change="onQuickFoodImageChange" class="form-input-compact" />
-              </div>
-              <button 
-                @click="saveNewFood" 
-                class="btn-quick-add"
-                :disabled="!newFood.name || !newFood.category"
-              >
-                + Add Item
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div class="table-card">
-          <div class="table-responsive">
-            <table>
-              <thead>
-                <tr>
-                  <th>No.</th>
-                  <th>Item Name</th>
-                  <th>Category</th>
-                  <th>Availability</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-if="!selectedPackageForAdd">
-                  <td colspan="5" class="empty-cell">
-                    <div class="empty-state-small">
-                      Please select a package above to manage its food items.
-                    </div>
-                  </td>
-                </tr>
-                <tr v-else-if="filteredFoods.length === 0">
-                  <td colspan="5" class="empty-cell">
-                     <div class="empty-state-small">
-                      No items found in this package. Add one above!
-                    </div>
-                  </td>
-                </tr>
-                <tr v-for="(food, index) in filteredFoods" :key="food._id || food.id">
-                  <td>
-                    <span class="item-number">{{ index + 1 }}</span>
-                  </td>
-                  <td>
-                    <div class="food-info">
-                      <img v-if="food.image" :src="resolveImageUrl(food.image)" alt="Food image" class="food-thumbnail" />
-                      <div v-else class="food-icon-placeholder">
-                        <svg v-if="food.category === 'rice'" class="food-category-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18"></path><path d="M5 12a7 7 0 0 0 14 0"></path></svg>
-                        <svg v-else-if="food.category === 'main'" class="food-category-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11h18"></path><path d="M5 11V9a7 7 0 0 1 14 0v2"></path><path d="M7 11v2"></path><path d="M17 11v2"></path></svg>
-                        <svg v-else-if="food.category === 'side'" class="food-category-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h16"></path><path d="M6 10a6 6 0 0 0 12 0"></path><path d="M8 10v2"></path><path d="M12 10v3"></path><path d="M16 10v2"></path></svg>
-                        <svg v-else-if="food.category === 'drink'" class="food-category-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h8l-1 8a4 4 0 0 1-8 0L8 3z"></path><path d="M12 11v8"></path><path d="M9 19h6"></path></svg>
-                        <svg v-else-if="food.category === 'dessert'" class="food-category-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16"></path><path d="M6 20l2-8h8l2 8"></path><path d="M9 12V9a3 3 0 0 1 6 0v3"></path></svg>
-                        <svg v-else class="food-category-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18"></path><path d="M5 12a7 7 0 0 0 14 0"></path></svg>
-                      </div>
-                      <span class="food-name">{{ food.name }}</span>
-                    </div>
-                  </td>
-                  <td>
-                    <span :class="['category-pill', food.category]">{{ food.category }}</span>
-                  </td>
-                  <td>
-                    <label class="toggle-switch">
-                      <input 
-                        type="checkbox" 
-                        :checked="food.available"
-                        @change="toggleAvailability(food._id || food.id, $event.target.checked)"
-                      />
-                      <span class="slider"></span>
-                    </label>
-                  </td>
-                  <td>
-                    <button @click="openEditFoodModal(food)" class="btn-icon-edit-small">
-                       <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
-                    </button>
-                    <button @click="deleteFood(food)" class="btn-icon-delete-small">
-                      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                    </button>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <!-- Modals -->
-      <!-- Add/Edit Package Modal -->
-      <div v-if="showAddPackage || editingPackage" class="modal-overlay" @click="closePackageModal">
-        <div class="modal-card" @click.stop>
-          <div class="modal-header">
-            <h3>{{ editingPackage ? 'Edit Package' : (isSpecialPackageMode ? 'New Special Package (Lump Sum)' : 'New Package') }}</h3>
-            <button class="modal-close-btn" @click="closePackageModal">
-              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-            </button>
-          </div>
-          
-          <div class="modal-content-scroll">
-            <form @submit.prevent="savePackage" id="packageForm">
-              <div class="form-group">
-                <label>Package Name</label>
-                <input v-model="packageForm.name" type="text" required class="form-input" placeholder="e.g. Wedding Deluxe" />
-              </div>
-              
-              <div class="form-row">
-                <div class="form-group half">
-                  <label>{{ isSpecialPackageMode ? 'Fixed Package Price (RM)' : 'Price per Pax (RM)' }}</label>
-                  <input v-model.number="packageForm.price" type="number" step="0.01" required class="form-input" />
-                  <small v-if="isSpecialPackageMode" class="helper-text">Use one fixed amount for this full package set.</small>
-                </div>
-                <div class="form-group half">
-                  <label>Min Pax</label>
-                  <input v-model.number="packageForm.minPax" type="number" min="1" class="form-input" />
-                </div>
-              </div>
-
-              <div class="form-group">
-                <label>Bulk Pax Discount</label>
-                <div class="waiter-option-row">
-                  <label class="checkbox-label">
-                    <input type="checkbox" v-model="packageForm.discountEnabled">
-                    <span>Enable discounted per-pax price above a pax threshold</span>
-                  </label>
-                </div>
-              </div>
-
-              <div class="form-row" v-if="packageForm.discountEnabled">
-                <div class="form-group half">
-                  <label>Discount Starts At (Pax)</label>
-                  <input
-                    v-model.number="packageForm.discountMinPax"
-                    type="number"
-                    :min="Math.max(2, Number(packageForm.minPax) || 1)"
-                    class="form-input"
-                  />
-                </div>
-                <div class="form-group half">
-                  <label>Discounted Price per Pax (RM)</label>
-                  <input v-model.number="packageForm.discountedPrice" type="number" min="0" step="0.01" class="form-input" />
-                </div>
-              </div>
-
-              <div class="form-group">
-                <label>Category</label>
-                <select v-model="packageForm.category" class="form-input">
-                  <option value="basic">Basic</option>
-                  <option value="standard">Standard</option>
-                  <option value="premium">Premium</option>
-                  <option value="deluxe">Deluxe</option>
-                </select>
-              </div>
-
-              <div class="form-group">
-                <label>Description</label>
-                <textarea v-model="packageForm.description" rows="3" class="form-textarea" placeholder="Describe the offerings..."></textarea>
-              </div>
-
-              <div class="form-group">
-                <label>Package Image (optional)</label>
-                <input type="file" accept="image/*" @change="onPackageImageChange" class="form-input" />
-                <small v-if="packageForm.image" class="helper-text">Current image attached.</small>
-              </div>
-
-              <div class="form-group">
-                <label>Waiter Service</label>
-                <div class="waiter-option-row">
-                  <label class="checkbox-label">
-                    <input type="checkbox" v-model="packageForm.waitersAvailable">
-                    <span>Enable waiter service for this package</span>
-                  </label>
-                </div>
-              </div>
-
-              <div class="form-group" v-if="packageForm.waitersAvailable">
-                <label>Waiter Quantity</label>
-                <input v-model.number="packageForm.waiterQuantity" type="number" min="1" class="form-input" />
-                <small class="helper-text">Customers can optionally choose this waiter service.</small>
-              </div>
-
-              <div class="form-group" v-if="packageForm.waitersAvailable">
-                <label>Fee Per Waiter (RM)</label>
-                <input v-model.number="packageForm.waiterFee" type="number" min="0" step="0.01" class="form-input" />
-                <small class="helper-text">This fee is added only when customer ticks waiter service.</small>
-              </div>
-
-              <div class="form-group">
-                <label>Venue Option</label>
-                <div class="waiter-option-row">
-                  <label class="checkbox-label">
-                    <input type="checkbox" v-model="packageForm.venueAvailable">
-                    <span>Allow customer to add venue for this package</span>
-                  </label>
-                </div>
-              </div>
-
-             <div class="form-group" v-if="packageForm.venueAvailable">
-                <label>Venue Price (RM)</label>
-                <input v-model.number="packageForm.venueFee" type="number" min="0" step="0.01" class="form-input" />
-                <small class="helper-text">This venue fee is added only when customer selects venue.</small>
-                
-                <div class="venues-management-section">
-                  <label style="margin-top: 16px;">Available Venues</label>
-                  <div v-for="(venue, index) in packageForm.venues" :key="index" class="venue-setup-card">
-                    <div class="venue-setup-row">
-                      <div class="form-group half" style="margin-bottom: 0;">
-                        <input v-model="venue.name" type="text" class="form-input-compact" placeholder="Venue Name (e.g. Grand Hall)" required />
-                      </div>
-                      <div class="form-group half" style="margin-bottom: 0;">
-                        <input v-model="venue.location" type="text" class="form-input-compact" placeholder="Location / Address" required />
-                      </div>
-                    </div>
-                    <div class="venue-setup-row" style="margin-top: 8px;">
-                      <div class="form-group" style="margin-bottom: 0; flex: 1;">
-                        <input type="file" accept="image/*" @change="onVenueImageChange($event, index)" class="form-input-compact" />
-                        <small v-if="venue.image" class="helper-text" style="color: #10b981;">✓ Image attached</small>
-                      </div>
-                      <button type="button" @click="removeVenue(index)" class="btn-icon-delete-small">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                      </button>
-                    </div>
-                  </div>
-                  <button type="button" @click="addVenue" class="btn-secondary-action" style="padding: 6px 12px; font-size: 12px; margin-top: 8px;">
-                    + Add Another Venue
-                  </button>
-                </div>
-              </div>
-
-              <div class="form-group">
-                <label>Food Selection Limits (per category)</label>
-                <div class="form-row">
-                  <div class="form-group half">
-                    <label>Main Dish Limit</label>
-                    <input v-model.number="packageForm.mainDishLimit" type="number" min="1" class="form-input" />
-                  </div>
-                  <div class="form-group half">
-                    <label>Side Dish Limit</label>
-                    <input v-model.number="packageForm.sideDishLimit" type="number" min="1" class="form-input" />
-                  </div>
-                </div>
-                <div class="form-row">
-                  <div class="form-group half">
-                    <label>Beverage Limit</label>
-                    <input v-model.number="packageForm.beverageLimit" type="number" min="1" class="form-input" />
-                  </div>
-                  <div class="form-group half">
-                    <label>Dessert Limit</label>
-                    <input v-model.number="packageForm.dessertLimit" type="number" min="1" class="form-input" />
-                  </div>
-                </div>
-              </div>
-            </form>
-          </div>
-
-          <div class="modal-footer">
-            <button type="button" @click="closePackageModal" class="btn-close">Cancel</button>
-            <button type="submit" form="packageForm" class="btn-submit">Save Package</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Add/Edit Food Modal -->
-      <div v-if="showAddFood || editingFood" class="modal-overlay" @click="closeFoodModal">
-        <div class="modal-card" @click.stop>
-          <div class="modal-header">
-            <h3>{{ editingFood ? 'Edit Food Item' : 'New Food Item' }}</h3>
-            <button class="modal-close-btn" @click="closeFoodModal">
-              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-            </button>
-          </div>
-          
-          <div class="modal-content-scroll">
-            <form @submit.prevent="saveFood" id="foodForm">
-              <div class="form-group">
-                <label>Food Name</label>
-                <input v-model="foodForm.name" type="text" required class="form-input" placeholder="e.g. Chicken Rice" />
-              </div>
-
-              <div class="form-group">
-                <label>Category</label>
-                <select v-model="foodForm.category" class="form-input">
-                  <option value="rice">Rice</option>
-                  <option value="main">Main Dish</option>
-                  <option value="side">Side Dish</option>
-                  <option value="drink">Drink</option>
-                  <option value="dessert">Dessert</option>
-                </select>
-              </div>
-
-              <div class="form-group">
-                <label>Item Image (optional)</label>
-                <input type="file" accept="image/*" @change="onFoodImageChange" class="form-input" />
-                <small v-if="foodForm.image" class="helper-text">Current image attached.</small>
-              </div>
-
-              <div class="form-group">
-                <label>Available in Packages</label>
-                <div class="checkbox-group">
-                  <label v-for="pkg in packages" :key="pkg._id || pkg.id" class="checkbox-label">
-                    <input type="checkbox" :value="pkg._id || pkg.id" v-model="foodForm.packageIds">
-                    <span>{{ pkg.name }}</span>
-                  </label>
-                </div>
-              </div>
-            </form>
-          </div>
-
-          <div class="modal-footer">
-            <button type="button" @click="closeFoodModal" class="btn-close">Cancel</button>
-            <button type="submit" form="foodForm" class="btn-submit">Save Food Item</button>
-          </div>
-        </div>
-      </div>
-
+    <div v-else-if="!loaded" class="menu__grid">
+      <UiSkeleton v-for="n in 3" :key="n" height="320px" />
     </div>
+
+    <!-- Packages -->
+    <template v-else-if="tab === 'packages'">
+      <UiEmptyState
+        v-if="!packages.length"
+        icon="book"
+        title="Create your first package"
+        message="A package is a set menu with a price per guest (or one fixed price). Customers pick dishes from it when they ask for a quote."
+      >
+        <UiButton @click="openPackageModal()"><UiIcon name="plus" :size="16" /> New package</UiButton>
+      </UiEmptyState>
+
+      <div v-else class="menu__grid">
+        <UiCard v-for="pkg in packages" :key="pkg._id || pkg.id" class="pkg" :padding="false">
+          <div class="pkg__media">
+            <img v-if="pkg.image" :src="resolveImageUrl(pkg.image)" :alt="pkg.name" class="pkg__img" loading="lazy" />
+            <div v-else class="pkg__placeholder" aria-hidden="true"><UiIcon name="book" :size="28" /></div>
+            <div class="pkg__tags">
+              <UiBadge tone="gray">{{ categoryLabel(pkg.category) }}</UiBadge>
+              <UiBadge v-if="pkg.isLumpSumPackage" tone="amber">Lump sum</UiBadge>
+            </div>
+          </div>
+          <div class="pkg__body">
+            <h2 class="pkg__name">{{ pkg.name }}</h2>
+            <p class="pkg__price">
+              {{ formatRM(pkg.price) }}
+              <span class="pkg__unit">{{ pkg.isLumpSumPackage ? 'total' : '/ guest' }}</span>
+            </p>
+            <p class="pp-muted pkg__line">
+              {{ pkg.isLumpSumPackage ? 'Includes' : 'Minimum' }} {{ pkg.minPax || pkg.maxPax || 1 }} guests
+              · {{ dishCount(pkg) }} {{ dishCount(pkg) === 1 ? 'dish' : 'dishes' }}
+            </p>
+            <p v-if="hasDiscount(pkg)" class="pkg__deal">
+              <template v-if="pkg.isLumpSumPackage">Extra guests: {{ formatRM(pkg.discountedPrice) }} each</template>
+              <template v-else>{{ pkg.discountMinPax }}+ guests: {{ formatRM(pkg.discountedPrice) }} / guest</template>
+            </p>
+            <p class="pkg__desc">{{ pkg.description || 'No description yet.' }}</p>
+            <dl class="pkg__facts">
+              <div>
+                <dt>Waiters</dt>
+                <dd>{{ pkg.waitersAvailable ? `${pkg.waiterQuantity || 0} × ${formatRM(pkg.waiterFee || 0)}` : 'Not offered' }}</dd>
+              </div>
+              <div>
+                <dt>Venue</dt>
+                <dd>{{ pkg.venueAvailable ? `${formatRM(pkg.venueFee || 0)} · ${(pkg.venues || []).length} listed` : 'Not offered' }}</dd>
+              </div>
+              <div>
+                <dt>Choices</dt>
+                <dd>{{ pkg.mainDishLimit || 8 }} main · {{ pkg.sideDishLimit || 5 }} side · {{ pkg.beverageLimit || 3 }} drink · {{ pkg.dessertLimit || 3 }} dessert</dd>
+              </div>
+            </dl>
+          </div>
+          <div class="pkg__actions">
+            <UiButton size="sm" variant="secondary" @click="editPackage(pkg)"><UiIcon name="edit" :size="14" /> Edit</UiButton>
+            <UiButton size="sm" variant="ghost" @click="manageDishes(pkg)">Dishes</UiButton>
+            <UiButton
+              size="sm"
+              variant="ghost"
+              class="pkg__delete"
+              :loading="deleting[pkg._id || pkg.id]"
+              :aria-label="`Delete ${pkg.name}`"
+              @click="deletePackage(pkg)"
+            >
+              <UiIcon name="trash" :size="14" />
+            </UiButton>
+          </div>
+        </UiCard>
+      </div>
+    </template>
+
+    <!-- Dishes -->
+    <template v-else>
+      <UiEmptyState
+        v-if="!packages.length"
+        icon="book"
+        title="Add a package first"
+        message="Dishes belong to packages. Create a package, then add the dishes customers can choose in it."
+      >
+        <UiButton @click="openPackageModal()"><UiIcon name="plus" :size="16" /> New package</UiButton>
+      </UiEmptyState>
+
+      <template v-else>
+        <UiCard class="dishes__controls">
+          <div class="dishes__filters">
+            <UiSelect v-model="selectedPackageForAdd" label="Package" :options="packageOptions" />
+            <UiInput v-model="foodSearch" label="Search" type="search" placeholder="Dish name" />
+            <UiSelect v-model="foodCategoryFilter" label="Category" :options="[{ value: 'all', label: 'All categories' }, ...categoryOptions]" />
+            <UiSelect v-model="foodAvailabilityFilter" label="Status" :options="availabilityOptions" />
+          </div>
+
+          <form class="dishes__add" novalidate @submit.prevent="saveNewFood">
+            <p class="dishes__add-title">Add a dish to {{ selectedPackageName }}</p>
+            <div class="dishes__add-row">
+              <UiInput v-model.trim="newFood.name" label="Dish name" placeholder="e.g. Ayam masak merah" />
+              <UiSelect v-model="newFood.category" label="Category" placeholder="Choose…" :options="categoryOptions" />
+              <label class="cf-field">
+                <span class="cf-field__label">Photo (optional)</span>
+                <input :key="quickFileKey" type="file" accept="image/*" class="menu__file" @change="onQuickFoodImageChange" />
+              </label>
+              <UiButton type="submit" :loading="adding" :disabled="!newFood.name || !newFood.category">
+                <UiIcon name="plus" :size="16" /> Add dish
+              </UiButton>
+            </div>
+          </form>
+        </UiCard>
+
+        <UiEmptyState
+          v-if="!filteredFoods.length"
+          icon="search"
+          :title="hasFoodFilters ? 'No dishes match' : 'No dishes in this package yet'"
+          :message="hasFoodFilters ? 'Try another name, category or status.' : 'Add the first dish with the form above.'"
+        />
+
+        <div v-else class="pp-table-card">
+          <table class="pp-table">
+            <thead>
+              <tr>
+                <th scope="col">Dish</th>
+                <th scope="col">Category</th>
+                <th scope="col">Available</th>
+                <th scope="col"><span class="cf-sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="food in filteredFoods" :key="food._id || food.id">
+                <td data-label="Dish">
+                  <div class="dish">
+                    <img v-if="food.image" :src="resolveImageUrl(food.image)" alt="" class="dish__img" loading="lazy" />
+                    <span v-else class="dish__img dish__img--empty" aria-hidden="true"><UiIcon name="book" :size="16" /></span>
+                    <span class="pp-strong">{{ food.name }}</span>
+                  </div>
+                </td>
+                <td data-label="Category"><UiBadge :tone="categoryTone(food.category)">{{ categoryLabel(food.category) }}</UiBadge></td>
+                <td data-label="Available">
+                  <label class="switch">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      :checked="food.available"
+                      :disabled="toggling[food._id || food.id]"
+                      :aria-label="`${food.name} available`"
+                      @change="toggleAvailability(food, $event)"
+                    />
+                    <span class="switch__track" aria-hidden="true"></span>
+                    <span class="switch__text">{{ food.available ? 'On menu' : 'Hidden' }}</span>
+                  </label>
+                </td>
+                <td data-label="">
+                  <div class="pp-row-actions dish__actions">
+                    <UiButton size="sm" variant="secondary" @click="openEditFoodModal(food)">Edit</UiButton>
+                    <UiButton size="sm" variant="ghost" class="pkg__delete" :loading="deleting[food._id || food.id]" @click="deleteFood(food)">Remove</UiButton>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
+    </template>
+
+    <!-- Package editor -->
+    <UiModal :open="showAddPackage" :title="packageModalTitle" width="720px" @close="closePackageModal">
+      <form id="packageForm" class="menu__form" novalidate @submit.prevent="savePackage">
+        <UiInput v-model="packageForm.name" label="Package name" placeholder="e.g. Wedding Deluxe" />
+
+        <div class="menu__row">
+          <UiInput
+            v-model.number="packageForm.price"
+            type="number"
+            min="0"
+            step="0.01"
+            :label="isLumpSum ? 'Fixed price for the package (RM)' : 'Price per guest (RM)'"
+            :hint="isLumpSum ? 'One amount for the whole set.' : ''"
+          />
+          <UiInput
+            v-model.number="packageForm.minPax"
+            type="number"
+            min="1"
+            :label="isLumpSum ? 'Guests included' : 'Minimum guests'"
+          />
+        </div>
+
+        <div class="menu__row">
+          <UiSelect v-model="packageForm.category" label="Tier" :options="tierOptions" />
+          <label class="cf-field">
+            <span class="cf-field__label">Photo (optional)</span>
+            <span class="menu__photo">
+              <img v-if="packagePreview" :src="packagePreview" alt="" class="menu__thumb" />
+              <input :key="packageFileKey" type="file" accept="image/*" class="menu__file" @change="onPackageImageChange" />
+            </span>
+          </label>
+        </div>
+
+        <UiTextarea v-model="packageForm.description" label="Description" :rows="3" placeholder="What's included, the style of food, who it suits…" />
+
+        <fieldset class="menu__group">
+          <legend>
+            <label class="menu__check">
+              <input v-model="packageForm.discountEnabled" type="checkbox" />
+              {{ isLumpSum ? 'Charge for guests above the included number' : 'Lower price per guest for big groups' }}
+            </label>
+          </legend>
+          <div v-if="packageForm.discountEnabled" class="menu__row">
+            <UiInput
+              v-model.number="packageForm.discountMinPax"
+              type="number"
+              :min="Math.max(2, Number(packageForm.minPax) || 1)"
+              label="Starts at (guests)"
+            />
+            <UiInput
+              v-model.number="packageForm.discountedPrice"
+              type="number"
+              min="0"
+              step="0.01"
+              :label="isLumpSum ? 'Price per extra guest (RM)' : 'Lower price per guest (RM)'"
+            />
+          </div>
+        </fieldset>
+
+        <fieldset class="menu__group">
+          <legend>
+            <label class="menu__check">
+              <input v-model="packageForm.waitersAvailable" type="checkbox" />
+              Offer waiter service
+            </label>
+          </legend>
+          <div v-if="packageForm.waitersAvailable" class="menu__row">
+            <UiInput v-model.number="packageForm.waiterQuantity" type="number" min="1" label="Number of waiters" />
+            <UiInput v-model.number="packageForm.waiterFee" type="number" min="0" step="0.01" label="Fee per waiter (RM)" hint="Added only when the customer asks for waiters." />
+          </div>
+        </fieldset>
+
+        <fieldset class="menu__group">
+          <legend>
+            <label class="menu__check">
+              <input v-model="packageForm.venueAvailable" type="checkbox" />
+              Offer a venue
+            </label>
+          </legend>
+          <template v-if="packageForm.venueAvailable">
+            <UiInput v-model.number="packageForm.venueFee" type="number" min="0" step="0.01" label="Venue price (RM)" hint="Added only when the customer picks a venue." />
+            <div v-for="(venue, index) in packageForm.venues" :key="index" class="venue">
+              <div class="menu__row">
+                <UiInput v-model="venue.name" :label="`Venue ${index + 1} name`" placeholder="e.g. Grand Hall" />
+                <UiInput v-model="venue.location" label="Location" placeholder="Address or area" />
+              </div>
+              <div class="venue__foot">
+                <label class="cf-field venue__file">
+                  <span class="cf-field__label">Photo {{ venue.image && !venue.imageFile ? '(attached)' : '(optional)' }}</span>
+                  <input type="file" accept="image/*" class="menu__file" @change="onVenueImageChange($event, index)" />
+                </label>
+                <UiButton size="sm" variant="ghost" class="pkg__delete" @click="removeVenue(index)">Remove venue</UiButton>
+              </div>
+            </div>
+            <UiButton size="sm" variant="secondary" @click="addVenue"><UiIcon name="plus" :size="14" /> Add a venue</UiButton>
+          </template>
+        </fieldset>
+
+        <fieldset class="menu__group">
+          <legend>How many dishes customers can pick</legend>
+          <div class="menu__limits">
+            <UiInput v-model.number="packageForm.mainDishLimit" type="number" min="1" label="Main dishes" />
+            <UiInput v-model.number="packageForm.sideDishLimit" type="number" min="1" label="Side dishes" />
+            <UiInput v-model.number="packageForm.beverageLimit" type="number" min="1" label="Drinks" />
+            <UiInput v-model.number="packageForm.dessertLimit" type="number" min="1" label="Desserts" />
+          </div>
+        </fieldset>
+      </form>
+      <template #footer>
+        <p v-if="packageError" class="cf-alert cf-alert--error menu__error" role="alert">{{ packageError }}</p>
+        <UiButton variant="secondary" @click="closePackageModal">Cancel</UiButton>
+        <UiButton type="submit" form="packageForm" :loading="savingPackage">{{ editingPackage ? 'Save changes' : 'Create package' }}</UiButton>
+      </template>
+    </UiModal>
+
+    <!-- Dish editor -->
+    <UiModal :open="showAddFood" title="Edit dish" width="520px" @close="closeFoodModal">
+      <form id="foodForm" class="menu__form" novalidate @submit.prevent="saveFood">
+        <UiInput v-model="foodForm.name" label="Dish name" />
+        <UiSelect v-model="foodForm.category" label="Category" :options="categoryOptions" />
+        <label class="cf-field">
+          <span class="cf-field__label">Photo (optional)</span>
+          <span class="menu__photo">
+            <img v-if="foodPreview" :src="foodPreview" alt="" class="menu__thumb" />
+            <input :key="foodFileKey" type="file" accept="image/*" class="menu__file" @change="onFoodImageChange" />
+          </span>
+        </label>
+        <fieldset class="menu__group">
+          <legend>In these packages</legend>
+          <label v-for="pkg in packages" :key="pkg._id || pkg.id" class="menu__check">
+            <input v-model="foodForm.packageIds" type="checkbox" :value="pkg._id || pkg.id" />
+            {{ pkg.name }}
+          </label>
+        </fieldset>
+      </form>
+      <template #footer>
+        <p v-if="foodError" class="cf-alert cf-alert--error menu__error" role="alert">{{ foodError }}</p>
+        <UiButton variant="secondary" @click="closeFoodModal">Cancel</UiButton>
+        <UiButton type="submit" form="foodForm" :loading="savingFood">Save dish</UiButton>
+      </template>
+    </UiModal>
   </div>
 </template>
 
@@ -513,12 +334,67 @@
 import { useMenuStore } from '@/stores/menu'
 import { useAuthStore } from '@/stores/auth'
 import { menuAPI } from '@/services/api'
+import { useToastStore } from '@/stores/toast'
+import { useConfirmStore } from '@/stores/confirm.js'
+import { formatRM } from '@/utils/format.js'
+import UiBadge from '@/components/ui/UiBadge.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiEmptyState from '@/components/ui/UiEmptyState.vue'
+import UiIcon from '@/components/ui/UiIcon.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+import UiModal from '@/components/ui/UiModal.vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
+import UiSkeleton from '@/components/ui/UiSkeleton.vue'
+import UiTabs from '@/components/ui/UiTabs.vue'
+import UiTextarea from '@/components/ui/UiTextarea.vue'
+
+const CATEGORIES = [
+  { value: 'rice', label: 'Rice', tone: 'amber' },
+  { value: 'main', label: 'Main dish', tone: 'green' },
+  { value: 'side', label: 'Side dish', tone: 'blue' },
+  { value: 'drink', label: 'Drink', tone: 'blue' },
+  { value: 'dessert', label: 'Dessert', tone: 'red' }
+]
+const TIERS = [
+  { value: 'basic', label: 'Basic' },
+  { value: 'standard', label: 'Standard' },
+  { value: 'premium', label: 'Premium' },
+  { value: 'deluxe', label: 'Deluxe' }
+]
+const idOf = item => String(item?._id || item?.id || item || '')
 
 export default {
-  components: {},
+  name: 'CateringProviderMenu',
+  components: { UiBadge, UiButton, UiCard, UiEmptyState, UiIcon, UiInput, UiModal, UiSelect, UiSkeleton, UiTabs, UiTextarea },
+  setup() {
+    return { toast: useToastStore(), confirm: useConfirmStore() }
+  },
   data() {
     return {
-      activeTab: 'packages',
+      loaded: false,
+      reloading: false,
+      savingPackage: false,
+      savingFood: false,
+      adding: false,
+      packageError: '',
+      foodError: '',
+      // id -> true while a delete or availability request for that item runs
+      deleting: {},
+      toggling: {},
+      // Bumped to clear a file input after its form is reset
+      packageFileKey: 0,
+      foodFileKey: 0,
+      quickFileKey: 0,
+      packagePreview: '',
+      foodPreview: '',
+      categoryOptions: CATEGORIES.map(({ value, label }) => ({ value, label })),
+      tierOptions: TIERS,
+      availabilityOptions: [
+        { value: 'all', label: 'Any status' },
+        { value: 'available', label: 'On menu' },
+        { value: 'unavailable', label: 'Hidden' }
+      ],
       showAddPackage: false,
       showAddFood: false,
       editingPackage: null,
@@ -568,6 +444,42 @@ export default {
     }
   },
   computed: {
+    menuStore() {
+      return useMenuStore()
+    },
+    loadError() {
+      return this.menuStore.error
+    },
+    tab: {
+      get() {
+        return this.$route.query.tab === 'dishes' ? 'dishes' : 'packages'
+      },
+      set(value) {
+        this.$router.replace({ query: { ...this.$route.query, tab: value } })
+      }
+    },
+    tabs() {
+      return [
+        { value: 'packages', label: 'Packages', count: this.packages.length },
+        { value: 'dishes', label: 'Dishes', count: this.foods.length }
+      ]
+    },
+    packageOptions() {
+      return this.packages.map(pkg => ({ value: idOf(pkg), label: pkg.name }))
+    },
+    selectedPackageName() {
+      return this.packages.find(pkg => idOf(pkg) === String(this.selectedPackageForAdd))?.name || 'this package'
+    },
+    hasFoodFilters() {
+      return Boolean(this.foodSearch.trim()) || this.foodCategoryFilter !== 'all' || this.foodAvailabilityFilter !== 'all'
+    },
+    isLumpSum() {
+      return this.isSpecialPackageMode || Boolean(this.packageForm.isLumpSumPackage)
+    },
+    packageModalTitle() {
+      if (this.editingPackage) return 'Edit package'
+      return this.isSpecialPackageMode ? 'New lump-sum package' : 'New package'
+    },
     packages() {
       const menuStore = useMenuStore()
       return menuStore.allPackages
@@ -601,7 +513,52 @@ export default {
         })
     }
   },
+  watch: {
+    // Keep a package chosen on the dishes tab, so dishes always show for something.
+    packages: {
+      immediate: true,
+      handler(list) {
+        if (!list.some(pkg => idOf(pkg) === String(this.selectedPackageForAdd))) {
+          this.selectedPackageForAdd = list.length ? idOf(list[0]) : ''
+        }
+      }
+    }
+  },
   methods: {
+    formatRM,
+    categoryLabel(value) {
+      return CATEGORIES.find(c => c.value === value)?.label || TIERS.find(t => t.value === value)?.label || value || '—'
+    },
+    categoryTone(value) {
+      return CATEGORIES.find(c => c.value === value)?.tone || 'gray'
+    },
+    hasDiscount(pkg) {
+      return pkg.discountEnabled && Number(pkg.discountMinPax) > 0 && Number(pkg.discountedPrice) >= 0
+    },
+    dishCount(pkg) {
+      const id = idOf(pkg)
+      return this.foods.filter(food => (food.packageIds || []).some(pkgId => idOf(pkgId) === id)).length
+    },
+    manageDishes(pkg) {
+      this.selectedPackageForAdd = idOf(pkg)
+      this.tab = 'dishes'
+    },
+    async reload() {
+      const authStore = useAuthStore()
+      if (!authStore.user?.id) return
+      this.reloading = true
+      await this.menuStore.fetchPackages(authStore.user.id)
+      if (!this.menuStore.error) await this.menuStore.fetchFoods(authStore.user.id)
+      this.reloading = false
+      if (!this.menuStore.error) this.loaded = true
+    },
+    errorText(error, fallback) {
+      return error?.response?.data?.message || fallback
+    },
+    setPreview(key, file) {
+      if (this[key] && this[key].startsWith('blob:')) URL.revokeObjectURL(this[key])
+      this[key] = file ? URL.createObjectURL(file) : ''
+    },
     createDefaultPackageForm() {
       return {
         name: '',
@@ -641,6 +598,8 @@ export default {
       this.editingPackage = null
       this.isSpecialPackageMode = false
       this.packageForm = this.createDefaultPackageForm()
+      this.packageError = ''
+      this.packagePreview = ''
       this.showAddPackage = true
     },
     openSpecialPackageModal() {
@@ -657,6 +616,8 @@ export default {
         discountMinPax: null,
         discountedPrice: null
       }
+      this.packageError = ''
+      this.packagePreview = ''
       this.showAddPackage = true
     },
     editPackage(pkg) {
@@ -682,21 +643,50 @@ export default {
         beverageLimit: Number(pkg.beverageLimit) > 0 ? Number(pkg.beverageLimit) : 3,
         dessertLimit: Number(pkg.dessertLimit) > 0 ? Number(pkg.dessertLimit) : 3
       }
+      this.packageError = ''
+      this.packagePreview = pkg.image ? this.resolveImageUrl(pkg.image) : ''
       this.showAddPackage = true
     },
-    async deletePackage(id) {
-      if (confirm('Delete this package? This cannot be undone.')) {
-        const menuStore = useMenuStore()
-        try {
-          await menuStore.deletePackage(id)
-        } catch (error) {
-          alert(error.response?.data?.message || 'Failed to delete package.')
-        }
+    async deletePackage(pkg) {
+      const id = pkg._id || pkg.id
+      if (this.deleting[id]) return
+      const ok = await this.confirm.ask({
+        title: 'Delete this package?',
+        message: `"${pkg.name}" will be removed from your shop and customers can no longer request it. This can't be undone.`,
+        confirmLabel: 'Delete package',
+        cancelLabel: 'Keep package',
+        tone: 'danger'
+      })
+      if (!ok) return
+      this.deleting = { ...this.deleting, [id]: true }
+      try {
+        await this.menuStore.deletePackage(id)
+        this.toast.show(`Deleted "${pkg.name}".`, 'success')
+      } catch (error) {
+        this.toast.show(this.errorText(error, "We couldn't delete the package. Try again."), 'error')
+      } finally {
+        const { [id]: _done, ...rest } = this.deleting
+        this.deleting = rest
       }
     },
     async savePackage() {
+      if (this.savingPackage) return
       const menuStore = useMenuStore()
       const authStore = useAuthStore()
+      this.packageError = ''
+      if (!String(this.packageForm.name || '').trim()) {
+        this.packageError = 'Give the package a name.'
+        return
+      }
+      if (!(Number(this.packageForm.price) > 0)) {
+        this.packageError = 'Enter a price above RM 0.'
+        return
+      }
+      if (this.packageForm.venueAvailable && (this.packageForm.venues || []).some(v => !String(v.name || '').trim() && (v.location || v.imageFile))) {
+        this.packageError = 'Give each venue a name, or remove it.'
+        return
+      }
+      this.savingPackage = true
       try {
         const basePrice = Math.max(0, Number(this.packageForm.price) || 0)
         const minPax = Math.max(1, Number(this.packageForm.minPax) || 1)
@@ -709,11 +699,11 @@ export default {
           : null
 
         if (hasDiscount && !Number.isFinite(discountedPrice)) {
-          alert('Please enter a valid discounted price.')
+          this.packageError = 'Enter the lower price for big groups.'
           return
         }
         if (hasDiscount && discountedPrice >= basePrice) {
-          alert('Discounted price must be lower than normal price per pax.')
+          this.packageError = 'The big-group price must be lower than the normal price per guest.'
           return
         }
 
@@ -764,14 +754,18 @@ export default {
           payload.image = await this.uploadPackageImageFile(this.packageForm.imageFile)
         }
 
-        if (this.editingPackage) {
+        const isEdit = Boolean(this.editingPackage)
+        if (isEdit) {
           await menuStore.updatePackage(this.editingPackage._id || this.editingPackage.id, payload)
         } else {
           await menuStore.addPackage({ ...payload, providerId: authStore.user.id })
         }
+        this.toast.show(isEdit ? `Saved "${payload.name}".` : `"${payload.name}" is now on your shop.`, 'success')
         this.closePackageModal()
       } catch (error) {
-        alert(error.response?.data?.message || 'Failed to save package.')
+        this.packageError = this.errorText(error, "We couldn't save the package. Try again.")
+      } finally {
+        this.savingPackage = false
       }
     },
     closePackageModal() {
@@ -779,10 +773,14 @@ export default {
       this.editingPackage = null
       this.isSpecialPackageMode = false
       this.packageForm = this.createDefaultPackageForm()
+      this.packageError = ''
+      this.setPreview('packagePreview', null)
+      this.packageFileKey++
     },
     onPackageImageChange(event) {
       const file = event.target.files?.[0] || null
       this.packageForm.imageFile = file
+      if (file) this.setPreview('packagePreview', file)
     },
     async uploadPackageImageFile(file) {
       if (!file) return ''
@@ -798,18 +796,24 @@ export default {
             category: food.category,
         image: food.image || '',
         imageFile: null,
-            packageIds: food.packageIds ? [...food.packageIds] : []
+            packageIds: (food.packageIds || []).map(idOf)
         }
+        this.foodError = ''
+        this.foodPreview = food.image ? this.resolveImageUrl(food.image) : ''
         this.showAddFood = true
     },
     closeFoodModal() {
         this.showAddFood = false
         this.editingFood = null
         this.foodForm = { name: '', category: 'main', image: '', imageFile: null, packageIds: [] }
+        this.foodError = ''
+        this.setPreview('foodPreview', null)
+        this.foodFileKey++
     },
     onFoodImageChange(event) {
       const file = event.target.files?.[0] || null
       this.foodForm.imageFile = file
+      if (file) this.setPreview('foodPreview', file)
     },
     onQuickFoodImageChange(event) {
       const file = event.target.files?.[0] || null
@@ -823,7 +827,18 @@ export default {
       return response?.data?.imagePath || ''
     },
     async saveFood() {
+        if (this.savingFood) return
         const menuStore = useMenuStore()
+        this.foodError = ''
+        if (!String(this.foodForm.name || '').trim()) {
+          this.foodError = 'Give the dish a name.'
+          return
+        }
+        if (!this.foodForm.packageIds.length) {
+          this.foodError = 'Tick at least one package, or the dish will not show anywhere.'
+          return
+        }
+        this.savingFood = true
         try {
             const payload = {
               name: this.foodForm.name,
@@ -839,30 +854,54 @@ export default {
             } else {
                 await menuStore.addFoodItem(payload)
             }
+            this.toast.show(`Saved "${payload.name}".`, 'success')
             this.closeFoodModal()
         } catch (error) {
-            alert(error.response?.data?.message || 'Failed to save food.')
+            this.foodError = this.errorText(error, "We couldn't save the dish. Try again.")
+        } finally {
+            this.savingFood = false
         }
     },
-    async toggleAvailability(id, available) {
-      const menuStore = useMenuStore()
+    async toggleAvailability(food, event) {
+      const id = food._id || food.id
+      const available = event.target.checked
+      this.toggling = { ...this.toggling, [id]: true }
       try {
-        await menuStore.updateFoodAvailability(id, available)
+        await this.menuStore.updateFoodAvailability(id, available)
+        this.toast.show(available ? `"${food.name}" is back on the menu.` : `"${food.name}" is hidden from customers.`, 'success')
       } catch (error) {
-        console.error(error)
+        event.target.checked = !available
+        this.toast.show(this.errorText(error, "That didn't save. Try again."), 'error')
+      } finally {
+        const { [id]: _done, ...rest } = this.toggling
+        this.toggling = rest
       }
     },
     async deleteFood(food) {
-      if (!confirm(`Remove "${food.name}"?`)) return
-      const menuStore = useMenuStore()
+      const id = food._id || food.id
+      if (this.deleting[id]) return
+      const ok = await this.confirm.ask({
+        title: 'Remove this dish?',
+        message: `"${food.name}" will be removed from every package it is in. To keep it for later, switch it off instead.`,
+        confirmLabel: 'Remove dish',
+        cancelLabel: 'Keep dish',
+        tone: 'danger'
+      })
+      if (!ok) return
+      this.deleting = { ...this.deleting, [id]: true }
       try {
-        await menuStore.deleteFoodItem(food._id || food.id)
+        await this.menuStore.deleteFoodItem(id)
+        this.toast.show(`Removed "${food.name}".`, 'success')
       } catch (error) {
-        alert(error.response?.data?.message || 'Failed to delete food item.')
+        this.toast.show(this.errorText(error, "We couldn't remove the dish. Try again."), 'error')
+      } finally {
+        const { [id]: _done, ...rest } = this.deleting
+        this.deleting = rest
       }
     },
     async saveNewFood() {
-      if (!this.newFood.name || !this.newFood.category || !this.selectedPackageForAdd) return
+      if (this.adding || !this.newFood.name || !this.newFood.category || !this.selectedPackageForAdd) return
+      this.adding = true
 
       const menuStore = useMenuStore()
       const authStore = useAuthStore()
@@ -882,10 +921,13 @@ export default {
           providerId: authStore.user.id
         })
         
-        // Reset form
-        this.newFood = { name: '', category: '', image: '', imageFile: null, available: true }
+        this.toast.show(`Added "${this.newFood.name}" to ${this.selectedPackageName}.`, 'success')
+        this.newFood = { name: '', category: this.newFood.category, image: '', imageFile: null, available: true }
+        this.quickFileKey++
       } catch (error) {
-        alert('Failed to add food item.')
+        this.toast.show(this.errorText(error, "We couldn't add the dish. Try again."), 'error')
+      } finally {
+        this.adding = false
       }
     },
     resolveImageUrl(imagePath) {
@@ -903,733 +945,406 @@ export default {
     }
   },
   async mounted() {
-    const menuStore = useMenuStore()
-    const authStore = useAuthStore()
-    // Ensure we have latest data for the current provider
-    if (authStore.user?.id) {
-      await menuStore.fetchPackages(authStore.user.id)
-      await menuStore.fetchFoods(authStore.user.id)
-    }
+    await this.reload()
+  },
+  beforeUnmount() {
+    this.setPreview('packagePreview', null)
+    this.setPreview('foodPreview', null)
   }
 }
 </script>
 
 <style scoped>
-.admin-container {
-  display: flex;
-  min-height: 100vh;
-  background-color: #f8fafc;
-  font-family: 'Inter', sans-serif;
+.menu__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 20px;
 }
 
-.admin-content {
-  flex: 1;
-  margin-left: 260px;
-  padding: 32px;
-  width: calc(100% - 260px);
-}
-
-/* Hero */
-.dashboard-hero {
-  background: white;
-  border-radius: 16px;
-  padding: 32px;
-  margin-bottom: 32px;
-  position: relative;
-  overflow: hidden;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  border: 1px solid #e2e8f0;
-}
-
-.hero-bg {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 40%;
-  height: 100%;
-  background: radial-gradient(circle at top right, rgba(249, 115, 22, 0.1), transparent 70%);
-  pointer-events: none;
-}
-
-.hero-content {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.hero-text h2 {
-  font-size: 28px;
-  font-weight: 800;
-  color: #0f172a;
-  margin-bottom: 8px;
-  letter-spacing: -0.02em;
-}
-
-.hero-text p {
-  color: #64748b;
-  font-size: 16px;
-}
-
-.stats-summary {
-  display: flex;
-  gap: 16px;
-}
-
-.stat-pill {
+/* Package cards */
+.pkg {
   display: flex;
   flex-direction: column;
-  padding: 8px 16px;
-  border-radius: 12px;
-  min-width: 100px;
-  text-align: center;
 }
 
-.stat-pill.blue { background: #eff6ff; border: 1px solid #dbeafe; }
-.stat-pill.purple { background: #f3e8ff; border: 1px solid #e9d5ff; }
-
-.stat-pill .label {
-  font-size: 12px;
-  color: #64748b;
-  font-weight: 600;
-  text-transform: uppercase;
+.pkg__media {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: var(--cf-green-50);
 }
 
-.stat-pill .value {
-  font-size: 20px;
-  font-weight: 800;
-  color: #0f172a;
-}
-
-.dashboard-section { margin-bottom: 32px; }
-
-.section-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 24px;
-}
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.section-header h3 {
-  font-size: 18px;
-  font-weight: 700;
-  color: #1e293b;
-}
-
-/* Tabs */
-.tabs-bar {
-  display: flex;
-  gap: 2px;
-  background: #e2e8f0;
-  padding: 4px;
-  border-radius: 12px;
-  width: fit-content;
-}
-
-.tab-btn {
-  padding: 8px 24px;
-  border-radius: 8px;
-  border: none;
-  background: transparent;
-  color: #64748b;
-  font-weight: 600;
-  font-size: 14px;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.tab-btn.active {
-  background: white;
-  color: #0f172a;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-}
-
-/* Packages Grid */
-.packages-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 24px;
-}
-
-.package-card {
-  background: white;
-  border: 1px solid #e2e8f0;
-  border-radius: 16px;
-  padding: 24px;
-  transition: all 0.2s;
-}
-
-.pkg-image-wrap {
-  width: 100%;
-  height: 140px;
-  border-radius: 12px;
-  overflow: hidden;
-  background: #f1f5f9;
-  border: 1px solid #e2e8f0;
-  margin-bottom: 14px;
-}
-
-.pkg-image {
+.pkg__img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.pkg-image-placeholder {
-  width: 100%;
+.pkg__placeholder {
+  display: grid;
   height: 100%;
+  place-items: center;
+  color: var(--cf-green-600);
+}
+
+.pkg__tags {
+  position: absolute;
+  top: 12px;
+  left: 12px;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #94a3b8;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.package-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05);
-}
-
-.pkg-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: 16px;
-}
-
-.pkg-header h4 {
-  font-size: 18px;
-  font-weight: 700;
-  color: #0f172a;
-  margin: 0;
-}
-
-.pkg-category-badge {
-  font-size: 11px;
-  text-transform: uppercase;
-  font-weight: 600;
-  background: #f1f5f9;
-  color: #64748b;
-  padding: 4px 8px;
-  border-radius: 4px;
-}
-
-.pkg-price-row {
-  margin-bottom: 16px;
-  color: #0f172a;
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 12px;
-}
-
-.price-main {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-}
-
-.currency { font-size: 14px; font-weight: 600; color: #64748b; }
-.amount { font-size: 24px; font-weight: 800; }
-.per-pax { font-size: 13px; color: #94a3b8; }
-
-.min-pax-inline {
-  margin-left: auto;
-  display: flex;
-  align-items: baseline;
   gap: 6px;
 }
 
-.min-pax-label {
-  font-size: 13px;
-  color: #94a3b8;
+.pkg__body {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 6px;
+  padding: 18px 20px 12px;
 }
 
-.min-pax-value {
-  font-size: 15px;
+.pkg__name {
+  color: var(--cf-ink);
+  font-size: var(--cf-text-lg);
   font-weight: 700;
-  color: #334155;
+  overflow-wrap: anywhere;
 }
 
-.pkg-desc {
-  font-size: 14px;
-  color: #475569;
-  margin-bottom: 20px;
-  line-height: 1.5;
-  height: 42px;
-  overflow: hidden;
+.pkg__price {
+  color: var(--cf-green-700);
+  font-size: var(--cf-text-xl);
+  font-weight: 800;
+}
+
+.pkg__unit {
+  color: var(--cf-muted);
+  font-size: var(--cf-text-sm);
+  font-weight: 500;
+}
+
+.pkg__line {
+  font-size: var(--cf-text-sm);
+}
+
+.pkg__deal {
+  justify-self: start;
+  padding: 2px 8px;
+  border-radius: var(--cf-radius-pill);
+  background: var(--cf-green-50);
+  color: var(--cf-green-700);
+  font-size: var(--cf-text-xs);
+  font-weight: 600;
+}
+
+.pkg__desc {
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: var(--cf-text);
+  font-size: var(--cf-text-sm);
+  line-height: 1.55;
   -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
 }
 
-.pkg-meta {
-  border-top: 1px solid #f1f5f9;
-  padding-top: 16px;
-  margin-bottom: 16px;
+.pkg__facts {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--cf-border-soft);
+  font-size: var(--cf-text-xs);
 }
 
-.meta-item {
+.pkg__facts div {
   display: flex;
   justify-content: space-between;
-  font-size: 13px;
+  gap: 12px;
 }
 
-.meta-item .label { color: #94a3b8; }
-.meta-item .value { font-weight: 600; color: #334155; }
+.pkg__facts dt {
+  color: var(--cf-muted);
+}
 
-.pkg-actions {
+.pkg__facts dd {
+  margin: 0;
+  color: var(--cf-ink);
+  font-weight: 600;
+  text-align: right;
+}
+
+.pkg__actions {
   display: flex;
-  justify-content: flex-end;
   gap: 8px;
+  padding: 12px 20px 18px;
 }
 
-.btn-icon-edit, .btn-icon-delete {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid #e2e8f0;
-  background: white;
-  color: #64748b;
-  cursor: pointer;
-  transition: all 0.2s;
+.pkg__actions > :last-child {
+  margin-left: auto;
 }
 
-.btn-icon-edit:hover { border-color: #3b82f6; color: #3b82f6; background: #eff6ff; }
-.btn-icon-delete:hover { border-color: #ef4444; color: #ef4444; background: #fef2f2; }
-
-/* Filter Controls Card */
-.filter-controls-card {
-  background: white;
-  padding: 24px;
-  border-radius: 16px;
-  border: 1px solid #e2e8f0;
-  margin-bottom: 24px;
+.pkg__delete {
+  color: var(--cf-danger);
 }
 
-.control-group {
-  margin-bottom: 16px;
+/* Dishes */
+.dishes__controls {
+  display: grid;
+  gap: 20px;
+  margin-bottom: 20px;
 }
 
-.control-group label {
-  display: block;
-  font-size: 13px;
-  font-weight: 600;
-  color: #64748b;
-  margin-bottom: 8px;
-}
-
-.form-select {
-  width: 100%;
-  padding: 10px;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  font-size: 14px;
-  color: #0f172a;
-}
-
-.quick-add-container {
-  background: #f8fafc;
-  padding: 16px;
-  border-radius: 12px;
-  border: 1px dashed #cbd5e1;
-}
-
-.quick-search-row {
-  display: flex;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.search-wrapper {
-  flex: 2;
-}
-
-.quick-add-row {
-  display: flex;
+.dishes__filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
   gap: 12px;
 }
 
-.input-wrapper { flex: 2; }
-.select-wrapper { flex: 1; min-width: 120px; }
-
-.form-input-compact, .form-select-compact {
-  width: 100%;
-  padding: 8px 12px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  font-size: 13px;
+.dishes__add {
+  padding-top: 18px;
+  border-top: 1px solid var(--cf-border-soft);
 }
 
-.btn-quick-add {
-  background: #0f172a;
-  color: white;
-  border: none;
-  padding: 0 16px;
-  border-radius: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.btn-quick-add:disabled {
-  background: #cbd5e1;
-  cursor: not-allowed;
-}
-
-/* Table */
-.table-card {
-  background: white;
-  border-radius: 16px;
-  border: 1px solid #e2e8f0;
-  overflow: hidden;
-}
-
-.table-responsive { overflow-x: auto; }
-
-table { width: 100%; border-collapse: collapse; }
-
-th {
-  text-align: left;
-  padding: 16px 24px;
-  background: #f8fafc;
-  color: #64748b;
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  border-bottom: 1px solid #e2e8f0;
-}
-
-td {
-  padding: 16px 24px;
-  border-bottom: 1px solid #f1f5f9;
-  vertical-align: middle;
-  font-size: 14px;
-}
-
-.food-info {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.food-thumbnail {
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
-  object-fit: cover;
-  border: 1px solid #e2e8f0;
-  background: #f8fafc;
-}
-
-.item-number {
-  display: inline-flex;
-  min-width: 24px;
-  justify-content: center;
-  align-items: center;
+.dishes__add-title {
+  margin-bottom: 10px;
+  color: var(--cf-ink);
+  font-size: var(--cf-text-sm);
   font-weight: 700;
-  color: #475569;
 }
 
-.food-icon-placeholder {
-  width: 32px;
-  height: 32px;
-  background: #f1f5f9;
-  border-radius: 50%;
+.dishes__add-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.dish {
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 12px;
 }
 
-.food-category-icon {
-  color: #64748b;
+.dish__img {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--cf-radius-sm);
+  object-fit: cover;
 }
 
-.category-pill {
-  padding: 4px 10px;
-  border-radius: 20px;
-  font-size: 12px;
-  font-weight: 500;
-  text-transform: capitalize;
+.dish__img--empty {
+  display: grid;
+  place-items: center;
+  background: var(--cf-surface);
+  color: var(--cf-muted);
 }
 
-.category-pill.rice { background: #fff7ed; color: #c2410c; }
-.category-pill.main { background: #fee2e2; color: #b91c1c; }
-.category-pill.side { background: #dcfce7; color: #15803d; }
-.category-pill.drink { background: #dbeafe; color: #1d4ed8; }
-.category-pill.dessert { background: #fae8ff; color: #a21caf; }
+.dish__actions {
+  min-width: 0;
+  flex-direction: row;
+  justify-content: flex-end;
+}
 
-/* Toggle */
-.toggle-switch {
+.switch {
   position: relative;
-  display: inline-block;
-  width: 36px;
-  height: 20px;
-}
-
-.toggle-switch input { opacity: 0; width: 0; height: 0; }
-
-.slider {
-  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   cursor: pointer;
-  top: 0; left: 0; right: 0; bottom: 0;
-  background-color: #cbd5e1;
-  transition: .4s;
-  border-radius: 34px;
 }
 
-.slider:before {
+.switch input {
   position: absolute;
-  content: "";
-  height: 16px;
+  width: 40px;
+  height: 22px;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.switch__track {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  border-radius: var(--cf-radius-pill);
+  background: var(--cf-border);
+  transition: background 0.15s var(--cf-ease);
+}
+
+.switch__track::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
   width: 16px;
-  left: 2px;
-  bottom: 2px;
-  background-color: white;
-  transition: .4s;
+  height: 16px;
   border-radius: 50%;
+  background: var(--cf-white);
+  box-shadow: var(--cf-shadow-sm);
+  content: '';
+  transition: transform 0.15s var(--cf-ease);
 }
 
-input:checked + .slider { background-color: #10b981; }
-input:checked + .slider:before { transform: translateX(16px); }
-
-.btn-icon-delete-small {
-  color: #94a3b8;
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 4px;
+.switch input:checked + .switch__track {
+  background: var(--cf-green-600);
 }
 
-.btn-icon-edit-small {
-  color: #94a3b8;
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 4px;
-  margin-right: 8px;
+.switch input:checked + .switch__track::after {
+  transform: translateX(18px);
 }
 
-.btn-icon-edit-small:hover { color: #3b82f6; }
-.btn-icon-delete-small:hover { color: #ef4444; }
+.switch input:focus-visible + .switch__track {
+  box-shadow: var(--cf-focus);
+}
 
-.checkbox-group {
+.switch input:disabled + .switch__track {
+  opacity: 0.6;
+}
+
+.switch__text {
+  color: var(--cf-text);
+  font-size: var(--cf-text-sm);
+}
+
+/* Forms */
+.menu__form {
+  display: grid;
+  gap: 18px;
+}
+
+.menu__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.menu__limits {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.menu__group {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--cf-border-soft);
+  border-radius: var(--cf-radius);
+}
+
+.menu__group legend {
+  padding: 0 6px;
+  color: var(--cf-ink);
+  font-size: var(--cf-text-sm);
+  font-weight: 700;
+}
+
+.menu__check {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 150px;
-  overflow-y: auto;
-  border: 1px solid #e2e8f0;
-  padding: 12px;
-  border-radius: 8px;
-}
-
-.checkbox-label {
-  display: flex;
-  align-items: center; /* 确保垂直居中 */
-  font-size: 14px;
-  color: #334155;
+  align-items: center;
+  gap: 10px;
+  color: var(--cf-ink);
+  font-size: var(--cf-text-sm);
+  font-weight: 600;
   cursor: pointer;
 }
 
-.waiter-option-row {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  padding: 10px 12px;
-}
-
-.checkbox-label input[type="checkbox"] {
+.menu__check input {
   width: 18px;
   height: 18px;
-  cursor: pointer;
-  /* 🌟 核心魔法：强制右侧留出 12px 的空白，无视任何冲突 */
-  margin: 0 12px 0 0 !important; 
+  accent-color: var(--cf-green-600);
+}
+
+.menu__photo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.menu__thumb {
   flex-shrink: 0;
-  accent-color: #0f172a;
-  /* 🌟 核心魔法：往下微调 1 像素，完美对齐右边文字的视觉中心 */
-  transform: translateY(4px); 
+  width: 48px;
+  height: 48px;
+  border-radius: var(--cf-radius-sm);
+  object-fit: cover;
 }
 
-.checkbox-label span {
-  line-height: 1.5;
-  display: inline-block;
-}
-
-.btn-primary-action {
-  background: #0f172a;
-  color: white;
-  border: none;
-  padding: 10px 20px;
-  border-radius: 8px;
-  font-weight: 600;
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.btn-special-action {
-  background: #f59e0b;
-  color: white;
-  border: none;
-  padding: 10px 20px;
-  border-radius: 8px;
-  font-weight: 600;
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.btn-special-action:hover {
-  background: #d97706;
-}
-
-.btn-secondary-action {
-  background:white;
-  color: #0f172a;
-  border: 1px solid #e2e8f0;
-  padding: 10px 20px;
-  border-radius: 8px;
-  font-weight: 600;
-  font-size: 14px;
-  cursor: pointer;
-  margin-top: 16px;
-}
-
-/* Modal */
-.modal-overlay {
-  position: fixed;
-  top: 0; left: 0; right: 0; bottom: 0;
-  background: rgba(0,0,0,0.5);
-  backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-}
-
-.modal-card {
-  background: white;
-  width: 90%;
-  max-width: 500px;
-  border-radius: 16px;
-  display: flex;
-  flex-direction: column;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
-  max-height: 90vh;
-}
-
-.modal-header {
-  padding: 20px;
-  border-bottom: 1px solid #e2e8f0;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.modal-header h3 { font-size: 18px; font-weight: 700; color: #0f172a; margin: 0; }
-
-.modal-content-scroll { padding: 24px; overflow-y: auto; }
-
-.form-group { margin-bottom: 16px; }
-.form-row { display: flex; gap: 16px; }
-.form-group.half { flex: 1; }
-
-.form-group label {
-  display: block;
-  font-size: 13px;
-  font-weight: 600;
-  color: #475569;
-  margin-bottom: 6px;
-}
-
-.form-input, .form-textarea {
+.menu__file {
   width: 100%;
-  padding: 10px;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  font-size: 14px;
-  font-family: inherit;
+  min-width: 0;
+  color: var(--cf-text);
+  font-size: var(--cf-text-sm);
 }
 
-.helper-text {
-  display: inline-block;
-  margin-top: 6px;
-  font-size: 12px;
-  color: #64748b;
-}
-
-.form-input:focus, .form-textarea:focus { outline: none; border-color: #0f172a; }
-
-.modal-footer {
-  padding: 20px;
-  border-top: 1px solid #e2e8f0;
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-}
-
-.btn-close, .btn-submit {
-  padding: 8px 16px;
-  border-radius: 8px;
-  font-size: 14px;
+.menu__file::file-selector-button {
+  margin-right: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--cf-border);
+  border-radius: var(--cf-radius-sm);
+  background: var(--cf-white);
+  color: var(--cf-ink);
+  font: inherit;
   font-weight: 600;
   cursor: pointer;
 }
 
-.btn-close { background: white; border: 1px solid #e2e8f0; color: #64748b; }
-.btn-submit { background: #0f172a; border: none; color: white; }
+.menu__file:focus-visible {
+  outline: none;
+  border-radius: var(--cf-radius-sm);
+  box-shadow: var(--cf-focus);
+}
 
-.empty-state { text-align: center; padding: 40px; color: #94a3b8; }
-.empty-icon {
-  margin-bottom: 16px;
-  color: #94a3b8;
-  display: flex;
-  justify-content: center;
-}
-.empty-state-small { padding: 32px; text-align: center; color: #94a3b8; font-size: 14px; }
-
-@media (max-width: 768px) {
-  .admin-content { margin-left: 0; width: 100%; padding: 16px; padding-bottom: 80px; }
-  .packages-grid { grid-template-columns: 1fr; }
-  .section-header { flex-direction: column; align-items: flex-start; gap: 10px; }
-  .header-actions { width: 100%; flex-direction: column; }
-  .btn-primary-action, .btn-special-action { width: 100%; }
-  .quick-search-row { flex-direction: column; }
-  .quick-add-row { flex-direction: column; }
-  .btn-quick-add { width: 100%; }
-}
-.venues-management-section {
-  margin-top: 16px;
-  background: #f8fafc;
-  border: 1px dashed #cbd5e1;
-  padding: 16px;
-  border-radius: 8px;
-}
-.venue-setup-card {
-  background: white;
-  border: 1px solid #e2e8f0;
+.venue {
+  display: grid;
+  gap: 10px;
   padding: 12px;
-  border-radius: 8px;
-  margin-top: 10px;
+  border-radius: var(--cf-radius-sm);
+  background: var(--cf-surface);
 }
-.venue-setup-row {
+
+.venue__foot {
   display: flex;
-  gap: 12px;
-  align-items: center;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.venue__file {
+  flex: 1;
+  min-width: 200px;
+}
+
+.menu__error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .dishes__filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dishes__add-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .dishes__filters,
+  .dishes__add-row,
+  .menu__row {
+    grid-template-columns: 1fr;
+  }
+
+  .menu__limits {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .menu__grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>
