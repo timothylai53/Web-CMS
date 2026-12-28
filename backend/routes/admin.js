@@ -5,6 +5,7 @@ import { PRIVATE_FIELDS } from '../models/User.js';
 import { sendError, validateObjectId } from '../utils/errors.js';
 import { getSystemConfig, updateSystemConfig } from '../models/SystemConfig.js';
 import LoginLog from '../models/LoginLog.js';
+import Order from '../models/Order.js';
 
 /**
  * Super Admin Routes
@@ -197,25 +198,6 @@ router.put('/users/:id/toggle-status', authenticate, isSuperAdmin, async (req, r
 });
 
 // Get system statistics
-router.get('/statistics', authenticate, isSuperAdmin, async (req, res) => {
-  try {
-    const totalCustomers = await User.countDocuments({ role: 'customer' });
-    const totalProviders = await User.countDocuments({ role: 'cateringProvider', approvalStatus: 'approved' });
-    const pendingProviders = await User.countDocuments({ role: 'cateringProvider', approvalStatus: 'pending' });
-    const activeUsers = await User.countDocuments({ isActive: true, role: { $ne: 'superadmin' } });
-
-    res.json({
-      totalCustomers,
-      totalProviders,
-      pendingProviders,
-      activeUsers,
-      totalUsers: await User.countDocuments({ role: { $in: ['customer', 'cateringProvider'] } })
-    });
-  } catch (error) {
-    sendError(res, error, { message: 'Server error', error: error.message });
-  }
-});
-
 // Pending profile changes submitted by an approved provider
 // (business name, bank account, re-uploaded compliance documents)
 const PENDING_CHANGE_FIELDS = {
@@ -226,6 +208,40 @@ const PENDING_CHANGE_FIELDS = {
   bankStatement: { flag: 'bankStatementPending', pending: 'pendingBankStatement' },
   halalCertificate: { flag: 'halalCertificatePending', pending: 'pendingHalalCertificate' }
 };
+
+// An approved caterer with at least one profile change waiting for review
+const hasPendingChange = () => ({
+  $or: Object.values(PENDING_CHANGE_FIELDS).map(({ flag }) => ({ [flag]: true }))
+});
+
+router.get('/statistics', authenticate, isSuperAdmin, async (req, res) => {
+  try {
+    const totalCustomers = await User.countDocuments({ role: 'customer' });
+    const totalProviders = await User.countDocuments({ role: 'cateringProvider', approvalStatus: 'approved' });
+    const pendingProviders = await User.countDocuments({ role: 'cateringProvider', approvalStatus: 'pending' });
+    const activeUsers = await User.countDocuments({ isActive: true, role: { $ne: 'superadmin' } });
+    const pendingChangeRequests = await User.countDocuments({
+      role: 'cateringProvider', approvalStatus: 'approved', ...hasPendingChange()
+    });
+    const now = new Date();
+    const [paidThisMonth] = await Order.aggregate([
+      { $match: { paymentStatus: 'paid', createdAt: { $gte: new Date(now.getFullYear(), now.getMonth(), 1) } } },
+      { $group: { _id: null, total: { $sum: '$totalAmount' } } }
+    ]);
+
+    res.json({
+      totalCustomers,
+      totalProviders,
+      pendingProviders,
+      activeUsers,
+      pendingChangeRequests,
+      paidValueThisMonth: paidThisMonth?.total || 0,
+      totalUsers: await User.countDocuments({ role: { $in: ['customer', 'cateringProvider'] } })
+    });
+  } catch (error) {
+    sendError(res, error, { message: 'Server error', error: error.message });
+  }
+});
 
 // Approve or reject pending changes. Body: { fields?: ['businessName', ...] } (default: all pending)
 const resolvePendingChanges = (approve) => async (req, res) => {
