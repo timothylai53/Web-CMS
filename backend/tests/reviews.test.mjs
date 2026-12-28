@@ -1,6 +1,8 @@
-import { test, before } from 'node:test';
+import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { call, login, uniq, ACCOUNTS, createProvider } from './helpers.mjs';
+import { call, login, uniq, ACCOUNTS, createProvider, cleanupTestData } from './helpers.mjs';
+
+after(cleanupTestData);
 
 let admin, customer, caterer, order;
 

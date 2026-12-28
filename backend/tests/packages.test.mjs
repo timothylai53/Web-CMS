@@ -1,6 +1,8 @@
-import { test, before } from 'node:test';
+import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { call, login, ACCOUNTS, createProvider } from './helpers.mjs';
+import { call, login, ACCOUNTS, createProvider, cleanupTestData } from './helpers.mjs';
+
+after(cleanupTestData);
 
 let admin, customer, visible, hidden, visiblePkg, hiddenPkg;
 
