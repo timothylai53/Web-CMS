@@ -9,6 +9,7 @@ import Counter from './models/Counter.js';
 import Message from './models/Message.js';
 import { DEMO_CATERERS, DEMO_CUSTOMERS, DEMO_PASSWORD, BASE_PROVIDER_EXTRAS } from './seed/demoData.js';
 import { seedCustomerJourney } from './seed/customerJourney.js';
+import { seedAdminQueue } from './seed/adminQueue.js';
 
 dotenv.config();
 
@@ -79,6 +80,8 @@ const seedData = async () => {
     console.log(`🧪 Demo data for local use: ${demo.caterers} caterers, ${demo.packages} packages, ${demo.reviews} reviews (demo password: ${DEMO_PASSWORD})`);
     await seedCustomerJourney(customer);
     console.log('🧾 Sample orders, quotes and a message for customer@example.com');
+    await seedAdminQueue(DEMO_PASSWORD);
+    console.log('📋 One caterer application and one name change waiting for the super admin');
 
     console.log('\n✨ Database seeded successfully!');
     console.log('\nYou can now login with:');
@@ -126,6 +129,10 @@ const seedDemoData = async (baseProvider) => {
       role: 'cateringProvider',
       approvalStatus: 'approved',
       isActive: true,
+      // Fictional account, so the bank transfer option has details to show
+      bankName: 'Maybank',
+      accountHolderName: entry.user.businessName,
+      bankAccount: `5140 1200 ${String(3401 + index * 1111).padStart(4, '0')}`,
       createdAt: new Date(Date.now() - (300 - index * 40) * DAY)
     });
     const packages = await createMenu(caterer._id, entry.packages, entry.foods);

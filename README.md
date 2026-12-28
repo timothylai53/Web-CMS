@@ -1,5 +1,7 @@
 # CaterFlow — Catering Management System
 
+[![Tests](https://github.com/timothylai53/Web-CMS/actions/workflows/tests.yml/badge.svg)](https://github.com/timothylai53/Web-CMS/actions/workflows/tests.yml)
+
 A multi-provider catering marketplace built solo as my Final Year Project at Universiti Utara Malaysia (UUM). Customers can browse packages from different caterers, customise a menu, then place and pay for an order or ask for a quotation. Caterers run their menus, orders, kitchen inventory and events from their own dashboard. A super admin approves new caterers and manages the platform.
 
 ## Features
@@ -93,7 +95,7 @@ Stripe, SendGrid and Gemini keys are optional for local development:
 
 ### Test accounts
 
-`npm run seed` **wipes** users, packages, foods, quotations, orders and reviews, then creates:
+`npm run seed` **wipes** users, packages, foods, quotations, orders, reviews and messages, then creates:
 
 | Role | Email | Password |
 |---|---|---|
@@ -108,6 +110,11 @@ The seed also creates **demo data for local use** so the storefront isn't empty:
 28 completed orders with reviews. All demo accounts use the password `demo12345` (emails end in
 `@demo.caterflow.local`). Photos load from Unsplash, so they need an internet connection.
 
+It also leaves work in every portal: orders and quotes at different stages for `customer@example.com`
+and the demo caterers, one new caterer application (Warisan Kampung Catering, with sample PDF
+documents) and one business-name change from Green Leaf for the super admin. The demo caterers' bank
+accounts are made up, so the bank transfer option has details to show.
+
 These reviews are **not real**. Remove the demo data (`backend/seed/demoData.js`) before any real launch.
 
 ### Tests
@@ -119,6 +126,94 @@ npm test                    # API tests: needs the backend running on :5000 and 
 ```
 
 The API tests add "Test Biz" caterers to the database; run `npm run seed` again afterwards for a clean storefront.
+
+Both suites run on GitHub Actions for every push and pull request
+([`.github/workflows/tests.yml`](.github/workflows/tests.yml)): the frontend tests and build, and the API
+tests against a fresh MongoDB loaded with the seed.
+
+## Demo walkthrough
+
+A 10-minute script that follows one booking from quote to review across all three roles. Run
+`npm run seed` first, then open each role in its **own browser tab** (sign-ins are kept per tab, so
+the three can stay signed in side by side). Run the seed again afterwards to reset everything.
+
+| Role | Sign in as | Password |
+|---|---|---|
+| Customer (Jane) | customer@example.com | `customer123` |
+| Caterer (Golden Dragon Banquet) | goldendragon@demo.caterflow.local | `demo12345` |
+| Caterer with lots of data (Dapur Mak Long) | maklong@demo.caterflow.local | `demo12345` |
+| Super admin | superadmin@catering.com | `superadmin123` |
+
+### 1. Customer: find a caterer and ask for a quote (signed out, then Jane)
+
+1. Open http://localhost:5173. On the home page, search with a place, a date and a guest count.
+2. On **Browse caterers**, filter by area, price per guest or rating and sort the list.
+3. Open **Dapur Mak Long**: photos, packages, opening hours and reviews from completed orders.
+4. Open the **Kenduri Klasik** package, pick dishes within the package limits and change the guest
+   count: the price updates as you go, and the group discount starts at 300 guests.
+5. Fill in the event details and press **Sign in to request quote**. Sign in as Jane: you come back
+   to the same form with your choices kept. Press **Request quote** to send it.
+
+### 2. Customer: accept a quote and pay (Jane)
+
+1. Open **My quotations** (`/quotations`). Golden Dragon has already priced Jane's dim sum party at RM 2,350.
+   Press **Accept quote**, then **Accept and pay**.
+2. On the payment page, choose **Bank transfer**. The caterer's bank details appear with the exact
+   amount (quote + 5% service fee + RM 50 delivery = RM 2,517.50). Press **Pay**.
+   Card, FPX and GrabPay go through Stripe and need a Stripe test key in `backend/.env`.
+3. The confirmation page shows the order number and "Verifying payment".
+4. Open **Messages** (`/chat`): there is an unread message from Golden Dragon. Reply to it.
+
+### 3. Caterer: verify the transfer and run the order (Golden Dragon)
+
+1. Sign in as Golden Dragon. The dashboard's **Needs your action** list shows 1 order to confirm and
+   1 bank transfer to verify, and the sidebar badges match.
+2. Open **Orders**. On Jane's new order press **Verify payment**, then **Mark as paid**.
+3. Press **Confirm order**. The order moves to **In progress**, then use **Start preparing** and
+   **Mark completed** as the event happens. The delivery menu on the row tracks delivery separately.
+4. **Messages** shows Jane's reply.
+
+### 4. Customer: track the order and leave a review (Jane)
+
+1. Open **My orders** (`/orders`). Jane's Golden Dragon order now shows as paid and confirmed, or as
+   completed with **Write a review** if you finished it in step 3.
+2. The completed **Rasa Fusion Kitchen** order also shows **Write a review**: give it stars and a comment.
+   The review appears on Rasa Fusion's profile page and in that caterer's **Reviews** page.
+   The Dapur Mak Long order shows "Reviewed ★5".
+3. **My account** (`/account`) edits Jane's details and password.
+
+### 5. Caterer with a busy shop (Dapur Mak Long)
+
+Sign in as Mak Long to show the rest of the seller portal:
+
+- **Dashboard**: new quote requests, an order to confirm, a transfer to verify and events this week.
+- **Quotations**: open a request and price it on the full-page editor; the PDF preview updates as you
+  type. Aisyah's and Hafiz's requests are still waiting.
+- **Events**: the month calendar and the "coming up" list.
+- **Packages & dishes**, **Inventory** and **Logistics**: menus, stock alerts and equipment pack lists.
+- **Reports**: booked and paid value for a period, with CSV and PDF export.
+- **Shop profile**: cover photo, logo, gallery, opening hours, documents and bank details.
+
+### 6. Super admin: approve and oversee
+
+Sign in as the super admin:
+
+1. **Dashboard**: platform numbers and what needs action (badges on Applications and Change requests).
+2. **Applications**: Warisan Kampung Catering is waiting. Press **Review**, open each document (the
+   PDFs open in the page), then **Approve** it, or **Reject** with a reason. Approved, it appears in
+   the storefront's caterer list.
+3. **Change requests**: Green Leaf wants to rename itself "Green Leaf Catering Co.". Approve or
+   reject it.
+4. **Platform activity**: paid value, orders and ratings for the last 30 days, 90 days or 12 months.
+   Jane's order counts as paid value once Golden Dragon has verified the transfer.
+5. **Caterers** and **Users**: search, suspend or reactivate an account, export users as CSV.
+6. **Settings** and **Sign-in activity**: maintenance mode, sign-up switches, recent and failed sign-ins.
+
+### 7. Phones and tablets
+
+Every page works at phone width. Open the browser's device toolbar (F12, then Ctrl+Shift+M) at
+375 px: the storefront gets a bottom tab bar, the portals get a menu button, and wide tables turn into
+stacked cards (they also do this on tablets when the columns don't fit).
 
 ## Customer storefront
 
