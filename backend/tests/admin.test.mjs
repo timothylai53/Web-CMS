@@ -67,3 +67,66 @@ test('statistics is super-admin only', async () => {
   const r = await call('GET', '/admin/statistics', customer);
   assert.equal(r.status, 403);
 });
+
+const activity = async (query = '') => {
+  const r = await call('GET', `/admin/activity${query}`, admin);
+  assert.equal(r.status, 200, r.data?.message);
+  return r.data;
+};
+
+const currentMonth = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+};
+
+test('range is validated', async () => {
+  const bad = await call('GET', '/admin/activity?range=7y', admin);
+  assert.equal(bad.status, 400);
+  assert.equal(bad.data.message, 'range must be 30d, 90d or 12m');
+  assert.equal((await activity()).range, '30d');
+  assert.equal((await activity('?range=12m')).range, '12m');
+});
+
+test('monthly always has six months, oldest first', async () => {
+  const { monthly } = await activity('?range=90d');
+  assert.equal(monthly.length, 6);
+  for (let i = 1; i < monthly.length; i++) assert.ok(monthly[i - 1].month < monthly[i].month, 'ascending');
+  assert.equal(monthly.at(-1).month, currentMonth());
+  for (const entry of monthly) {
+    assert.equal(typeof entry.paidValue, 'number');
+    assert.equal(typeof entry.paidOrders, 'number');
+  }
+});
+
+test('activity counts a new paid order and ignores unpaid', async () => {
+  const before = (await activity()).totals;
+  const caterer = await newCaterer();
+  const paid = await placeOrder(caterer, 1200);
+  const unpaid = await placeOrder(caterer, 300);
+  await markPaid(caterer, paid);
+
+  const after = await activity();
+  assert.equal(after.totals.paidOrders, before.paidOrders + 1);
+  assert.equal(after.totals.orders, before.orders + 2);
+  assert.equal(after.totals.paidValue, before.paidValue + paid.totalAmount);
+  assert.equal(after.totals.averageOrder, Math.round((after.totals.paidValue / after.totals.paidOrders) * 100) / 100);
+
+  const recent = after.recentOrders.filter(order => [paid._id, unpaid._id].includes(order.id));
+  assert.equal(recent.length, 2);
+  for (const order of recent) {
+    assert.match(order.businessName, /^Test Biz/);
+    assert.equal(order.catererId, caterer.id);
+    assert.ok(!('customerEmail' in order) && !('customerPhone' in order), 'no customer contact details');
+  }
+  assert.ok(after.recentOrders.length <= 8);
+  assert.ok(after.topCaterers.length <= 5);
+  for (const top of after.topCaterers) assert.equal(typeof top.paidValue, 'number');
+  assert.ok(after.recentReviews.length <= 6);
+  assert.ok(Array.isArray(after.byStatus));
+});
+
+test('activity is super-admin only', async () => {
+  const caterer = await createProvider(admin);
+  const r = await call('GET', '/admin/activity', caterer.token);
+  assert.equal(r.status, 403);
+});
