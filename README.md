@@ -134,6 +134,10 @@ The API tests add "Test Biz" caterers to the database; run `npm run seed` again 
 | Messages | `/chat` | customers |
 | My account (details, password) | `/account` | customers |
 
+Sign in as **customer@example.com** / `customer123` to see every stage with demo data: a reviewed
+order, a completed order waiting for a review, an upcoming event, a quote ready to accept, a request
+the caterer hasn't priced yet and an unread message.
+
 Old links (`/home`, `/menu`, `/cart`, `/checkout`) redirect to the new pages. Providers and super
 admins use their dashboards under `/provider/*` and `/superadmin/*`.
 
