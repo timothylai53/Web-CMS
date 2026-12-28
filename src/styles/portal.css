@@ -314,3 +314,167 @@
   text-align: right;
   overflow-wrap: anywhere;
 }
+
+/* Card helpers shared by the admin pages: heading row, text links, to-do rows, simple lists */
+.pp-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pp-link {
+  color: var(--cf-green-700);
+  font-size: var(--cf-text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.pp-link:hover {
+  text-decoration: underline;
+}
+
+.pp-link:focus-visible {
+  border-radius: 4px;
+  outline: none;
+  box-shadow: var(--cf-focus);
+}
+
+.pp-text-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cf-green-700);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pp-text-button:focus-visible {
+  border-radius: 4px;
+  outline: none;
+  box-shadow: var(--cf-focus);
+}
+
+.pp-todo {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+}
+
+.pp-todo__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--cf-border);
+  border-radius: var(--cf-radius);
+  color: var(--cf-ink);
+  font-size: var(--cf-text-sm);
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.15s var(--cf-ease), background 0.15s var(--cf-ease);
+}
+
+.pp-todo__item:hover {
+  border-color: var(--cf-green-600);
+  background: var(--cf-green-50);
+}
+
+.pp-todo__item:focus-visible {
+  outline: none;
+  box-shadow: var(--cf-focus);
+}
+
+.pp-todo__icon {
+  display: grid;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: var(--cf-radius-sm);
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.pp-todo__label {
+  flex: 1;
+}
+
+.pp-todo__arrow {
+  color: var(--cf-muted);
+}
+
+.pp-clear {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 0;
+}
+
+.pp-clear__icon {
+  display: grid;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--cf-green-100);
+  color: var(--cf-green-700);
+}
+
+.pp-clear__title {
+  color: var(--cf-ink);
+  font-weight: 700;
+}
+
+.pp-list {
+  list-style: none;
+}
+
+.pp-list__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--cf-border-soft);
+}
+
+.pp-list__row:first-child {
+  border-top: 0;
+}
+
+.pp-list__main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pp-list__main > div {
+  min-width: 0;
+}
+
+.pp-list__title {
+  color: var(--cf-ink);
+  font-size: var(--cf-text-sm);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.pp-list__side {
+  display: grid;
+  flex: none;
+  justify-items: end;
+  gap: 4px;
+  text-align: right;
+}
+
+/* Form fields side by side in toolbars; they stack on phones */
+.pp-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}

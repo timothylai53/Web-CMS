@@ -22,6 +22,12 @@
     <PortalSidebar
       :open="navOpen"
       :collapsed="navCollapsed"
+      :groups="navGroups"
+      :shop="shopCard"
+      tag="Seller"
+      home-to="/provider/dashboard"
+      home-label="CaterFlow seller dashboard"
+      menu-label="Caterer menu"
       @close="navOpen = false"
       @sign-out="signOut"
       @toggle-collapse="toggleCollapsed"
@@ -41,6 +47,7 @@
 import { useAuthStore } from '@/stores/auth'
 import { useChatStore } from '@/stores/chat'
 import { useProviderWorkStore } from '@/stores/providerWork'
+import { assetUrl } from '@/services/api'
 import PortalSidebar from '@/components/portal/PortalSidebar.vue'
 import BrandLogo from '@/components/storefront/BrandLogo.vue'
 import UiIcon from '@/components/ui/UiIcon.vue'
@@ -59,6 +66,45 @@ export default {
     return { navOpen: false, navCollapsed: readNavCollapsed(browserStorage()) }
   },
   computed: {
+    shopCard() {
+      const user = this.authStore.user
+      return {
+        name: user?.businessName || user?.fullName || user?.username || 'My shop',
+        logo: this.work.shop?.logo ? assetUrl(this.work.shop.logo) : '',
+        link: user?.id ? `/caterers/${user.id}` : ''
+      }
+    },
+    navGroups() {
+      const badges = this.work.badges
+      return [
+        { title: '', links: [{ to: '/provider/dashboard', label: 'Dashboard', icon: 'grid' }] },
+        {
+          title: 'Sales',
+          links: [
+            { to: '/provider/orders', label: 'Orders', icon: 'bag', badge: badges.orders },
+            { to: '/provider/quotations', label: 'Quotations', icon: 'file-text', badge: badges.quotations },
+            { to: '/provider/reviews', label: 'Reviews', icon: 'star' }
+          ]
+        },
+        { title: 'Menu', links: [{ to: '/provider/menu', label: 'Packages & dishes', icon: 'book' }] },
+        {
+          title: 'Operations',
+          links: [
+            { to: '/provider/events', label: 'Events', icon: 'calendar' },
+            { to: '/provider/inventory', label: 'Inventory', icon: 'box' },
+            { to: '/provider/logistics', label: 'Logistics', icon: 'truck' },
+            { to: '/provider/reports', label: 'Reports', icon: 'chart' }
+          ]
+        },
+        {
+          title: 'Account',
+          links: [
+            { to: '/provider/chat', label: 'Messages', icon: 'chat', badge: this.chatStore.unreadCount },
+            { to: '/provider/profile', label: 'Shop profile', icon: 'store' }
+          ]
+        }
+      ]
+    },
     totalBadges() {
       return this.work.badges.orders + this.work.badges.quotations + (this.chatStore.unreadCount || 0)
     }

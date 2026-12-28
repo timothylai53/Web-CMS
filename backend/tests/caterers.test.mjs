@@ -1,7 +1,9 @@
-import { test, before } from 'node:test';
+import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { call, login, ACCOUNTS, createProvider } from './helpers.mjs';
+import { call, login, ACCOUNTS, createProvider, cleanupTestData } from './helpers.mjs';
 import { deriveArea } from '../utils/area.js';
+
+after(cleanupTestData);
 
 const PRIVATE_KEYS = ['email', 'phone', 'bankAccount', 'bankName', 'password', 'businessRegistration', 'foodLicense', 'bankStatement', 'halalCertificate', 'resetPasswordTokenHash'];
 

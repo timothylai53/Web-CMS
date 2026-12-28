@@ -165,10 +165,43 @@ const seedDemoData = async (baseProvider) => {
       reviewCount++;
     }
 
+    await seedHistory(caterer, packages, customers, index);
     if (entry.liveWork) await seedLiveWork(caterer, packages, customers, entry);
   }
 
   return { caterers: DEMO_CATERERS.length, packages: packageCount, reviews: reviewCount };
+};
+
+// Older completed, paid orders spread over the last five months, so the admin's
+// platform activity chart shows a history instead of only recent weeks
+const seedHistory = async (caterer, packages, customers, index) => {
+  for (let k = 0; k < 4; k++) {
+    const customer = customers[(index + k + 1) % customers.length];
+    const pkg = packages[(k + 1) % packages.length];
+    const guests = pkg.isLumpSumPackage ? pkg.minPax : Math.max(pkg.minPax || 1, 60 + k * 20);
+    const createdAt = new Date(Date.now() - (35 + k * 30 + index * 3) * DAY);
+    const eventDate = new Date(createdAt.getTime() + 14 * DAY);
+    await Order.create({
+      userId: customer._id,
+      providerId: caterer._id,
+      packageId: pkg._id,
+      packageName: pkg.name,
+      packagePrice: pkg.price,
+      numberOfPax: guests,
+      eventDate,
+      eventTime: '12:00',
+      location: caterer.address,
+      customerName: customer.fullName,
+      customerPhone: customer.phone,
+      customerEmail: customer.email,
+      totalAmount: pkg.isLumpSumPackage ? pkg.price : pkg.price * guests,
+      status: 'completed',
+      paymentStatus: 'paid',
+      paymentMethod: 'manual_transfer',
+      deliveryStatus: 'delivered',
+      createdAt
+    });
+  }
 };
 
 // Open quote requests and upcoming orders, so a demo caterer's dashboard has work waiting

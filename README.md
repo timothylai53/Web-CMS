@@ -21,8 +21,9 @@ A multi-provider catering marketplace built solo as my Final Year Project at Uni
 - Sales reports and a dashboard
 
 **Super admin**
-- Approve or reject provider applications
-- Activate or deactivate user accounts, view platform statistics and change settings
+- Approve or reject caterer applications and changes to live caterers' details
+- Platform activity (paid value, orders, top caterers, reviews) and a caterers directory
+- Suspend or reactivate accounts, change access settings, export users and review sign-in activity
 
 **Platform**
 - JWT authentication with role-based routes for customer, provider and super admin
@@ -46,10 +47,10 @@ A multi-provider catering marketplace built solo as my Final Year Project at Uni
 ```
 src/                 Vue frontend
   views/storefront/  public storefront: landing, caterer list, caterer profile, package page
-  views/             customer account, provider (CateringProvider*) and super admin (SuperAdmin*) pages
+  views/             customer account, provider (CateringProvider*) and super admin pages (views/admin)
   components/ui/     shared UI kit (buttons, inputs, modals, ratings, toasts)
   components/storefront/  storefront pieces (top bar, footer, caterer and package cards, reviews)
-  layouts/           customer layout (top bar, footer, mobile tabs)
+  layouts/           customer, provider and admin layouts
   styles/            design tokens and base styles
   stores/            Pinia stores: auth, menu, orders, toast
   utils/             tested helpers (pricing, formatting, redirects, status labels)
@@ -168,6 +169,26 @@ To try it with full demo data, sign in as a demo caterer, e.g. **maklong@demo.ca
 `demo12345` (Dapur Mak Long). Its seed includes open quote requests, an order to confirm, a bank
 transfer to verify and events in the next few days, so the dashboard has work to act on. Badges refresh
 every minute while the portal is open. `provider@catering.com` shows the portal for a caterer with no orders yet.
+
+## Admin portal
+
+The super admin signs in and lands on an admin portal at `/superadmin/*`, with the same sidebar and
+phone menu as the provider portal. Badges on Applications and Change requests show work waiting and
+refresh every minute.
+
+| Page | Route | What it's for |
+|---|---|---|
+| Dashboard | `/superadmin/dashboard` | Platform numbers, what needs your action, new applications, failed sign-ins |
+| Platform activity | `/superadmin/activity` | Paid value, orders and ratings for the last 30 days, 90 days or 12 months; six-month chart, top caterers, latest orders and reviews |
+| Applications | `/superadmin/applications` | Review new caterers with their documents; approve, or reject with a reason |
+| Change requests | `/superadmin/change-requests` | Approve or reject a live caterer's new business name, bank account or documents |
+| Caterers | `/superadmin/caterers` | Every approved caterer with orders, paid value and rating; suspend or reactivate |
+| Users | `/superadmin/users` | Customers and caterers, account details, suspend or reactivate |
+| Settings | `/superadmin/settings` | Maintenance mode, customer and caterer sign-ups, user CSV export, clean-up |
+| Sign-in activity | `/superadmin/sign-ins` | Recent successful and failed sign-ins |
+
+Sign in as **superadmin@catering.com** / `superadmin123` to try it. The old links
+`/superadmin/provider-approval` and `/superadmin/user-management` redirect to the new pages.
 
 ## More documentation
 

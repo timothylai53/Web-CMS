@@ -1,22 +1,23 @@
 <template>
-  <aside :class="['portal-nav', { 'is-open': open, 'is-collapsed': collapsed }]" aria-label="Caterer menu">
+  <aside :class="['portal-nav', { 'is-open': open, 'is-collapsed': collapsed }]" :aria-label="menuLabel">
     <div class="portal-nav__top">
-      <router-link to="/provider/dashboard" class="portal-nav__brand" aria-label="CaterFlow seller dashboard">
+      <router-link :to="homeTo" class="portal-nav__brand" :aria-label="homeLabel">
         <BrandLogo />
-        <span class="portal-nav__tag">Seller</span>
+        <span v-if="tag" class="portal-nav__tag">{{ tag }}</span>
       </router-link>
       <button type="button" class="portal-nav__close" aria-label="Close menu" @click="$emit('close')">
         <UiIcon name="x" />
       </button>
     </div>
 
-    <div class="portal-nav__shop" @mouseenter="showTip($event, businessName)" @mouseleave="hideTip">
-      <UiAvatar :src="logoSrc" :name="businessName" :size="40" shape="rounded" />
+    <div v-if="shop" class="portal-nav__shop" @mouseenter="showTip($event, shop.name)" @mouseleave="hideTip">
+      <UiAvatar :src="shop.logo || ''" :name="shop.name" :size="40" shape="rounded" />
       <div class="portal-nav__shop-text">
-        <p class="portal-nav__shop-name">{{ businessName }}</p>
-        <router-link v-if="shopLink" :to="shopLink" class="portal-nav__shop-link">
-          View my shop <UiIcon name="external" :size="13" />
+        <p class="portal-nav__shop-name">{{ shop.name }}</p>
+        <router-link v-if="shop.link" :to="shop.link" class="portal-nav__shop-link">
+          {{ shop.linkLabel || 'View my shop' }} <UiIcon name="external" :size="13" />
         </router-link>
+        <p v-else-if="shop.subtitle" class="portal-nav__shop-sub">{{ shop.subtitle }}</p>
       </div>
     </div>
 
@@ -75,10 +76,6 @@
 </template>
 
 <script>
-import { useAuthStore } from '@/stores/auth'
-import { useChatStore } from '@/stores/chat'
-import { useProviderWorkStore } from '@/stores/providerWork'
-import { assetUrl } from '@/services/api'
 import BrandLogo from '@/components/storefront/BrandLogo.vue'
 import UiAvatar from '@/components/ui/UiAvatar.vue'
 import UiIcon from '@/components/ui/UiIcon.vue'
@@ -89,12 +86,18 @@ export default {
   props: {
     open: { type: Boolean, default: false },
     // Desktop only: icons without labels
-    collapsed: { type: Boolean, default: false }
+    collapsed: { type: Boolean, default: false },
+    // [{ title, links: [{ to, label, icon, badge? }] }]; an empty title means no heading
+    groups: { type: Array, required: true },
+    // Small label next to the logo, e.g. "Seller" or "Admin"
+    tag: { type: String, default: '' },
+    homeTo: { type: String, required: true },
+    homeLabel: { type: String, default: 'CaterFlow dashboard' },
+    menuLabel: { type: String, default: 'Main menu' },
+    // { name, logo?, link?, linkLabel?, subtitle? } shown under the logo, or null for none
+    shop: { type: Object, default: null }
   },
   emits: ['close', 'sign-out', 'toggle-collapse'],
-  setup() {
-    return { authStore: useAuthStore(), chatStore: useChatStore(), work: useProviderWorkStore() }
-  },
   data() {
     return { tip: { text: '', top: 0 } }
   },
@@ -119,49 +122,6 @@ export default {
     },
     hideTip() {
       this.tip = { text: '', top: 0 }
-    }
-  },
-  computed: {
-    businessName() {
-      const user = this.authStore.user
-      return user?.businessName || user?.fullName || user?.username || 'My shop'
-    },
-    shopLink() {
-      return this.authStore.user?.id ? `/caterers/${this.authStore.user.id}` : ''
-    },
-    logoSrc() {
-      return this.work.shop?.logo ? assetUrl(this.work.shop.logo) : ''
-    },
-    groups() {
-      const badges = this.work.badges
-      return [
-        { title: '', links: [{ to: '/provider/dashboard', label: 'Dashboard', icon: 'grid' }] },
-        {
-          title: 'Sales',
-          links: [
-            { to: '/provider/orders', label: 'Orders', icon: 'bag', badge: badges.orders },
-            { to: '/provider/quotations', label: 'Quotations', icon: 'file-text', badge: badges.quotations },
-            { to: '/provider/reviews', label: 'Reviews', icon: 'star' }
-          ]
-        },
-        { title: 'Menu', links: [{ to: '/provider/menu', label: 'Packages & dishes', icon: 'book' }] },
-        {
-          title: 'Operations',
-          links: [
-            { to: '/provider/events', label: 'Events', icon: 'calendar' },
-            { to: '/provider/inventory', label: 'Inventory', icon: 'box' },
-            { to: '/provider/logistics', label: 'Logistics', icon: 'truck' },
-            { to: '/provider/reports', label: 'Reports', icon: 'chart' }
-          ]
-        },
-        {
-          title: 'Account',
-          links: [
-            { to: '/provider/chat', label: 'Messages', icon: 'chat', badge: this.chatStore.unreadCount },
-            { to: '/provider/profile', label: 'Shop profile', icon: 'store' }
-          ]
-        }
-      ]
     }
   }
 }
@@ -246,6 +206,11 @@ export default {
   font-size: var(--cf-text-xs);
   font-weight: 600;
   text-decoration: none;
+}
+
+.portal-nav__shop-sub {
+  color: var(--cf-muted);
+  font-size: var(--cf-text-xs);
 }
 
 .portal-nav__shop-link:hover {
