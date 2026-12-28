@@ -107,7 +107,7 @@ router.get('/packages', async (req, res) => {
       ? { providerId: visibleIds.some(id => String(id) === String(providerId)) ? providerId : null }
       : { providerId: { $in: visibleIds } };
     const packages = await Package.find(query)
-      .populate('providerId', 'businessName email logo')
+      .populate('providerId', 'businessName logo')
       .sort({ createdAt: -1 });
     res.json(packages);
   } catch (error) {

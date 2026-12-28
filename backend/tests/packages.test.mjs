@@ -27,6 +27,16 @@ test('package list excludes deactivated caterers', async () => {
   assert.deepEqual(byProvider.data, []);
 });
 
+test('package list never exposes caterer email', async () => {
+  const { status, data } = await call('GET', '/menu/packages');
+  assert.equal(status, 200);
+  const list = Array.isArray(data) ? data : data.packages;
+  const mine = list.find(p => String(p._id) === String(visiblePkg._id));
+  assert.ok(mine, 'visible package is listed');
+  assert.equal(mine.providerId.businessName, 'Visible Kitchen');
+  for (const pkg of list) assert.ok(!('email' in (pkg.providerId || {})), 'no email in public list');
+});
+
 test('package detail of a deactivated caterer is 404', async () => {
   const { status } = await call('GET', `/menu/packages/${hiddenPkg._id}`);
   assert.equal(status, 404);
