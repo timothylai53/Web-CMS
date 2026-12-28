@@ -44,6 +44,8 @@ import CateringProviderInventory from '@/views/CateringProviderInventory.vue'
 import CateringProviderEquipmentLogistics from '@/views/CateringProviderEquipmentLogistics.vue'
 
 // Super Admin Views
+import AdminLayout from '@/layouts/AdminLayout.vue'
+import AdminDashboard from '@/views/admin/AdminDashboard.vue'
 import SuperAdminDashboard from '@/views/SuperAdminDashboard.vue'
 import SuperAdminProviderApproval from '@/views/SuperAdminProviderApproval.vue'
 import SuperAdminUserManagement from '@/views/SuperAdminUserManagement.vue'
@@ -56,6 +58,7 @@ import ProviderReviews from '@/views/provider/ProviderReviews.vue'
 
 
 const customerOnly = { requiresAuth: true, role: 'customer' }
+const adminOnly = { requiresAuth: true, role: 'superadmin' }
 const providerOnly = { requiresAuth: true, role: 'cateringProvider', requiresApproval: true }
 
 const routes = [
@@ -140,31 +143,27 @@ const routes = [
   { path: '/admin/reports', redirect: '/provider/reports' },
   { path: '/admin/quotations', redirect: '/provider/quotations' },
 
-  // Super Admin Routes
-  { 
-    path: '/superadmin/dashboard', 
-    name: 'SuperAdminDashboard', 
-    component: SuperAdminDashboard,
-    meta: { requiresAuth: true, role: 'superadmin' }
+  // Super-admin back office: every page shares AdminLayout (sidebar, toasts, confirm dialog)
+  {
+    path: '/superadmin',
+    component: AdminLayout,
+    meta: adminOnly,
+    children: [
+      { path: '', redirect: '/superadmin/dashboard' },
+      { path: 'dashboard', name: 'AdminDashboard', component: AdminDashboard, meta: adminOnly },
+      { path: 'activity', name: 'AdminActivity', component: SuperAdminDashboard, meta: adminOnly },
+      { path: 'applications', name: 'AdminApplications', component: SuperAdminProviderApproval, meta: adminOnly },
+      { path: 'change-requests', name: 'AdminChangeRequests', component: SuperAdminProviderApproval, meta: adminOnly },
+      { path: 'caterers', name: 'AdminCaterers', component: SuperAdminUserManagement, meta: adminOnly },
+      { path: 'users', name: 'AdminUsers', component: SuperAdminUserManagement, meta: adminOnly },
+      { path: 'settings', name: 'AdminSettings', component: SuperAdminSettings, meta: adminOnly },
+      { path: 'sign-ins', name: 'AdminSignIns', component: SuperAdminSettings, meta: adminOnly },
+      // Old admin URLs
+      { path: 'provider-approval', redirect: '/superadmin/applications' },
+      { path: 'user-management', redirect: '/superadmin/users' }
+    ]
   },
-  { 
-    path: '/superadmin/provider-approval', 
-    name: 'SuperAdminProviderApproval', 
-    component: SuperAdminProviderApproval,
-    meta: { requiresAuth: true, role: 'superadmin' }
-  },
-  { 
-    path: '/superadmin/user-management', 
-    name: 'SuperAdminUserManagement', 
-    component: SuperAdminUserManagement,
-    meta: { requiresAuth: true, role: 'superadmin' }
-  },
-  { 
-    path: '/superadmin/settings', 
-    name: 'SuperAdminSettings', 
-    component: SuperAdminSettings,
-    meta: { requiresAuth: true, role: 'superadmin' }
-  },
+
   // Unknown URLs go back to the landing page
   { path: '/:pathMatch(.*)*', redirect: '/' }
 ]

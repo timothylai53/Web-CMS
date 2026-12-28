@@ -1,4 +1,5 @@
 // Display helpers for the admin's platform activity and caterer directory.
+import { formatDate } from './format.js'
 
 export const RANGES = [
   { value: '30d', label: 'Last 30 days' },
@@ -18,6 +19,16 @@ export function barHeights(monthly) {
 // '2026-12' -> 'Dec'
 export function monthLabel(month) {
   return MONTHS[Number(String(month).split('-')[1]) - 1] || ''
+}
+
+// "Just now", "25 min ago", "5 h ago", then the date
+export function timeAgo(value, now = new Date()) {
+  const minutes = Math.floor((now.getTime() - new Date(value).getTime()) / 60000)
+  if (Number.isNaN(minutes)) return ''
+  if (minutes < 1) return 'Just now'
+  if (minutes < 60) return `${minutes} min ago`
+  if (minutes < 60 * 24) return `${Math.floor(minutes / 60)} h ago`
+  return formatDate(value)
 }
 
 export function ratingText(rating) {

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { barHeights, monthLabel, RANGES, ratingText } from '../adminActivity.js'
+import { barHeights, monthLabel, RANGES, ratingText, timeAgo } from '../adminActivity.js'
+import { formatDate } from '../format.js'
 
 describe('admin activity helpers', () => {
   it('scales bars to the busiest month', () => {
@@ -23,6 +24,15 @@ describe('admin activity helpers', () => {
       { value: '90d', label: 'Last 90 days' },
       { value: '12m', label: 'Last 12 months' }
     ])
+  })
+
+  it('says how long ago something happened', () => {
+    const now = new Date('2026-12-28T12:00:00')
+    expect(timeAgo('2026-12-28T11:59:40', now)).toBe('Just now')
+    expect(timeAgo('2026-12-28T11:35:00', now)).toBe('25 min ago')
+    expect(timeAgo('2026-12-28T07:00:00', now)).toBe('5 h ago')
+    expect(timeAgo('2026-12-20T09:00:00', now)).toBe(formatDate('2026-12-20T09:00:00'))
+    expect(timeAgo('not a date', now)).toBe('')
   })
 
   it('shows a rating or a placeholder', () => {
