@@ -1,0 +1,33 @@
+import { describe, it, expect } from 'vitest'
+import { barHeights, monthLabel, RANGES, ratingText } from '../adminActivity.js'
+
+describe('admin activity helpers', () => {
+  it('scales bars to the busiest month', () => {
+    expect(barHeights([{ paidValue: 50 }, { paidValue: 200 }])).toEqual([25, 100])
+  })
+
+  it('draws empty months as zero, never NaN', () => {
+    expect(barHeights([{ paidValue: 0 }, { paidValue: 0 }])).toEqual([0, 0])
+    expect(barHeights([])).toEqual([])
+    expect(barHeights([{}, { paidValue: 10 }])).toEqual([0, 100])
+  })
+
+  it('labels months by short name', () => {
+    expect(monthLabel('2026-01')).toBe('Jan')
+    expect(monthLabel('2026-12')).toBe('Dec')
+  })
+
+  it('offers three ranges', () => {
+    expect(RANGES).toEqual([
+      { value: '30d', label: 'Last 30 days' },
+      { value: '90d', label: 'Last 90 days' },
+      { value: '12m', label: 'Last 12 months' }
+    ])
+  })
+
+  it('shows a rating or a placeholder', () => {
+    expect(ratingText(4.7)).toBe('4.7')
+    expect(ratingText(4)).toBe('4.0')
+    expect(ratingText(null)).toBe('No ratings yet')
+  })
+})
