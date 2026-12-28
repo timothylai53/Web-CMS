@@ -48,6 +48,8 @@ import AdminLayout from '@/layouts/AdminLayout.vue'
 import AdminDashboard from '@/views/admin/AdminDashboard.vue'
 import AdminApplications from '@/views/admin/AdminApplications.vue'
 import AdminChangeRequests from '@/views/admin/AdminChangeRequests.vue'
+import AdminActivity from '@/views/admin/AdminActivity.vue'
+import AdminCaterers from '@/views/admin/AdminCaterers.vue'
 import SuperAdminDashboard from '@/views/SuperAdminDashboard.vue'
 import SuperAdminProviderApproval from '@/views/SuperAdminProviderApproval.vue'
 import SuperAdminUserManagement from '@/views/SuperAdminUserManagement.vue'
@@ -153,10 +155,10 @@ const routes = [
     children: [
       { path: '', redirect: '/superadmin/dashboard' },
       { path: 'dashboard', name: 'AdminDashboard', component: AdminDashboard, meta: adminOnly },
-      { path: 'activity', name: 'AdminActivity', component: SuperAdminDashboard, meta: adminOnly },
+      { path: 'activity', name: 'AdminActivity', component: AdminActivity, meta: adminOnly },
       { path: 'applications', name: 'AdminApplications', component: AdminApplications, meta: adminOnly },
       { path: 'change-requests', name: 'AdminChangeRequests', component: AdminChangeRequests, meta: adminOnly },
-      { path: 'caterers', name: 'AdminCaterers', component: SuperAdminUserManagement, meta: adminOnly },
+      { path: 'caterers', name: 'AdminCaterers', component: AdminCaterers, meta: adminOnly },
       { path: 'users', name: 'AdminUsers', component: SuperAdminUserManagement, meta: adminOnly },
       { path: 'settings', name: 'AdminSettings', component: SuperAdminSettings, meta: adminOnly },
       { path: 'sign-ins', name: 'AdminSignIns', component: SuperAdminSettings, meta: adminOnly },

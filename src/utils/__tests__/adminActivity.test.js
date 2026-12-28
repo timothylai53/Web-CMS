@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { barHeights, monthLabel, RANGES, ratingText, timeAgo } from '../adminActivity.js'
+import { barHeights, compactRM, monthLabel, RANGES, ratingText, timeAgo } from '../adminActivity.js'
 import { formatDate } from '../format.js'
 
 describe('admin activity helpers', () => {
@@ -33,6 +33,14 @@ describe('admin activity helpers', () => {
     expect(timeAgo('2026-12-28T07:00:00', now)).toBe('5 h ago')
     expect(timeAgo('2026-12-20T09:00:00', now)).toBe(formatDate('2026-12-20T09:00:00'))
     expect(timeAgo('not a date', now)).toBe('')
+  })
+
+  it('shortens money for chart labels', () => {
+    expect(compactRM(0)).toBe('RM 0')
+    expect(compactRM(950)).toBe('RM 950')
+    expect(compactRM(27988)).toBe('RM 28.0k')
+    expect(compactRM(1250000)).toBe('RM 1.3m')
+    expect(compactRM(undefined)).toBe('RM 0')
   })
 
   it('shows a rating or a placeholder', () => {

@@ -21,6 +21,14 @@ export function monthLabel(month) {
   return MONTHS[Number(String(month).split('-')[1]) - 1] || ''
 }
 
+// Short money for chart labels: 'RM 950', 'RM 28.0k', 'RM 1.3m'
+export function compactRM(value) {
+  const amount = Number(value) || 0
+  if (amount >= 1e6) return `RM ${(amount / 1e6).toFixed(1)}m`
+  if (amount >= 1000) return `RM ${(amount / 1000).toFixed(1)}k`
+  return `RM ${Math.round(amount)}`
+}
+
 // "Just now", "25 min ago", "5 h ago", then the date
 export function timeAgo(value, now = new Date()) {
   const minutes = Math.floor((now.getTime() - new Date(value).getTime()) / 60000)
