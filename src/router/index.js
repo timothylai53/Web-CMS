@@ -23,6 +23,7 @@ import ResetPassword from '../views/ResetPassword.vue'
 // Customer Views
 import CustomerLayout from '@/layouts/CustomerLayout.vue'
 import PlaceholderPage from '@/views/storefront/PlaceholderPage.vue'
+import LandingPage from '@/views/storefront/LandingPage.vue'
 import Payment from '@/views/Payment.vue'
 import PaymentSuccess from '@/views/PaymentSuccess.vue'
 import Orders from '@/views/Orders.vue'
@@ -84,7 +85,7 @@ const routes = [
     path: '/',
     component: CustomerLayout,
     children: [
-      { path: '', name: 'Landing', component: PlaceholderPage, meta: { requiresAuth: false } },
+      { path: '', name: 'Landing', component: LandingPage, meta: { requiresAuth: false } },
       { path: 'caterers', name: 'CatererList', component: PlaceholderPage, meta: { requiresAuth: false } },
       { path: 'caterers/:id', name: 'CatererProfile', component: PlaceholderPage, meta: { requiresAuth: false } },
       { path: 'packages/:id', name: 'PackagePage', component: PlaceholderPage, meta: { requiresAuth: false } },
@@ -206,7 +207,14 @@ const routes = [
 
 const router = createRouter({
   history: createWebHistory(),
-  routes
+  routes,
+  // New pages start at the top; #anchors scroll below the sticky top bar.
+  scrollBehavior(to, from, savedPosition) {
+    if (savedPosition) return savedPosition
+    if (to.hash) return { el: to.hash, top: 80, behavior: 'smooth' }
+    if (to.path === from.path) return false
+    return { top: 0 }
+  }
 })
 
 const dashboardFor = role => {

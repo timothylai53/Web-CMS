@@ -1,4 +1,6 @@
 import axios from 'axios'
+import { resolveAssetUrl } from '@/utils/assets.js'
+import { isSessionExpired, SESSION_EXPIRED_EVENT } from '@/utils/session.js'
 
 const resolveApiUrl = () => {
   const envApiUrl = String(import.meta.env.VITE_API_URL || '').trim()
@@ -19,6 +21,9 @@ const resolveApiUrl = () => {
 
 const API_URL = resolveApiUrl()
 
+// Image paths saved by the backend → loadable URLs
+export const assetUrl = (path) => resolveAssetUrl(path, API_URL)
+
 // Create axios instance
 const api = axios.create({
   baseURL: API_URL,
@@ -37,6 +42,17 @@ api.interceptors.request.use(
     return config
   },
   (error) => {
+    return Promise.reject(error)
+  }
+)
+
+// A rejected token ends the session once; App.vue signs the user out
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (isSessionExpired(error) && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT))
+    }
     return Promise.reject(error)
   }
 )
