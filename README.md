@@ -77,10 +77,37 @@ npm run dev
 
 Open http://localhost:5173.
 
+## 4. Test
+
+```sh
+npm test            # frontend unit tests (Vitest)
+cd backend
+npm test            # API tests – needs the backend running on :5000 and the seed loaded
+```
+
+## Customer storefront
+
+| Page | Route | Who |
+|---|---|---|
+| Home (search, featured caterers) | `/` | everyone |
+| Browse caterers (filters, sort) | `/caterers` | everyone |
+| Caterer profile (packages, reviews) | `/caterers/:id` | everyone |
+| Package and quote request | `/packages/:id` | everyone (sign in to send) |
+| My quotations | `/quotations` | customers |
+| My orders (cancel, review) | `/orders` | customers |
+| Payment / confirmation | `/payment`, `/payment/success/:orderId` | customers |
+| Messages | `/chat` | customers |
+
+Old links (`/home`, `/menu`, `/cart`, `/checkout`) redirect to the new pages.
+Providers and super admins keep their dashboards under `/provider/*` and `/superadmin/*`.
+
 ## Main flow
 
 1. Provider creates packages and food items (**Menu Management**).
-2. Customer picks a provider → package → dishes, and **requests a quotation**.
+2. Customer browses caterers → opens a package → picks dishes and **requests a quotation**
+   (guests can fill the form first; it is kept while they sign in).
 3. Provider prices the quotation (a PDF is generated).
-4. Customer accepts it → checkout (subtotal + 5% service fee + RM 50 delivery) → payment.
+4. Customer accepts it in **My quotations** → payment (subtotal + 5% service fee + RM 50 delivery).
 5. Provider manages the order status, delivery status and, for bank transfers, marks it as paid.
+6. Once the order is completed, the customer can leave a 1–5 star review from **My orders**;
+   it appears on the caterer's profile.

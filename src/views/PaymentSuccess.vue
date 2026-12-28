@@ -5,6 +5,17 @@
         <UiSkeleton width="64px" height="64px" radius="999px" style="margin:0 auto" />
         <p>Checking your payment…</p>
       </div>
+      <template v-else-if="notFound">
+        <div class="done__icon done__icon--wait" aria-hidden="true">
+          <UiIcon name="search" :size="32" />
+        </div>
+        <h1 class="done__title">We couldn't find this order</h1>
+        <p class="done__sub">The link may be wrong, or the order belongs to another account. All your orders are listed in My orders.</p>
+        <div class="done__actions done__actions--spaced">
+          <UiButton to="/orders" size="lg">View my orders</UiButton>
+          <UiButton to="/" variant="secondary" size="lg">Back to home</UiButton>
+        </div>
+      </template>
       <template v-else>
         <div :class="['done__icon', isPaid ? 'done__icon--ok' : 'done__icon--wait']" aria-hidden="true">
           <UiIcon :name="isPaid ? 'check' : 'clock'" :size="32" />
@@ -42,6 +53,7 @@ export default {
   data() {
     return {
       loading: true,
+      notFound: false,
       orderNumber: '',
       userEmail: '',
       paymentStatus: 'paid'
@@ -92,7 +104,9 @@ export default {
         this.paymentStatus = order.paymentStatus || 'pending'
       } catch (error) {
         console.error('Failed to load order:', error)
-        this.paymentStatus = 'pending'
+        const status = error.response?.status
+        if (status === 400 || status === 403 || status === 404) this.notFound = true
+        else this.paymentStatus = 'pending'
       }
     }
     
@@ -176,6 +190,10 @@ export default {
   font-weight: 600;
   overflow-wrap: anywhere;
   text-align: right;
+}
+
+.done__actions--spaced {
+  margin-top: 28px;
 }
 
 .done__actions {
