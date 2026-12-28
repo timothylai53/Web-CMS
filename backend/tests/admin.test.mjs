@@ -130,3 +130,47 @@ test('activity is super-admin only', async () => {
   const r = await call('GET', '/admin/activity', caterer.token);
   assert.equal(r.status, 403);
 });
+
+const caterers = async () => {
+  const r = await call('GET', '/admin/caterers', admin);
+  assert.equal(r.status, 200, r.data?.message);
+  return r.data;
+};
+
+test('caterer with no orders shows zeros', async () => {
+  const caterer = await createProvider(admin);
+  const row = (await caterers()).find(item => item.id === caterer.id);
+  assert.ok(row, 'new caterer listed');
+  assert.equal(row.orders, 0);
+  assert.equal(row.paidOrders, 0);
+  assert.equal(row.paidValue, 0);
+  assert.equal(row.reviewCount, 0);
+  assert.equal(row.rating, null);
+  assert.equal(row.isActive, true);
+  assert.equal(row.email, caterer.email);
+});
+
+test('caterer stats count orders and paid value', async () => {
+  const caterer = await newCaterer();
+  const paid = await placeOrder(caterer, 700);
+  await placeOrder(caterer, 200);
+  await markPaid(caterer, paid);
+  const row = (await caterers()).find(item => item.id === caterer.id);
+  assert.equal(row.orders, 2);
+  assert.equal(row.paidOrders, 1);
+  assert.equal(row.paidValue, paid.totalAmount);
+});
+
+test('caterers excludes pending and private fields', async () => {
+  const pending = await createProvider(admin, { approve: false });
+  const list = await caterers();
+  assert.ok(!list.some(item => item.id === pending.id), 'pending caterer hidden');
+  for (const item of list) {
+    for (const key of ['password', 'bankAccount', 'resetPasswordTokenHash']) assert.ok(!(key in item), key);
+  }
+});
+
+test('caterers is super-admin only', async () => {
+  const r = await call('GET', '/admin/caterers', customer);
+  assert.equal(r.status, 403);
+});

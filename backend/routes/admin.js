@@ -458,4 +458,52 @@ router.get('/activity', authenticate, isSuperAdmin, async (req, res) => {
   }
 });
 
+// Directory of approved caterers with all-time orders, paid value and rating (read-only)
+router.get('/caterers', authenticate, isSuperAdmin, async (req, res) => {
+  try {
+    const [caterers, orderStats, reviewStats] = await Promise.all([
+      User.find({ role: 'cateringProvider', approvalStatus: 'approved' })
+        .select('businessName fullName email logo address isActive createdAt')
+        .sort({ createdAt: -1 })
+        .lean(),
+      Order.aggregate([
+        { $group: {
+          _id: '$providerId',
+          orders: { $sum: 1 },
+          paidOrders: { $sum: { $cond: [{ $eq: ['$paymentStatus', 'paid'] }, 1, 0] } },
+          paidValue: { $sum: { $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalAmount', 0] } }
+        } }
+      ]),
+      Review.aggregate([
+        { $group: { _id: '$providerId', reviewCount: { $sum: 1 }, rating: { $avg: '$rating' } } }
+      ])
+    ]);
+    const ordersBy = new Map(orderStats.map(row => [String(row._id), row]));
+    const reviewsBy = new Map(reviewStats.map(row => [String(row._id), row]));
+
+    res.json(caterers.map(caterer => {
+      const id = String(caterer._id);
+      const orders = ordersBy.get(id);
+      const reviews = reviewsBy.get(id);
+      return {
+        id,
+        businessName: caterer.businessName || '',
+        fullName: caterer.fullName || '',
+        email: caterer.email,
+        logo: caterer.logo || '',
+        address: caterer.address || '',
+        isActive: caterer.isActive !== false,
+        createdAt: caterer.createdAt,
+        orders: orders?.orders || 0,
+        paidOrders: orders?.paidOrders || 0,
+        paidValue: orders?.paidValue || 0,
+        rating: reviews ? Math.round(reviews.rating * 10) / 10 : null,
+        reviewCount: reviews?.reviewCount || 0
+      };
+    }));
+  } catch (error) {
+    sendError(res, error, { message: 'Server error', error: error.message });
+  }
+});
+
 export default router;
