@@ -248,6 +248,13 @@
     padding: 8px 16px;
     border-top: 0;
     text-align: right;
+    overflow-wrap: anywhere;
+  }
+
+  /* Long names, emails or notes without spaces wrap instead of widening the card */
+  .pp-table td > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .pp-table td::before {
@@ -306,17 +313,4 @@
   font-weight: 600;
   text-align: right;
   overflow-wrap: anywhere;
-}
-
-/* Temporary: pages not yet rebuilt still carry the old navbar's 260px offset. */
-.pp-main .admin-container {
-  display: block;
-  min-height: 0;
-  background: transparent;
-}
-
-.pp-main .admin-content {
-  width: auto !important;
-  margin-left: 0 !important;
-  padding: 0 !important;
 }
