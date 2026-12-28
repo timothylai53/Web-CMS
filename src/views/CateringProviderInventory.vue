@@ -1,801 +1,426 @@
 <template>
-  <div class="admin-container">
-    
-    <main class="admin-content">
-      <!-- Header -->
-      <header class="page-header">
-        <div class="header-content">
-          <h1>Kitchen Inventory</h1>
-          <p class="subtitle">Track raw materials, equipment, and stock levels</p>
+  <div class="pp-page">
+    <header class="pp-head">
+      <div>
+        <h1 class="pp-title">Inventory</h1>
+        <p class="pp-sub">Ingredients and equipment in your kitchen, with alerts when stock runs low or food is about to expire.</p>
+      </div>
+      <div class="pp-actions">
+        <UiButton @click="openAddModal(activeTab === 'equipment' ? 'equipment' : 'consumable')"><UiIcon name="plus" :size="16" /> Add item</UiButton>
+      </div>
+    </header>
+
+    <UiEmptyState
+      v-if="loadError && !loaded"
+      icon="alert"
+      tone="error"
+      title="We couldn't load your inventory"
+      :message="loadError"
+    >
+      <UiButton :loading="loading" @click="reload">Retry</UiButton>
+    </UiEmptyState>
+
+    <template v-else>
+      <div class="pp-stats">
+        <div class="pp-stat">
+          <p class="pp-stat__label">Ingredients</p>
+          <p class="pp-stat__value">{{ loaded ? statistics.consumablesCount || 0 : '–' }}</p>
         </div>
-        <div class="header-actions">
+        <div class="pp-stat">
+          <p class="pp-stat__label">Equipment</p>
+          <p class="pp-stat__value">{{ loaded ? statistics.equipmentCount || 0 : '–' }}</p>
         </div>
-      </header>
-
-      <!-- Statistics Cards -->
-      <section class="stats-grid">
-        <div class="stat-card">
-          <div class="stat-icon blue">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>
-              <path d="M9 22V12h6v10"/>
-            </svg>
-          </div>
-          <div class="stat-info">
-            <span class="stat-label">Raw Materials</span>
-            <span class="stat-value">{{ statistics.consumablesCount || 0 }}</span>
-          </div>
+        <div class="pp-stat">
+          <p class="pp-stat__label">Low stock</p>
+          <p class="pp-stat__value">{{ loaded ? statistics.lowStockCount || 0 : '–' }}</p>
+          <p class="pp-stat__hint">{{ loaded && statistics.expiringSoonCount ? `${statistics.expiringSoonCount} expiring soon` : '' }}</p>
         </div>
-
-        <div class="stat-card">
-          <div class="stat-icon emerald">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="3" y="3" width="18" height="18" rx="2"/>
-              <path d="M9 3v18M15 3v18M3 9h18M3 15h18"/>
-            </svg>
-          </div>
-          <div class="stat-info">
-            <span class="stat-label">Equipment</span>
-            <span class="stat-value">{{ statistics.equipmentCount || 0 }}</span>
-          </div>
-        </div>
-
-        <div class="stat-card">
-          <div class="stat-icon amber">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="10"/>
-              <path d="M12 8v4M12 16h.01"/>
-            </svg>
-          </div>
-          <div class="stat-info">
-            <span class="stat-label">Low Stock Alerts</span>
-            <span class="stat-value">{{ statistics.lowStockCount || 0 }}</span>
-          </div>
-        </div>
-
-        <div class="stat-card">
-          <div class="stat-icon purple">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>
-            </svg>
-          </div>
-          <div class="stat-info">
-            <span class="stat-label">Total Value</span>
-            <span class="stat-value">RM {{ formatNumber(statistics.totalValue || 0) }}</span>
-          </div>
-        </div>
-      </section>
-
-      <!-- Main Content -->
-      <section class="dashboard-section">
-        <!-- Tabs -->
-        <div class="tabs">
-          <button 
-            v-for="tab in tabs" 
-            :key="tab.id"
-            :class="['tab-btn', { active: activeTab === tab.id }]"
-            @click="activeTab = tab.id"
-          >
-            {{ tab.label }}
-            <span v-if="tab.badge" class="badge-count">{{ tab.badge }}</span>
-          </button>
-        </div>
-
-        <div class="tab-content">
-          <!-- Raw Materials Tab -->
-          <div v-if="activeTab === 'raw-materials'" class="tab-pane">
-            
-            <!-- Quick Add Section -->
-            <div class="bulk-entry-card">
-              <div class="card-header">
-                <h3>Quick Add Materials</h3>
-                <div class="header-actions-inline">
-                  <button @click="addBulkRow('consumable')" class="btn-text">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <path d="M12 5v14M5 12h14"/>
-                    </svg>
-                    Add Row
-                  </button>
-                  <button @click="saveBulkItems('consumable')" class="btn-sm btn-primary" :disabled="saving || bulkConsumables.length === 0">
-                    {{ saving ? 'Saving...' : `Save ${bulkConsumables.length} Items` }}
-                  </button>
-                </div>
-              </div>
-
-              <div class="bulk-table-container">
-                <table class="data-table bulk-table">
-                  <thead>
-                    <tr>
-                      <th style="width: 40px">#</th>
-                      <th>Item Name *</th>
-                      <th>Category *</th>
-                      <th>Quantity *</th>
-                      <th>Unit *</th>
-                      <th>Total (RM)</th>
-                      <th>Expiration</th>
-                      <th style="width: 50px"></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr v-if="bulkConsumables.length === 0">
-                      <td colspan="8" class="empty-cell">
-                        Click "Add Row" to start adding items quickly
-                      </td>
-                    </tr>
-                    <tr v-for="(row, index) in bulkConsumables" :key="'cons-' + index" :class="{ 'error-row': row.hasError }">
-                      <td class="row-index">{{ index + 1 }}</td>
-                      <td>
-                        <input 
-                          v-model="row.itemName" 
-                          type="text" 
-                          placeholder="Item Name"
-                          class="form-input-sm"
-                          :class="{ 'error': row.errors?.itemName }"
-                        />
-                      </td>
-                      <td>
-                        <select v-model="row.category" class="form-select-sm" :class="{ 'error': row.errors?.category }">
-                          <option value="">Select...</option>
-                          <option value="Dry Goods">Dry Goods</option>
-                          <option value="Chilled">Chilled</option>
-                          <option value="Frozen">Frozen</option>
-                          <option value="Fresh Produce">Fresh Produce</option>
-                          <option value="Spices & Condiments">Spices & Condiments</option>
-                          <option value="Beverages">Beverages</option>
-                        </select>
-                      </td>
-                      <td>
-                        <input 
-                          v-model.number="row.quantity" 
-                          type="number" 
-                          min="0" 
-                          step="0.01"
-                          class="form-input-sm"
-                          :class="{ 'error': row.errors?.quantity }"
-                        />
-                      </td>
-                      <td>
-                        <select v-model="row.unit" class="form-select-sm" :class="{ 'error': row.errors?.unit }">
-                          <option value="">Unit</option>
-                          <option value="kg">kg</option>
-                          <option value="g">g</option>
-                          <option value="liter">L</option>
-                          <option value="ml">ml</option>
-                          <option value="pieces">pcs</option>
-                          <option value="boxes">box</option>
-                          <option value="bags">bag</option>
-                        </select>
-                      </td>
-                      <td>
-                        <input v-model.number="row.totalPrice" type="number" min="0" step="0.01" placeholder="0.00" class="form-input-sm" />
-                      </td>
-                      <td>
-                        <input v-model="row.expirationDate" type="date" class="form-input-sm" />
-                      </td>
-                      <td>
-                        <button @click="removeBulkRow('consumable', index)" class="btn-icon-danger square">
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M18 6L6 18M6 6l12 12"/>
-                          </svg>
-                        </button>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            <!-- Inventory List -->
-            <div class="content-header">
-              <h3>Current Inventory</h3>
-              
-              <div class="table-actions">
-                <div class="search-box">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <circle cx="11" cy="11" r="8"/>
-                    <path d="M21 21l-4.35-4.35"/>
-                  </svg>
-                  <input 
-                    v-model="searchQuery" 
-                    type="text" 
-                    placeholder="Search materials..."
-                    @input="loadItems"
-                  />
-                </div>
-                <select v-model="filterCategory" @change="loadItems" class="filter-select">
-                  <option value="">All Categories</option>
-                  <option value="Dry Goods">Dry Goods</option>
-                  <option value="Chilled">Chilled</option>
-                  <option value="Frozen">Frozen</option>
-                  <option value="Fresh Produce">Fresh Produce</option>
-                  <option value="Spices & Condiments">Spices & Condiments</option>
-                  <option value="Beverages">Beverages</option>
-                </select>
-              </div>
-            </div>
-
-            <div v-if="loading" class="loading-state">
-              <div class="spinner"></div>
-              <p>Loading inventory...</p>
-            </div>
-            
-            <div v-else-if="filteredConsumables.length === 0" class="empty-state">
-              <div class="empty-icon">
-                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
-                  <path d="M20 12V8H6a2 2 0 01-2-2 2 2 0 012-2h12v4"/>
-                  <path d="M4 6v12a2 2 0 002 2h14v-4"/>
-                  <path d="M18 12a2 2 0 000 4h4v-4h-4z"/>
-                </svg>
-              </div>
-              <h3>No materials found</h3>
-              <p>Try adjusting your search or filters</p>
-            </div>
-
-            <div v-else class="table-container">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Item Name</th>
-                    <th>Category</th>
-                    <th>Quantity</th>
-                    <th>Total Value</th>
-                    <th>Expiration</th>
-                    <th>Status</th>
-                    <th class="text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="item in filteredConsumables" :key="item._id">
-                    <td>
-                      <div class="item-cell">
-                        <span class="item-name">{{ item.itemName }}</span>
-                        <span class="item-sub">{{ item.description }}</span>
-                      </div>
-                    </td>
-                    <td><span class="category-pill">{{ item.category }}</span></td>
-                    <td>
-                      <span class="font-medium">{{ item.quantity }} {{ item.unit }}</span>
-                    </td>
-                    <td>RM {{ (item.quantity * (item.costPerUnit || 0)).toFixed(2) }}</td>
-                    <td>
-                      <div class="expiry-cell">
-                        <span>{{ item.expirationDate ? formatDate(item.expirationDate) : '-' }}</span>
-                        <span v-if="isExpiringSoon(item)" class="badge-warning-xs">Expiring Soon</span>
-                      </div>
-                    </td>
-                    <td>
-                      <span :class="['status-pill', getStatusClass(getItemStatus(item))]">
-                        {{ formatStatus(getItemStatus(item)) }}
-                      </span>
-                    </td>
-                    <td class="text-right">
-                      <div class="action-buttons">
-                        <button @click="adjustStock(item)" class="btn-icon" title="Adjust Stock">
-                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                             <path d="M12 5v14M5 12h14"/>
-                          </svg>
-                        </button>
-                        <button @click="editItem(item)" class="btn-icon" title="Edit">
-                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/>
-                            <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/>
-                          </svg>
-                        </button>
-                        <button @click="deleteItem(item)" class="btn-icon delete" title="Delete">
-                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/>
-                          </svg>
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <!-- Equipment Tab -->
-          <div v-if="activeTab === 'equipment'" class="tab-pane">
-            <!-- Quick Add Equipment -->
-            <div class="bulk-entry-card">
-              <div class="card-header">
-                <h3>Quick Add Equipment</h3>
-                <div class="header-actions-inline">
-                  <button @click="addBulkRow('equipment')" class="btn-text">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <path d="M12 5v14M5 12h14"/>
-                    </svg>
-                    Add Row
-                  </button>
-                  <button @click="saveBulkItems('equipment')" class="btn-sm btn-primary" :disabled="saving || bulkEquipment.length === 0">
-                    {{ saving ? 'Saving...' : `Save ${bulkEquipment.length} Items` }}
-                  </button>
-                </div>
-              </div>
-
-              <div class="bulk-table-container">
-                <table class="data-table bulk-table">
-                  <thead>
-                    <tr>
-                      <th style="width: 40px;">#</th>
-                      <th>Item Name *</th>
-                      <th>Category *</th>
-                      <th style="width: 100px;">Total Qty *</th>
-                      <th style="width: 100px;">Available</th>
-                      <th>Description</th>
-                      <th style="width: 50px;"></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr v-if="bulkEquipment.length === 0">
-                      <td colspan="7" class="empty-cell">
-                        Click "Add Row" to start adding equipment
-                      </td>
-                    </tr>
-                    <tr v-for="(row, index) in bulkEquipment" :key="'equip-' + index">
-                      <td class="row-index">{{ index + 1 }}</td>
-                      <td>
-                        <input 
-                          v-model="row.itemName" 
-                          type="text" 
-                          class="form-input-sm"
-                          placeholder="Equipment name" 
-                          :class="{ 'error': row.errors?.itemName }"
-                        />
-                      </td>
-                      <td>
-                        <select v-model="row.category" class="form-select-sm" :class="{ 'error': row.errors?.category }">
-                          <option value="">Select...</option>
-                          <option value="Cooking Equipment">Cooking Equipment</option>
-                          <option value="Serving Ware">Serving Ware</option>
-                          <option value="Dining Sets">Dining Sets</option>
-                          <option value="Linens">Linens</option>
-                          <option value="Transport Equipment">Transport Equipment</option>
-                          <option value="Other Equipment">Other Equipment</option>
-                        </select>
-                      </td>
-                      <td>
-                       <input 
-  v-model.number="row.totalQuantity" 
-  type="number" 
-  min="0" 
-  step="1" 
-  class="form-input-sm"
-  placeholder="0"
-  :class="{ 'error': row.errors?.totalQuantity }"
-/>
-                      </td>
-                      <td>
-                        <input v-model.number="row.availableQuantity" class="form-input-sm" type="number" min="0" step="1" placeholder="0" />
-                      </td>
-                      <td>
-                        <input v-model="row.description" class="form-input-sm" type="text" placeholder="Description" />
-                      </td>
-                      <td>
-                        <button @click="removeBulkRow('equipment', index)" class="btn-icon-danger square">
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M18 6L6 18M6 6l12 12"/>
-                          </svg>
-                        </button>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            <!-- Equipment List -->
-            <div class="content-header">
-              <h3>Current Equipment</h3>
-              <div class="table-actions">
-                <div class="search-box">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <circle cx="11" cy="11" r="8"/>
-                    <path d="M21 21l-4.35-4.35"/>
-                  </svg>
-                  <input 
-                    v-model="searchQuery" 
-                    type="text" 
-                    placeholder="Search equipment..."
-                    @input="loadItems"
-                  />
-                </div>
-                <select v-model="filterCategory" @change="loadItems" class="filter-select">
-                  <option value="">All Categories</option>
-                  <option value="Cooking Equipment">Cooking Equipment</option>
-                  <option value="Serving Ware">Serving Ware</option>
-                  <option value="Dining Sets">Dining Sets</option>
-                  <option value="Linens">Linens</option>
-                  <option value="Transport Equipment">Transport Equipment</option>
-                  <option value="Other Equipment">Other Equipment</option>
-                </select>
-              </div>
-            </div>
-
-            <div v-if="loading" class="loading-state">
-              <div class="spinner"></div>
-              <p>Loading equipment...</p>
-            </div>
-            
-            <div v-else-if="filteredEquipment.length === 0" class="empty-state">
-              <div class="empty-icon">
-                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
-                  <rect x="3" y="3" width="18" height="18" rx="2"/>
-                  <path d="M9 3v18M15 3v18M3 9h18M3 15h18"/>
-                </svg>
-              </div>
-              <h3>No equipment found</h3>
-              <p>Add equipment using the form above</p>
-            </div>
-
-            <div v-else class="table-container">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Item Name</th>
-                    <th>Category</th>
-                    <th>Total</th>
-                    <th>Available</th>
-                    <th>In Use</th>
-                    <th>Damaged</th>
-                    <th>Status</th>
-                    <th class="text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="item in filteredEquipment" :key="item._id">
-                    <td>
-                      <div class="item-cell">
-                        <span class="item-name">{{ item.itemName }}</span>
-                        <span class="item-sub">{{ item.description }}</span>
-                      </div>
-                    </td>
-                    <td><span class="category-pill">{{ item.category }}</span></td>
-                    <td class="font-bold">{{ item.totalQuantity }}</td>
-                    <td class="text-success font-medium">{{ item.availableQuantity }}</td>
-                    <td class="text-blue font-medium">{{ item.inUseQuantity }}</td>
-                    <td class="text-warning font-medium">{{ item.damagedQuantity }}</td>
-                    <td>
-                      <span :class="['status-pill', getStatusClass(item.status)]">
-                        {{ formatStatus(item.status) }}
-                      </span>
-                    </td>
-                    <td class="text-right">
-                      <div class="action-buttons">
-                        <button @click="editItem(item)" class="btn-icon" title="Edit">
-                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/>
-                            <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/>
-                          </svg>
-                        </button>
-                        <button @click="deleteItem(item)" class="btn-icon delete" title="Delete">
-                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/>
-                          </svg>
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <!-- Low Stock Alerts Tab -->
-         <div v-if="activeTab === 'low-stock'" class="tab-pane">
-                <div v-if="loading" class="loading-state">
-                   <div class="spinner"></div>
-                   <p>Checking stock levels...</p>
-                </div>
-                
-                <div v-else-if="lowStockItems.length === 0" class="empty-state">
-                  <div class="empty-icon text-success">
-                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
-                      <path d="M22 4L12 14.01l-3-3"/>
-                    </svg>
-                  </div>
-                  <h3>All good!</h3>
-                  <p>No low stock alerts at the moment.</p>
-                </div>
-
-                <div v-else class="alerts-container-grid">
-                  <div class="modern-alert-card amber" v-for="item in lowStockItems" :key="item._id">
-                    <div class="alert-indicator"></div>
-                    <div class="alert-content-wrapper">
-                      <div class="alert-main-info">
-                        <div class="alert-title-row">
-                          <span class="item-name">{{ item.itemName }}</span>
-                          <span class="category-tag">{{ item.category }}</span>
-                        </div>
-                        <div class="alert-metrics-grid">
-                          <div class="metric-item">
-                            <span class="m-label">Current Stock</span>
-                            <span class="m-value critical-amber">
-                              {{ item.itemType === 'consumable' ? item.quantity : item.availableQuantity }} {{ item.unit || 'pcs' }}
-                            </span>
-                          </div>
-                          <div class="metric-item">
-                            <span class="m-label">Alert At</span>
-                            <span class="m-value">≤ {{ item.lowStockThreshold || item.reorderPoint || (item.itemType === 'consumable' ? 10 : 5) }}</span>
-                          </div>
-                        </div>
-                      </div>
-                     <button v-if="item.itemType === 'consumable'" class="btn-alert-action restock" @click="adjustStock(item)">
-  Restock
-</button>
-<button v-else class="btn-alert-action restock" @click="editItem(item)">
-  Manage Stock
-</button>
-                    </div>
-                  </div>
-                </div>
-                </div>
-
-          <!-- Expiring Items Tab -->
-          <div v-if="activeTab === 'expiring'" class="tab-pane">
-                <div v-if="loading" class="loading-state">
-                   <div class="spinner"></div>
-                   <p>Checking expiration dates...</p>
-                </div>
-                
-                <div v-else-if="expiringItems.length === 0" class="empty-state">
-                  <div class="empty-icon text-success">
-                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
-                      <path d="M22 4L12 14.01l-3-3"/>
-                    </svg>
-                  </div>
-                  <h3>All good!</h3>
-                  <p>No items are expiring soon.</p>
-                </div>
-
-                <div v-else class="alerts-container-grid">
-                  <div class="modern-alert-card red" v-for="item in expiringItems" :key="item._id">
-                    <div class="alert-indicator"></div>
-                    <div class="alert-content-wrapper">
-                      <div class="alert-main-info">
-                        <div class="alert-title-row">
-                          <span class="item-name">{{ item.itemName }}</span>
-                          <span class="category-tag">{{ item.category }}</span>
-                        </div>
-                        <div class="alert-metrics-grid">
-                          <div class="metric-item">
-                            <span class="m-label">Expires Date</span>
-                            <span class="m-value critical-red">
-                              {{ new Date(item.expirationDate).toLocaleDateString() }}
-                            </span>
-                          </div>
-                          <div class="metric-item">
-                            <span class="m-label">Value at Risk</span>
-                            <span class="m-value">RM {{ (item.quantity * (item.costPerUnit || 0)).toFixed(2) }}</span>
-                          </div>
-                        </div>
-                      </div>
-                      <button class="btn-alert-action dispose" @click="adjustStock(item)">
-  Manage
-</button>
-                    </div>
-                  </div>
-                </div>
-            </div>
-
-        </div>
-      </section>
-    </main>
-
-    <!-- Modal for Add/Edit -->
-    <div v-if="showAddItemModal || editingItem" class="modal-overlay" @click.self="closeModal">
-      <div class="modal-window">
-        <div class="modal-header">
-          <div class="header-title">
-            <h3>{{ editingItem ? '📝 Edit Inventory Item' : '✨ New Inventory Item' }}</h3>
-            <p>Fill in the details to update your kitchen stock.</p>
-          </div>
-          <button @click="closeModal" class="btn-close-x">&times;</button>
-        </div>
-        
-        <div class="modal-body-scroll">
-           <div class="form-section-title">Item Classification</div>
-           <div class="type-selection-grid" v-if="!editingItem">
-              <label class="type-card" :class="{ active: itemForm.itemType === 'consumable' }">
-                <input type="radio" v-model="itemForm.itemType" value="consumable">
-                <div class="type-icon">🥫</div>
-                <div class="type-info">
-                  <strong>Raw Material</strong>
-                  <span>Ingredients & Consumables</span>
-                </div>
-              </label>
-              <label class="type-card" :class="{ active: itemForm.itemType === 'equipment' }">
-                <input type="radio" v-model="itemForm.itemType" value="equipment">
-                <div class="type-icon">🍳</div>
-                <div class="type-info">
-                  <strong>Equipment</strong>
-                  <span>Kitchen Tools & Reusables</span>
-                </div>
-              </label>
-           </div>
-
-           <div class="form-grid">
-             <div class="form-group full">
-               <label>Item Name *</label>
-               <input v-model="itemForm.itemName" type="text" class="form-input-modern" placeholder="e.g. Premium Basmati Rice">
-             </div>
-             
-             <div class="form-group">
-               <label>Category *</label>
-               <select v-model="itemForm.category" class="form-select-modern">
-                  <template v-if="itemForm.itemType === 'consumable'">
-                    <option value="Dry Goods">Dry Goods</option>
-                    <option value="Chilled">Chilled</option>
-                    <option value="Frozen">Frozen</option>
-                    <option value="Fresh Produce">Fresh Produce</option>
-                    <option value="Spices & Condiments">Spices & Condiments</option>
-                    <option value="Beverages">Beverages</option>
-                  </template>
-                  <template v-else>
-                    <option value="Cooking Equipment">Cooking Equipment</option>
-                    <option value="Serving Ware">Serving Ware</option>
-                    <option value="Dining Sets">Dining Sets</option>
-                    <option value="Linens">Linens</option>
-                    <option value="Transport Equipment">Transport Equipment</option>
-                    <option value="Other Equipment">Other Equipment</option>
-                  </template>
-               </select>
-             </div>
-
-             <template v-if="itemForm.itemType === 'consumable'">
-               <div class="form-group">
-                 <label>Unit Type</label>
-                 <select v-model="itemForm.unit" class="form-select-modern">
-                    <option value="kg">Kilogram (kg)</option>
-                    <option value="g">Gram (g)</option>
-                    <option value="liter">Liter (L)</option>
-                    <option value="ml">Milliliter (ml)</option>
-                    <option value="pieces">Pieces (pcs)</option>
-                 </select>
-               </div>
-               <div class="form-group">
-                 <label>Current Quantity</label>
-                 <input v-model.number="itemForm.quantity" type="number" step="0.01" class="form-input-modern">
-               </div>
-               
-               <div class="form-group">
-                 <label>Low Stock Alert At ({{ itemForm.unit }})</label>
-                 <input v-model.number="itemForm.lowStockThreshold" type="number" class="form-input-modern" placeholder="e.g. 10">
-                 <small class="text-sm">Alerts you when stock falls below this level.</small>
-               </div>
-
-               <div class="form-group">
-                 <label>Total Value (RM)</label>
-                 <input v-model.number="itemForm.totalPrice" type="number" step="0.01" class="form-input-modern">
-               </div>
-               <div class="form-group">
-                 <label>Expiration Date</label>
-                 <input v-model="itemForm.expirationDate" type="date" class="form-input-modern">
-               </div>
-               <div class="form-group">
-                 <label>Alert (Days Before)</label>
-                 <input v-model.number="itemForm.daysBeforeExpiryAlert" type="number" class="form-input-modern" placeholder="7">
-               </div>
-             </template>
-
-             <template v-if="itemForm.itemType === 'equipment'">
-               <div class="form-group">
-                 <label>Total Quantity Owned</label>
-                 <input v-model.number="itemForm.totalQuantity" type="number" class="form-input-modern">
-               </div>
-               <div class="form-group">
-                 <label>Currently Available (Auto-calculated)</label>
-                 <input v-model.number="itemForm.availableQuantity" type="number" class="form-input-modern" disabled style="background-color: #e2e8f0; cursor: not-allowed; color: #64748b;">
-               </div>
-               
-               <div class="form-group">
-                 <label>Min Available Equipment Alert</label>
-                 <input v-model.number="itemForm.lowStockThreshold" type="number" class="form-input-modern" placeholder="e.g. 5">
-                 <small class="text-sm">Alerts you when available items fall below this level.</small>
-               </div>
-             </template>
-           </div>
-           
-           <div class="form-group full">
-              <label>Description / Internal Notes</label>
-              <textarea v-model="itemForm.description" rows="2" class="form-textarea-modern" placeholder="Any special storage instructions..."></textarea>
-           </div>
-          </div>
-        
-        <div class="modal-footer-modern">
-          <button @click="closeModal" class="btn-cancel">Cancel</button>
-          <button @click="saveItem" class="btn-save" :disabled="saving">
-            {{ saving ? 'Processing...' : (editingItem ? 'Update Item' : 'Add to Inventory') }}
-          </button>
+        <div class="pp-stat">
+          <p class="pp-stat__label">Ingredient value</p>
+          <p class="pp-stat__value">{{ loaded ? formatRM(statistics.totalValue || 0) : '–' }}</p>
         </div>
       </div>
-    </div>
 
-    <div v-if="adjustingItem" class="modal-overlay" @click.self="adjustingItem = null">
-      <div class="modal-window mini">
-        <div class="modal-header">
-           <div class="header-title">
-             <h3>📦 Adjust Stock Level</h3>
-             <p>{{ adjustingItem.itemName }}</p>
-           </div>
-           <button @click="adjustingItem = null" class="btn-close-x">&times;</button>
-        </div>
-        <div class="modal-body">
-           <div class="adjustment-preview-card">
-              <div class="preview-side">
-                 <span class="preview-label">Current</span>
-                 <span class="preview-value">{{ adjustingItem.quantity }}</span>
-              </div>
-              <div class="preview-arrow">➡️</div>
-              <div class="preview-side">
-                 <span class="preview-label">Projected</span>
-                 <span class="preview-value highlight">{{ calculateNewStock() }}</span>
-              </div>
-              <div class="preview-unit">{{ adjustingItem.unit }}</div>
-           </div>
+      <UiTabs v-model="activeTab" :tabs="tabs" label="Inventory sections" />
 
-           <div class="form-group">
-             <label>Action Type</label>
-             <div class="action-toggle-group">
-               <button @click="stockAdjustment.type = 'add'" :class="{ active: stockAdjustment.type === 'add' }">Restock (+)</button>
-               <button @click="stockAdjustment.type = 'subtract'" :class="{ active: stockAdjustment.type === 'subtract' }">Used/Wasted (-)</button>
-               <button @click="stockAdjustment.type = 'set'" :class="{ active: stockAdjustment.type === 'set' }">Audit (Set)</button>
-             </div>
-           </div>
-           
-           <div class="form-group">
-             <label>{{ stockAdjustment.type === 'set' ? 'Physical Count Quantity' : 'Change Amount' }}</label>
-             <div class="input-with-badge">
-               <input v-model.number="stockAdjustment.quantity" type="number" class="form-input-modern large-font" autofocus>
-               <span class="input-unit-badge">{{ adjustingItem.unit }}</span>
-             </div>
-           </div>
+      <!-- Ingredients and equipment lists -->
+      <template v-if="activeTab === 'raw-materials' || activeTab === 'equipment'">
+        <div class="pp-toolbar inv__toolbar">
+          <label class="pp-search">
+            <span class="cf-sr-only">Search {{ activeTab === 'equipment' ? 'equipment' : 'ingredients' }}</span>
+            <UiIcon name="search" :size="16" />
+            <input v-model.trim="searchQuery" type="search" :placeholder="activeTab === 'equipment' ? 'Search equipment' : 'Search ingredients'" />
+          </label>
+          <UiSelect v-model="filterCategory" class="inv__filter" label="Category" :options="[{ value: '', label: 'All categories' }, ...categoryOptions(activeTab === 'equipment' ? 'equipment' : 'consumable')]" />
+        </div>
 
-           <div class="form-group">
-              <label>Reason for Adjustment</label>
-              <textarea v-model="stockAdjustment.reason" rows="2" class="form-textarea-modern" placeholder="e.g. Weekly restock from vendor"></textarea>
-           </div>
+        <div v-if="!loaded" class="pp-table-card inv__loading">
+          <UiSkeleton v-for="n in 4" :key="n" height="48px" />
         </div>
-        <div class="modal-footer-modern">
-           <button @click="adjustingItem = null" class="btn-cancel">Cancel</button>
-           <button @click="confirmStockAdjustment" class="btn-save" :disabled="saving">Confirm Changes</button>
+
+        <!-- Ingredients -->
+        <template v-else-if="activeTab === 'raw-materials'">
+          <UiEmptyState
+            v-if="!filteredConsumables.length"
+            icon="box"
+            :title="searchQuery || filterCategory ? 'No ingredients match' : 'No ingredients yet'"
+            :message="searchQuery || filterCategory ? 'Try another name or category.' : 'Add what you keep in stock, like rice, oil or chicken, to get low-stock and expiry alerts.'"
+          />
+          <div v-else class="pp-table-card">
+            <table class="pp-table">
+              <thead>
+                <tr>
+                  <th scope="col">Item</th>
+                  <th scope="col">Category</th>
+                  <th scope="col" class="pp-num">In stock</th>
+                  <th scope="col" class="pp-num">Value</th>
+                  <th scope="col">Expires</th>
+                  <th scope="col">Status</th>
+                  <th scope="col"><span class="cf-sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="item in filteredConsumables" :key="item._id">
+                  <td data-label="Item">
+                    <div>
+                      <p class="pp-strong">{{ item.itemName }}</p>
+                      <p v-if="item.description" class="pp-muted inv__desc">{{ item.description }}</p>
+                    </div>
+                  </td>
+                  <td data-label="Category">{{ item.category }}</td>
+                  <td data-label="In stock" class="pp-num pp-strong pp-nowrap">{{ item.quantity }} {{ unitLabel(item.unit) }}</td>
+                  <td data-label="Value" class="pp-num pp-nowrap">{{ formatRM((item.quantity || 0) * (item.costPerUnit || 0)) }}</td>
+                  <td data-label="Expires" class="pp-nowrap">{{ item.expirationDate ? formatDate(item.expirationDate) : '—' }}</td>
+                  <td data-label="Status"><UiBadge :tone="statusInfo(getItemStatus(item)).tone">{{ statusInfo(getItemStatus(item)).label }}</UiBadge></td>
+                  <td data-label="">
+                    <div class="pp-row-actions inv__actions">
+                      <UiButton size="sm" variant="secondary" @click="adjustStock(item)">Adjust stock</UiButton>
+                      <UiButton size="sm" variant="ghost" @click="editItem(item)">Edit</UiButton>
+                      <UiButton size="sm" variant="ghost" class="inv__danger" :loading="deleting[item._id]" :aria-label="`Delete ${item.itemName}`" @click="deleteItem(item)"><UiIcon name="trash" :size="14" /></UiButton>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </template>
+
+        <!-- Equipment -->
+        <template v-else>
+          <UiEmptyState
+            v-if="!filteredEquipment.length"
+            icon="box"
+            :title="searchQuery || filterCategory ? 'No equipment matches' : 'No equipment yet'"
+            :message="searchQuery || filterCategory ? 'Try another name or category.' : 'Add chafing dishes, tables, linens and the rest so pack lists can check them out.'"
+          />
+          <div v-else class="pp-table-card">
+            <table class="pp-table">
+              <thead>
+                <tr>
+                  <th scope="col">Item</th>
+                  <th scope="col">Category</th>
+                  <th scope="col" class="pp-num">Owned</th>
+                  <th scope="col" class="pp-num">Available</th>
+                  <th scope="col" class="pp-num">At events</th>
+                  <th scope="col" class="pp-num">Damaged</th>
+                  <th scope="col">Status</th>
+                  <th scope="col"><span class="cf-sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="item in filteredEquipment" :key="item._id">
+                  <td data-label="Item">
+                    <div>
+                      <p class="pp-strong">{{ item.itemName }}</p>
+                      <p v-if="item.description" class="pp-muted inv__desc">{{ item.description }}</p>
+                    </div>
+                  </td>
+                  <td data-label="Category">{{ item.category }}</td>
+                  <td data-label="Owned" class="pp-num pp-strong">{{ item.totalQuantity || 0 }}</td>
+                  <td data-label="Available" class="pp-num">{{ item.availableQuantity || 0 }}</td>
+                  <td data-label="At events" class="pp-num">{{ item.inUseQuantity || 0 }}</td>
+                  <td data-label="Damaged" class="pp-num">{{ item.damagedQuantity || 0 }}</td>
+                  <td data-label="Status"><UiBadge :tone="statusInfo(item.status).tone">{{ statusInfo(item.status).label }}</UiBadge></td>
+                  <td data-label="">
+                    <div class="pp-row-actions inv__actions">
+                      <UiButton size="sm" variant="secondary" @click="editItem(item)">Edit</UiButton>
+                      <UiButton size="sm" variant="ghost" class="inv__danger" :loading="deleting[item._id]" :aria-label="`Delete ${item.itemName}`" @click="deleteItem(item)"><UiIcon name="trash" :size="14" /></UiButton>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </template>
+
+        <!-- Quick add several rows -->
+        <UiCard v-if="loaded" class="quick">
+          <div class="quick__head">
+            <div>
+              <h2 class="pp-section-title quick__title">Add several {{ activeTab === 'equipment' ? 'pieces of equipment' : 'ingredients' }} at once</h2>
+              <p class="pp-muted quick__sub">Fill a row per item, then save them together.</p>
+            </div>
+            <div class="quick__btns">
+              <UiButton size="sm" variant="secondary" @click="addBulkRow(bulkType)"><UiIcon name="plus" :size="14" /> Add row</UiButton>
+              <UiButton size="sm" :loading="saving && savingBulk === bulkType" :disabled="!bulkRows.length" @click="saveBulkItems(bulkType)">
+                Save {{ bulkRows.length || '' }} {{ bulkRows.length === 1 ? 'item' : 'items' }}
+              </UiButton>
+            </div>
+          </div>
+
+          <p v-if="!bulkRows.length" class="pp-muted quick__empty">No rows yet. Press "Add row" to start.</p>
+
+          <div v-else class="quick__rows">
+            <div v-for="(row, index) in bulkRows" :key="`${bulkType}-${index}`" :class="['quick__row', `quick__row--${bulkType}`, { 'quick__row--error': row.hasError }]">
+              <label class="quick__cell quick__cell--name">
+                <span class="quick__label">Name</span>
+                <input v-model="row.itemName" type="text" class="cf-field__control" :aria-invalid="row.errors?.itemName ? 'true' : undefined" :placeholder="bulkType === 'equipment' ? 'e.g. Chafing dish' : 'e.g. Basmati rice'" />
+              </label>
+              <label class="quick__cell">
+                <span class="quick__label">Category</span>
+                <select v-model="row.category" class="cf-field__control" :aria-invalid="row.errors?.category ? 'true' : undefined">
+                  <option value="">Choose…</option>
+                  <option v-for="option in categoryOptions(bulkType)" :key="option.value" :value="option.value">{{ option.label }}</option>
+                </select>
+              </label>
+              <template v-if="bulkType === 'consumable'">
+                <label class="quick__cell">
+                  <span class="quick__label">Quantity</span>
+                  <input v-model.number="row.quantity" type="number" min="0" step="0.01" class="cf-field__control" :aria-invalid="row.errors?.quantity ? 'true' : undefined" />
+                </label>
+                <label class="quick__cell">
+                  <span class="quick__label">Unit</span>
+                  <select v-model="row.unit" class="cf-field__control" :aria-invalid="row.errors?.unit ? 'true' : undefined">
+                    <option v-for="option in unitOptions" :key="option.value" :value="option.value">{{ option.short }}</option>
+                  </select>
+                </label>
+                <label class="quick__cell">
+                  <span class="quick__label">Total paid (RM)</span>
+                  <input v-model.number="row.totalPrice" type="number" min="0" step="0.01" class="cf-field__control" />
+                </label>
+                <label class="quick__cell">
+                  <span class="quick__label">Expires</span>
+                  <input v-model="row.expirationDate" type="date" class="cf-field__control" />
+                </label>
+              </template>
+              <template v-else>
+                <label class="quick__cell">
+                  <span class="quick__label">Owned</span>
+                  <input v-model.number="row.totalQuantity" type="number" min="1" step="1" class="cf-field__control" :aria-invalid="row.errors?.totalQuantity ? 'true' : undefined" />
+                </label>
+                <label class="quick__cell">
+                  <span class="quick__label">Available</span>
+                  <input v-model.number="row.availableQuantity" type="number" min="0" step="1" class="cf-field__control" />
+                </label>
+                <label class="quick__cell quick__cell--wide">
+                  <span class="quick__label">Notes</span>
+                  <input v-model="row.description" type="text" class="cf-field__control" placeholder="Optional" />
+                </label>
+              </template>
+              <button type="button" class="quick__remove" :aria-label="`Remove row ${index + 1}`" @click="removeBulkRow(bulkType, index)">
+                <UiIcon name="x" :size="16" />
+              </button>
+              <p v-if="row.hasError" class="quick__error">{{ Object.values(row.errors).join(' · ') }}</p>
+            </div>
+          </div>
+          <p v-if="bulkError" class="cf-alert cf-alert--error quick__alert" role="alert">{{ bulkError }}</p>
+        </UiCard>
+      </template>
+
+      <!-- Low stock -->
+      <template v-else-if="activeTab === 'low-stock'">
+        <div v-if="!loaded" class="alerts"><UiSkeleton v-for="n in 3" :key="n" height="130px" /></div>
+        <UiEmptyState v-else-if="!lowStockItems.length" icon="check" title="Nothing is running low" message="Items show up here when they reach their low-stock level." />
+        <div v-else class="alerts">
+          <UiCard v-for="item in lowStockItems" :key="item._id" class="alert-card alert-card--amber">
+            <div class="alert-card__top">
+              <p class="pp-strong">{{ item.itemName }}</p>
+              <UiBadge tone="gray">{{ item.category }}</UiBadge>
+            </div>
+            <dl class="alert-card__facts">
+              <div><dt>In stock</dt><dd>{{ item.itemType === 'consumable' ? item.quantity : item.availableQuantity }} {{ item.itemType === 'consumable' ? unitLabel(item.unit) : 'available' }}</dd></div>
+              <div><dt>Alert at</dt><dd>{{ item.lowStockThreshold || item.reorderPoint || (item.itemType === 'consumable' ? 10 : 5) }} or less</dd></div>
+            </dl>
+            <UiButton v-if="item.itemType === 'consumable'" size="sm" block @click="adjustStock(item)">Restock</UiButton>
+            <UiButton v-else size="sm" variant="secondary" block @click="editItem(item)">Update count</UiButton>
+          </UiCard>
         </div>
-      </div>
-    </div>
-    </div>  
+      </template>
+
+      <!-- Expiring -->
+      <template v-else>
+        <div v-if="!loaded" class="alerts"><UiSkeleton v-for="n in 3" :key="n" height="130px" /></div>
+        <UiEmptyState v-else-if="!expiringItems.length" icon="check" title="Nothing is about to expire" message="Ingredients show up here a few days before their expiry date." />
+        <div v-else class="alerts">
+          <UiCard v-for="item in expiringItems" :key="item._id" class="alert-card alert-card--red">
+            <div class="alert-card__top">
+              <p class="pp-strong">{{ item.itemName }}</p>
+              <UiBadge tone="red">{{ expiryText(item) }}</UiBadge>
+            </div>
+            <dl class="alert-card__facts">
+              <div><dt>Expires</dt><dd>{{ formatDate(item.expirationDate) }}</dd></div>
+              <div><dt>Value at risk</dt><dd>{{ formatRM((item.quantity || 0) * (item.costPerUnit || 0)) }}</dd></div>
+            </dl>
+            <UiButton size="sm" variant="secondary" block @click="adjustStock(item)">Use up or write off</UiButton>
+          </UiCard>
+        </div>
+      </template>
+    </template>
+
+    <!-- Add / edit item -->
+    <UiModal :open="showAddItemModal" :title="editingItem ? 'Edit item' : 'Add an item'" width="640px" @close="closeModal">
+      <form id="itemForm" class="inv-form" novalidate @submit.prevent="saveItem">
+        <fieldset v-if="!editingItem" class="inv-form__types">
+          <legend class="cf-sr-only">Type of item</legend>
+          <label :class="['inv-type', { 'inv-type--on': itemForm.itemType === 'consumable' }]">
+            <input v-model="itemForm.itemType" type="radio" value="consumable" @change="itemForm.category = ''" />
+            <UiIcon name="box" :size="20" />
+            <span><strong>Ingredient</strong><small>Food and things you use up</small></span>
+          </label>
+          <label :class="['inv-type', { 'inv-type--on': itemForm.itemType === 'equipment' }]">
+            <input v-model="itemForm.itemType" type="radio" value="equipment" @change="itemForm.category = ''" />
+            <UiIcon name="truck" :size="20" />
+            <span><strong>Equipment</strong><small>Things you take to events and bring back</small></span>
+          </label>
+        </fieldset>
+
+        <UiInput v-model="itemForm.itemName" label="Name" :placeholder="itemForm.itemType === 'equipment' ? 'e.g. Chafing dish' : 'e.g. Premium basmati rice'" />
+        <UiSelect v-model="itemForm.category" label="Category" placeholder="Choose a category" :options="categoryOptions(itemForm.itemType)" />
+
+        <template v-if="itemForm.itemType === 'consumable'">
+          <div class="inv-form__row">
+            <UiInput v-model.number="itemForm.quantity" type="number" min="0" step="0.01" label="Quantity in stock" />
+            <UiSelect v-model="itemForm.unit" label="Unit" :options="unitOptions" />
+          </div>
+          <div class="inv-form__row">
+            <UiInput v-model.number="itemForm.totalPrice" type="number" min="0" step="0.01" label="Total value (RM)" hint="What this stock cost you." />
+            <UiInput v-model.number="itemForm.lowStockThreshold" type="number" min="0" :label="`Low-stock alert at (${unitLabel(itemForm.unit)})`" />
+          </div>
+          <div class="inv-form__row">
+            <UiInput v-model="itemForm.expirationDate" type="date" label="Expiry date (optional)" />
+            <UiInput v-model.number="itemForm.daysBeforeExpiryAlert" type="number" min="1" label="Warn me this many days before" />
+          </div>
+        </template>
+
+        <template v-else>
+          <div class="inv-form__row">
+            <UiInput v-model.number="itemForm.totalQuantity" type="number" min="0" step="1" label="Number owned" />
+            <UiInput v-model.number="itemForm.lowStockThreshold" type="number" min="0" label="Alert when available drops to" />
+          </div>
+          <p v-if="editingItem" class="pp-muted inv-form__note">Available now: {{ itemForm.availableQuantity || 0 }} (worked out from pack lists).</p>
+        </template>
+
+        <UiTextarea v-model="itemForm.description" label="Notes (optional)" :rows="2" placeholder="Storage instructions, supplier, anything useful" />
+      </form>
+      <template #footer>
+        <p v-if="formError" class="cf-alert cf-alert--error inv-form__error" role="alert">{{ formError }}</p>
+        <UiButton variant="secondary" @click="closeModal">Cancel</UiButton>
+        <UiButton type="submit" form="itemForm" :loading="saving">{{ editingItem ? 'Save changes' : 'Add to inventory' }}</UiButton>
+      </template>
+    </UiModal>
+
+    <!-- Adjust stock -->
+    <UiModal :open="Boolean(adjustingItem)" title="Adjust stock" width="480px" @close="closeAdjust">
+      <form v-if="adjustingItem" id="adjustForm" class="inv-form" novalidate @submit.prevent="confirmStockAdjustment">
+        <p class="pp-strong">{{ adjustingItem.itemName }}</p>
+        <div class="adjust__preview">
+          <div><span class="pp-muted">Now</span><strong>{{ adjustingItem.quantity }} {{ unitLabel(adjustingItem.unit) }}</strong></div>
+          <UiIcon name="chevron-right" :size="18" />
+          <div><span class="pp-muted">After</span><strong class="adjust__new">{{ calculateNewStock() }} {{ unitLabel(adjustingItem.unit) }}</strong></div>
+        </div>
+        <div class="adjust__modes" role="radiogroup" aria-label="What happened">
+          <button v-for="mode in adjustModes" :key="mode.value" type="button" role="radio" :aria-checked="stockAdjustment.type === mode.value ? 'true' : 'false'" :class="['adjust__mode', { 'adjust__mode--on': stockAdjustment.type === mode.value }]" @click="stockAdjustment.type = mode.value">
+            {{ mode.label }}
+          </button>
+        </div>
+        <UiInput v-model.number="stockAdjustment.quantity" type="number" min="0" step="0.01" :label="stockAdjustment.type === 'set' ? `Counted quantity (${unitLabel(adjustingItem.unit)})` : `Amount (${unitLabel(adjustingItem.unit)})`" />
+        <UiTextarea v-model="stockAdjustment.reason" label="Reason (optional)" :rows="2" placeholder="e.g. Weekly delivery from supplier" />
+      </form>
+      <template #footer>
+        <p v-if="adjustError" class="cf-alert cf-alert--error inv-form__error" role="alert">{{ adjustError }}</p>
+        <UiButton variant="secondary" @click="closeAdjust">Cancel</UiButton>
+        <UiButton type="submit" form="adjustForm" :loading="saving">Save stock</UiButton>
+      </template>
+    </UiModal>
+  </div>
 </template>
 
 <script>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import axios from 'axios';
+import { useToastStore } from '@/stores/toast';
+import { useConfirmStore } from '@/stores/confirm.js';
+import { formatDate, formatRM } from '@/utils/format.js';
+import UiBadge from '@/components/ui/UiBadge.vue';
+import UiButton from '@/components/ui/UiButton.vue';
+import UiCard from '@/components/ui/UiCard.vue';
+import UiEmptyState from '@/components/ui/UiEmptyState.vue';
+import UiIcon from '@/components/ui/UiIcon.vue';
+import UiInput from '@/components/ui/UiInput.vue';
+import UiModal from '@/components/ui/UiModal.vue';
+import UiSelect from '@/components/ui/UiSelect.vue';
+import UiSkeleton from '@/components/ui/UiSkeleton.vue';
+import UiTabs from '@/components/ui/UiTabs.vue';
+import UiTextarea from '@/components/ui/UiTextarea.vue';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
+const CATEGORIES = {
+  consumable: ['Dry Goods', 'Chilled', 'Frozen', 'Fresh Produce', 'Spices & Condiments', 'Beverages'],
+  equipment: ['Cooking Equipment', 'Serving Ware', 'Dining Sets', 'Linens', 'Transport Equipment', 'Other Equipment']
+};
+const UNITS = [
+  { value: 'kg', label: 'Kilogram (kg)', short: 'kg' },
+  { value: 'g', label: 'Gram (g)', short: 'g' },
+  { value: 'liter', label: 'Litre (L)', short: 'L' },
+  { value: 'ml', label: 'Millilitre (ml)', short: 'ml' },
+  { value: 'pieces', label: 'Pieces (pcs)', short: 'pcs' },
+  { value: 'boxes', label: 'Boxes', short: 'box' },
+  { value: 'bags', label: 'Bags', short: 'bag' }
+];
+const STATUS = {
+  active: { label: 'In stock', tone: 'green' },
+  'low-stock': { label: 'Low stock', tone: 'amber' },
+  'out-of-stock': { label: 'Out of stock', tone: 'red' },
+  'expiring-soon': { label: 'Expiring soon', tone: 'amber' },
+  expired: { label: 'Expired', tone: 'red' },
+  inactive: { label: 'Inactive', tone: 'gray' }
+};
+const errorText = (error, fallback) => error?.response?.data?.message || fallback;
+
 export default {
   name: 'CateringProviderInventory',
-  components: {},
+  components: { UiBadge, UiButton, UiCard, UiEmptyState, UiIcon, UiInput, UiModal, UiSelect, UiSkeleton, UiTabs, UiTextarea },
   setup() {
+    const toast = useToastStore();
+    const confirmStore = useConfirmStore();
+    const loaded = ref(false);
+    const loadError = ref('');
+    const formError = ref('');
+    const adjustError = ref('');
+    const bulkErrors = ref({ consumable: '', equipment: '' });
+    const savingBulk = ref('');
+    // itemId -> true while its delete request runs
+    const deleting = ref({});
     const activeTab = ref('raw-materials');
     const loading = ref(false);
     const saving = ref(false);
     const searchQuery = ref('');
     const filterCategory = ref('');
-    
+
     const items = ref([]);
     const lowStockItems = ref([]);
     const expiringItems = ref([]);
     const statistics = ref({});
-    
+
     const showAddItemModal = ref(false);
     const editingItem = ref(null);
     const adjustingItem = ref(null);
-    
+
     // Bulk Add - Inline tables (always visible)
     const bulkConsumables = ref([]);
     const bulkEquipment = ref([]);
-    
+
     // Keep modal for backward compatibility (if needed)
     const showBulkAddModal = ref(false);
     const bulkItemType = ref('consumable');
@@ -805,7 +430,7 @@ export default {
       const token = sessionStorage.getItem('token') || localStorage.getItem('token');
       return token ? { Authorization: `Bearer ${token}` } : {};
     };
-    
+
     const itemForm = ref({
       itemType: 'consumable',
       itemName: '',
@@ -820,56 +445,63 @@ export default {
       totalQuantity: 0,
       availableQuantity: 0
     });
-    
+
     const stockAdjustment = ref({
       type: 'add',
       quantity: 0,
       reason: ''
     });
-    
+
     const tabs = computed(() => [
-      { id: 'raw-materials', label: 'Raw Materials', badge: null },
-      { id: 'equipment', label: 'Equipment', badge: null },
-      { id: 'low-stock', label: 'Low Stock', badge: statistics.value.lowStockCount || 0 },
-      { id: 'expiring', label: 'Expiring Soon', badge: statistics.value.expiringSoonCount || 0 }
+      { value: 'raw-materials', label: 'Ingredients', count: statistics.value.consumablesCount || 0 },
+      { value: 'equipment', label: 'Equipment', count: statistics.value.equipmentCount || 0 },
+      { value: 'low-stock', label: 'Low stock', count: statistics.value.lowStockCount || 0 },
+      { value: 'expiring', label: 'Expiring soon', count: statistics.value.expiringSoonCount || 0 }
     ]);
-    
+
+    const bulkType = computed(() => (activeTab.value === 'equipment' ? 'equipment' : 'consumable'));
+    const bulkRows = computed(() => (bulkType.value === 'equipment' ? bulkEquipment.value : bulkConsumables.value));
+    const bulkError = computed(() => bulkErrors.value[bulkType.value]);
+
+    // The category filter belongs to one list; clear it when switching lists.
+    watch(activeTab, () => { filterCategory.value = ''; });
+
     const filteredConsumables = computed(() => {
       let result = items.value.filter(item => item.itemType === 'consumable');
-      
+
       if (searchQuery.value) {
         const query = searchQuery.value.toLowerCase();
-        result = result.filter(item => 
-          item.itemName.toLowerCase().includes(query) || 
-          item.category.toLowerCase().includes(query)
+        result = result.filter(item =>
+          String(item.itemName || '').toLowerCase().includes(query) ||
+          String(item.category || '').toLowerCase().includes(query)
         );
       }
-      
+
       if (filterCategory.value) {
         result = result.filter(item => item.category === filterCategory.value);
       }
-      
+
       return result;
     });
-    
+
     const filteredEquipment = computed(() => {
       let result = items.value.filter(item => item.itemType === 'equipment');
-      
+
       if (searchQuery.value) {
         const query = searchQuery.value.toLowerCase();
-        result = result.filter(item => 
-          item.itemName.toLowerCase().includes(query) || 
-          item.category.toLowerCase().includes(query)
+        result = result.filter(item =>
+          String(item.itemName || '').toLowerCase().includes(query) ||
+          String(item.category || '').toLowerCase().includes(query)
         );
       }
-      
+
       if (filterCategory.value) {
         result = result.filter(item => item.category === filterCategory.value);
       }
-      
+
       return result;
     });
-    
+
     const loadStatistics = async () => {
       try {
         const response = await axios.get(API_URL + '/inventory/statistics', {
@@ -880,30 +512,26 @@ export default {
         console.error('Error loading statistics:', error);
       }
     };
-    
-  const loadItems = async () => {
+
+    const loadItems = async () => {
       loading.value = true;
       try {
-        const params = {
-          // 💡 移除 itemType 参数，直接拉取所有类型的数据
-          search: searchQuery.value,
-          category: filterCategory.value
-        };
-        
-        const response = await axios.get(API_URL + '/inventory/items', {
-          params,
-          headers: getAuthHeaders()
-        });
-        
-        // 💡 前端的 computed property (filteredConsumables 和 filteredEquipment) 会自动把它们分开
+        const response = await axios.get(API_URL + '/inventory/items', { headers: getAuthHeaders() });
         items.value = response.data;
+        loadError.value = '';
+        loaded.value = true;
       } catch (error) {
         console.error('Error loading items:', error);
+        loadError.value = errorText(error, "Check your connection and try again.");
+        if (loaded.value) toast.show("We couldn't refresh your inventory.", 'error');
       } finally {
         loading.value = false;
       }
     };
-    
+
+    const refreshAll = () => Promise.all([loadItems(), loadStatistics(), loadLowStockAlerts(), loadExpiringItems()]);
+    const reload = () => refreshAll();
+
     const loadLowStockAlerts = async () => {
       try {
         const response = await axios.get(API_URL + '/inventory/alerts/low-stock', {
@@ -914,7 +542,7 @@ export default {
         console.error('Error loading low stock alerts:', error);
       }
     };
-    
+
     const loadExpiringItems = async () => {
       try {
         const response = await axios.get(API_URL + '/inventory/alerts/expiring', {
@@ -925,19 +553,38 @@ export default {
         console.error('Error loading expiring items:', error);
       }
     };
-    
+
     const saveItem = async () => {
+      if (saving.value) return;
+      formError.value = '';
+      const form = itemForm.value;
+      if (!String(form.itemName || '').trim()) {
+        formError.value = 'Give the item a name.';
+        return;
+      }
+      if (!form.category) {
+        formError.value = 'Choose a category.';
+        return;
+      }
+      if (form.itemType === 'consumable' && !(Number(form.quantity) >= 0)) {
+        formError.value = 'Quantity cannot be negative.';
+        return;
+      }
+      if (form.itemType === 'equipment' && !(Number(form.totalQuantity) >= 0)) {
+        formError.value = 'Number owned cannot be negative.';
+        return;
+      }
       saving.value = true;
       try {
         // Prepare the data to send
         const itemData = { ...itemForm.value };
-        
+
         // If it's a consumable and has totalPrice, calculate costPerUnit
         if (itemData.itemType === 'consumable' && itemData.totalPrice !== undefined) {
           itemData.costPerUnit = itemData.quantity > 0 ? itemData.totalPrice / itemData.quantity : 0;
           delete itemData.totalPrice;
         }
-        
+
         // Map the new UI threshold to the backend's expected reorder field
         if (itemData.itemType === 'consumable') {
           itemData.reorderPoint = itemData.lowStockThreshold || 10;
@@ -945,36 +592,33 @@ export default {
         } else if (itemData.itemType === 'equipment') {
           itemData.reorderPoint = itemData.lowStockThreshold || 5;
         }
-        
+
      if (editingItem.value) {
           // Update
           const response = await axios.put(API_URL + `/inventory/items/${editingItem.value._id}`, itemData, { headers: getAuthHeaders() });
-          
+
          const index = items.value.findIndex(i => i._id === editingItem.value._id);
           if (index !== -1) {
              items.value.splice(index, 1, response.data);
           }
-          alert('Item updated successfully');
+          toast.show(`Saved "${itemData.itemName}".`, 'success');
         } else {
           // Create
           await axios.post(API_URL + '/inventory/items', itemData, { headers: getAuthHeaders() });
-          alert('Item added to inventory');
+          toast.show(`Added "${itemData.itemName}" to your inventory.`, 'success');
         }
-        
+
         closeModal();
-        await loadItems();
-        await loadStatistics();
-        await loadLowStockAlerts();
-        await loadExpiringItems();
+        await refreshAll();
       } catch (error) {
         console.error('Error saving item:', error);
-        alert('Failed to save item');
+        formError.value = errorText(error, "We couldn't save the item. Try again.");
       } finally {
         saving.value = false;
       }
     };
 
-    
+
     // Bulk Add Methods
     const addBulkRow = (type = 'consumable') => {
       const newRow = {
@@ -986,7 +630,7 @@ export default {
         storageLocation: '',
         errors: {}
       };
-      
+
       if (type === 'consumable') {
         Object.assign(newRow, {
           quantity: 0,
@@ -1004,23 +648,23 @@ export default {
         bulkEquipment.value.push(newRow);
       }
     };
-    
+
     const removeBulkRow = (type, index) => {
       const targetArray = type === 'consumable' ? bulkConsumables : bulkEquipment;
       targetArray.value.splice(index, 1);
     };
-    
+
     const validateBulkRow = (row) => {
       const errors = {};
-      
+
       if (!row.itemName || row.itemName.trim() === '') {
         errors.itemName = 'Item name is required';
       }
-      
+
       if (!row.category) {
         errors.category = 'Category is required';
       }
-      
+
       if (row.itemType === 'consumable') {
         if (!row.quantity || row.quantity <= 0) {
           errors.quantity = 'Quantity must be greater than 0';
@@ -1033,13 +677,15 @@ export default {
           errors.totalQuantity = 'Total quantity must be at least 1';
         }
       }
-      
+
       return errors;
     };
-    
+
     const saveBulkItems = async (type) => {
+      if (saving.value) return;
       const targetArray = type === 'consumable' ? bulkConsumables : bulkEquipment;
-      
+      bulkErrors.value = { ...bulkErrors.value, [type]: '' };
+
       // Validate all rows
       let hasErrors = false;
       targetArray.value.forEach(row => {
@@ -1051,18 +697,16 @@ export default {
           row.hasError = false;
         }
       });
-      
+
       if (hasErrors) {
-        alert('Please fix the errors in the highlighted rows before saving.');
+        bulkErrors.value = { ...bulkErrors.value, [type]: 'Fix the highlighted rows, then save again.' };
         return;
       }
-      
-      if (targetArray.value.length === 0) {
-        alert('Please add at least one item.');
-        return;
-      }
-      
+
+      if (targetArray.value.length === 0) return;
+
       saving.value = true;
+      savingBulk.value = type;
       try {
         // Prepare items for submission
         const itemsToSave = targetArray.value.map(row => {
@@ -1079,13 +723,13 @@ export default {
               email: ''
             }
           };
-          
+
         if (row.itemType === 'consumable') {
             // Calculate costPerUnit from totalPrice and quantity
             const costPerUnit = row.quantity > 0 ? (row.totalPrice || 0) / row.quantity : 0;
             Object.assign(item, {
               quantity: row.quantity || 0,
-              unit: row.unit || 'kg', 
+              unit: row.unit || 'kg',
               costPerUnit: costPerUnit,
               reorderPoint: 10,             // 👈 给一个默认的低库存触发值 (比如 10)
               reorderQuantity: 0,
@@ -1098,17 +742,16 @@ export default {
               availableQuantity: row.availableQuantity || row.totalQuantity || 1
             });
           }
-          
+
           return item;
         });
-        
-        // Save all items
+
+        // Save all items; rows that fail stay in the table so nothing typed is lost.
+        const failedRows = [];
         let successCount = 0;
-        let failCount = 0;
-        
-        for (const item of itemsToSave) {
+
+        for (const [index, item] of itemsToSave.entries()) {
           try {
-            console.log('Sending item to backend:', JSON.stringify(item, null, 2));
             await axios.post(
               API_URL + '/inventory/items',
               item,
@@ -1117,31 +760,30 @@ export default {
             successCount++;
           } catch (error) {
             console.error('Error saving item:', error);
-            console.error('Error response:', error.response?.data);
-            console.error('Error details:', error.response?.data?.error || error.message);
-            failCount++;
+            const row = targetArray.value[index];
+            row.errors = { server: errorText(error, 'Could not be saved') };
+            row.hasError = true;
+            failedRows.push(row);
           }
         }
-        
+
+        targetArray.value = failedRows;
         if (successCount > 0) {
-          alert(`Successfully added ${successCount} item${successCount !== 1 ? 's' : ''}${failCount > 0 ? `. ${failCount} item${failCount !== 1 ? 's' : ''} failed.` : ''}`);
-          // Clear the inline table
-          targetArray.value = [];
-          await loadItems();
-          await loadStatistics();
-          await loadLowStockAlerts();
-          await loadExpiringItems();
-        } else {
-          alert('Failed to add items. Please check the data and try again.');
+          toast.show(`Added ${successCount} ${successCount === 1 ? 'item' : 'items'}.`, 'success');
+          await refreshAll();
+        }
+        if (failedRows.length) {
+          bulkErrors.value = { ...bulkErrors.value, [type]: `${failedRows.length} ${failedRows.length === 1 ? 'row was' : 'rows were'} not saved. Check them and try again.` };
         }
       } catch (error) {
         console.error('Error in bulk save:', error);
-        alert('Failed to save items');
+        bulkErrors.value = { ...bulkErrors.value, [type]: "We couldn't save these items. Try again." };
       } finally {
         saving.value = false;
+        savingBulk.value = '';
       }
     };
-    
+
     // Existing helper methods
     // Replace the existing editItem function with this:
     const editItem = (item) => {
@@ -1149,12 +791,12 @@ export default {
       itemForm.value = { ...item };
 
       itemForm.value.lowStockThreshold = item.lowStockThreshold || item.reorderPoint || (item.itemType === 'consumable' ? 10 : 5);
-      
+
       // 1. Calculate totalPrice for the frontend form
       if (item.itemType === 'consumable') {
         itemForm.value.totalPrice = (item.quantity || 0) * (item.costPerUnit || 0);
       }
-      
+
       // 2. Format the date properly so the HTML input can read it
       if (item.expirationDate) {
         itemForm.value.expirationDate = new Date(item.expirationDate).toISOString().split('T')[0];
@@ -1163,12 +805,26 @@ export default {
       if (!itemForm.value.supplier) {
         itemForm.value.supplier = { name: '', contact: '', email: '' };
       }
-      
-      // Ensure the modal actually opens
-      showAddItemModal.value = true; 
+
+      formError.value = '';
+      showAddItemModal.value = true;
     };
-    
+
+    const openAddModal = (type = 'consumable') => {
+      closeModal();
+      itemForm.value.itemType = type;
+      itemForm.value.category = '';
+      itemForm.value.lowStockThreshold = type === 'equipment' ? 5 : 10;
+      showAddItemModal.value = true;
+    };
+
+    const closeAdjust = () => {
+      adjustingItem.value = null;
+      adjustError.value = '';
+    };
+
     const adjustStock = (item) => {
+      adjustError.value = '';
       adjustingItem.value = item;
       stockAdjustment.value = {
         type: 'add',
@@ -1176,13 +832,13 @@ export default {
         reason: ''
       };
     };
-    
+
     const calculateNewStock = () => {
       if (!adjustingItem.value) return 0;
-      
+
       const current = adjustingItem.value.quantity;
       const adj = stockAdjustment.value.quantity || 0;
-      
+
       switch (stockAdjustment.value.type) {
         case 'add':
           return current + adj;
@@ -1194,12 +850,23 @@ export default {
           return current;
       }
     };
-    
+
     const confirmStockAdjustment = async () => {
+      if (saving.value) return;
+      adjustError.value = '';
+      const amount = Number(stockAdjustment.value.quantity);
+      if (!Number.isFinite(amount) || amount < 0 || (stockAdjustment.value.type !== 'set' && amount === 0)) {
+        adjustError.value = 'Enter an amount above 0.';
+        return;
+      }
+      if (stockAdjustment.value.type === 'set' && amount === Number(adjustingItem.value.quantity)) {
+        adjustError.value = 'That is already the quantity in stock.';
+        return;
+      }
       saving.value = true;
       try {
         let adjustment = 0;
-        
+
         switch (stockAdjustment.value.type) {
           case 'add':
             adjustment = stockAdjustment.value.quantity;
@@ -1211,7 +878,7 @@ export default {
             adjustment = stockAdjustment.value.quantity - adjustingItem.value.quantity;
             break;
         }
-        
+
         await axios.post(
           `${API_URL}/inventory/items/${adjustingItem.value._id}/adjust-stock`,
           {
@@ -1220,41 +887,47 @@ export default {
           },
           { headers: getAuthHeaders() }
         );
-        
-        alert('Stock adjusted successfully');
-        adjustingItem.value = null;
-        await loadItems();
-        await loadStatistics();
-        await loadLowStockAlerts();
+
+        toast.show(`Stock for "${adjustingItem.value.itemName}" is now ${calculateNewStock()} ${unitLabel(adjustingItem.value.unit)}.`, 'success');
+        closeAdjust();
+        await refreshAll();
       } catch (error) {
         console.error('Error adjusting stock:', error);
-        alert('Failed to adjust stock');
+        adjustError.value = errorText(error, "We couldn't update the stock. Try again.");
       } finally {
         saving.value = false;
       }
     };
-    
+
     const deleteItem = async (item) => {
-      if (!confirm(`Are you sure you want to delete "${item.itemName}"?`)) return;
-      
+      if (deleting.value[item._id]) return;
+      const ok = await confirmStore.ask({
+        title: 'Delete this item?',
+        message: `"${item.itemName}" will be removed from your inventory. This can't be undone.`,
+        confirmLabel: 'Delete item',
+        cancelLabel: 'Keep item',
+        tone: 'danger'
+      });
+      if (!ok) return;
+      deleting.value = { ...deleting.value, [item._id]: true };
       try {
         await axios.delete(
           `${API_URL}/inventory/items/${item._id}`,
           { headers: getAuthHeaders() }
         );
-        alert('Item deleted successfully');
-        await loadItems();
-        await loadStatistics();
-        // 👇 ADD THESE TWO LINES SO THE ALERT TABS REFRESH!
-        await loadLowStockAlerts();
-        await loadExpiringItems();
+        toast.show(`Deleted "${item.itemName}".`, 'success');
+        await refreshAll();
       } catch (error) {
         console.error('Error deleting item:', error);
-        alert('Failed to delete item');
+        toast.show(errorText(error, "We couldn't delete the item. Try again."), 'error');
+      } finally {
+        const { [item._id]: _done, ...rest } = deleting.value;
+        deleting.value = rest;
       }
     };
-    
-  const closeModal = () => {
+
+    const closeModal = () => {
+      formError.value = '';
       showAddItemModal.value = false;
       editingItem.value = null;
       itemForm.value = {
@@ -1264,7 +937,7 @@ export default {
         description: '',
         quantity: 0,
         unit: 'kg',
-        totalPrice: 0, 
+        totalPrice: 0,
         lowStockThreshold: 10,
         expirationDate: '',
         daysBeforeExpiryAlert: 7,
@@ -1272,16 +945,25 @@ export default {
         availableQuantity: 0      // 👈 Ensure this is reset
       };
     };
-    
-    const formatDate = (date) => {
-      if (!date) return '-';
-      return new Date(date).toLocaleDateString();
-    };
-    
+
     const formatNumber = (num) => {
       return num.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     };
-    
+
+    const statusInfo = (status) => STATUS[status] || STATUS.active;
+    const categoryOptions = (type) => (CATEGORIES[type] || []).map(value => ({ value, label: value }));
+    const unitLabel = (unit) => UNITS.find(u => u.value === unit)?.short || unit || '';
+    const adjustModes = [
+      { value: 'add', label: 'Restocked (+)' },
+      { value: 'subtract', label: 'Used or wasted (−)' },
+      { value: 'set', label: 'Counted (set)' }
+    ];
+    const expiryText = (item) => {
+      const days = daysUntilExpiry(item.expirationDate);
+      if (days <= 0) return 'Expired';
+      return days === 1 ? 'Tomorrow' : `In ${days} days`;
+    };
+
     const getStatusClass = (status) => {
       const classMap = {
         'active': 'success',
@@ -1296,15 +978,15 @@ export default {
     const getItemStatus = (item) => {
       if (item.itemType === 'consumable') {
         if (item.quantity <= 0) return 'out-of-stock';
-        
+
         const threshold = item.lowStockThreshold || item.reorderPoint || 10;
         if (item.quantity <= threshold) return 'low-stock';
-        
+
         if (item.expirationDate) {
           const now = new Date();
           const exp = new Date(item.expirationDate);
           if (exp < now) return 'expired';
-          
+
           const days = Math.ceil((exp - now) / (1000 * 60 * 60 * 24));
           if (days > 0 && days <= (item.daysBeforeExpiryAlert || 7)) return 'expiring-soon';
         }
@@ -1322,30 +1004,41 @@ export default {
       if (!status) return 'Active';
       return status.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
     };
-    
+
     const isExpiringSoon = (item) => {
       if (!item.expirationDate) return false;
       const days = daysUntilExpiry(item.expirationDate);
       return days > 0 && days <= (item.daysBeforeExpiryAlert || 7);
     };
-    
+
     const daysUntilExpiry = (date) => {
       return Math.ceil((new Date(date) - new Date()) / (1000 * 60 * 60 * 24));
     };
-    
-    onMounted(async () => {
-      console.log('CateringProviderInventory mounted');
-      try {
-        await loadStatistics();
-        await loadItems();
-        await loadLowStockAlerts();
-        await loadExpiringItems();
-      } catch (error) {
-        console.error('Error loading inventory data:', error);
-      }
+
+    onMounted(() => {
+      refreshAll();
     });
-    
+
     return {
+      loaded,
+      loadError,
+      formError,
+      adjustError,
+      bulkError,
+      bulkType,
+      bulkRows,
+      savingBulk,
+      deleting,
+      reload,
+      openAddModal,
+      closeAdjust,
+      statusInfo,
+      categoryOptions,
+      unitOptions: UNITS,
+      unitLabel,
+      adjustModes,
+      expiryText,
+      formatRM,
       activeTab,
       loading,
       saving,
@@ -1392,882 +1085,348 @@ export default {
 </script>
 
 <style scoped>
-
-/* 🌟 高端弹窗核心样式 */
-.modal-overlay {
-  position: fixed;
-  top: 0; left: 0; right: 0; bottom: 0;
-  background: rgba(15, 23, 42, 0.6);
-  backdrop-filter: blur(8px); /* 背景模糊，非常高级 */
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 2000;
-  padding: 20px;
+.inv__toolbar {
+  align-items: flex-end;
 }
 
-.modal-window {
-  background: white;
-  border-radius: 24px;
-  width: 100%;
-  max-width: 650px;
-  max-height: 90vh;
-  display: flex;
-  flex-direction: column;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
-  overflow: hidden;
-  animation: modalPop 0.3s ease-out;
+.inv__filter {
+  min-width: 200px;
 }
 
-.modal-window.mini { max-width: 450px; }
-
-@keyframes modalPop {
-  from { opacity: 0; transform: scale(0.95) translateY(20px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
-}
-
-.modal-header {
-  padding: 24px 32px;
-  border-bottom: 1px solid #f1f5f9;
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  background: #f8fafc;
-}
-
-.header-title h3 { font-size: 20px; font-weight: 800; color: #0f172a; margin: 0; }
-.header-title p { font-size: 13px; color: #64748b; margin: 4px 0 0; }
-
-.btn-close-x {
-  background: #e2e8f0;
-  border: none;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  font-size: 20px;
-  cursor: pointer;
-  color: #64748b;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s;
-}
-.btn-close-x:hover { background: #fee2e2; color: #ef4444; }
-
-.modal-body-scroll {
-  padding: 32px;
-  overflow-y: auto;
-  flex: 1;
-}
-
-.modal-body { padding: 32px; }
-
-/* 表单布局 */
-.form-section-title {
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  color: #94a3b8;
-  margin: 24px 0 16px;
-}
-.form-section-title:first-child { margin-top: 0; }
-
-.form-grid {
+.inv__loading {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20px;
-}
-
-.form-group.full { grid-column: span 2; }
-
-.form-group label {
-  display: block;
-  font-size: 13px;
-  font-weight: 600;
-  color: #475569;
-  margin-bottom: 8px;
-}
-
-/* 输入框样式对齐 Add Package */
-.form-input-modern, .form-select-modern, .form-textarea-modern {
-  width: 100%;
-  padding: 12px 16px;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  font-size: 14px;
-  background: #f8fafc;
-  transition: all 0.2s;
-}
-.form-input-modern:focus { border-color: #3b82f6; background: white; outline: none; box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.1); }
-
-/* 类型选择器卡片样式 */
-.type-selection-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.type-card {
-  border: 2px solid #f1f5f9;
+  gap: 10px;
   padding: 16px;
-  border-radius: 16px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  transition: all 0.2s;
 }
-.type-card.active { border-color: #3b82f6; background: #eff6ff; }
-.type-card input { display: none; }
-.type-icon { font-size: 24px; }
-.type-info strong { display: block; font-size: 14px; color: #1e293b; }
-.type-info span { font-size: 11px; color: #64748b; }
 
-/* 库存调整预览卡片 */
-.adjustment-preview-card {
-  background: #0f172a;
-  color: white;
-  padding: 24px;
-  border-radius: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 24px;
-  position: relative;
+.inv__desc {
+  max-width: 260px;
+  font-size: var(--cf-text-xs);
+  overflow-wrap: anywhere;
 }
-.preview-side { display: flex; flex-direction: column; align-items: center; }
-.preview-label { font-size: 10px; text-transform: uppercase; color: #94a3b8; margin-bottom: 4px; }
-.preview-value { font-size: 28px; font-weight: 800; }
-.preview-value.highlight { color: #3b82f6; }
-.preview-arrow { font-size: 20px; opacity: 0.5; }
-.preview-unit { position: absolute; bottom: 8px; right: 16px; font-size: 12px; color: #475569; }
 
-/* 调整类型切换组 */
-.action-toggle-group {
-  display: flex;
-  background: #f1f5f9;
-  padding: 4px;
-  border-radius: 10px;
-  gap: 4px;
-}
-.action-toggle-group button {
-  flex: 1;
-  padding: 8px;
-  border: none;
-  background: transparent;
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  color: #64748b;
-  transition: all 0.2s;
-}
-.action-toggle-group button.active { background: white; color: #3b82f6; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
-
-/* 底部按钮 */
-.modal-footer-modern {
-  padding: 24px 32px;
-  background: #f8fafc;
-  border-top: 1px solid #f1f5f9;
-  display: flex;
+.inv__actions {
+  min-width: 0;
+  flex-direction: row;
+  flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 12px;
 }
-.btn-cancel { padding: 12px 24px; border: none; background: #e2e8f0; color: #475569; border-radius: 12px; font-weight: 600; cursor: pointer; }
-.btn-save { padding: 12px 24px; border: none; background: #0f172a; color: white; border-radius: 12px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
-.btn-save:hover { background: #1e293b; transform: translateY(-1px); }
 
-.large-font { font-size: 24px; font-weight: 700; text-align: center; }
-.input-with-badge { position: relative; }
-.input-unit-badge { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); font-weight: 700; color: #94a3b8; }
-/* Admin Container */
-.admin-container {
+.inv__danger {
+  color: var(--cf-danger);
+}
+
+/* Quick add */
+.quick {
+  margin-top: 24px;
+}
+
+.quick__head {
   display: flex;
-  min-height: 100vh;
-  background-color: #f8fafc;
-  font-family: 'Inter', sans-serif;
-}
-
-.admin-content {
-  flex: 1;
-  margin-left: 260px;
-  padding: 32px;
-  overflow-y: auto;
-}
-
-/* Page Header */
-.page-header {
-  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
   justify-content: space-between;
-  align-items: center;
-  margin-bottom: 32px;
+  gap: 12px;
+  margin-bottom: 16px;
 }
 
-.header-content h1 {
-  font-size: 28px;
-  font-weight: 700;
-  color: #1e293b;
-  margin-bottom: 8px;
-  letter-spacing: -0.5px;
+.quick__title {
+  margin-bottom: 2px;
 }
 
-.subtitle {
-  color: #64748b;
-  font-size: 15px;
+.quick__sub,
+.quick__empty {
+  font-size: var(--cf-text-sm);
 }
 
-/* Base Buttons */
-.btn-primary, .btn-secondary, .btn-danger, .btn-text {
-  display: inline-flex;
-  align-items: center;
+.quick__btns {
+  display: flex;
   gap: 8px;
-  padding: 10px 20px;
-  border-radius: 8px;
-  font-weight: 500;
-  font-size: 14px;
-  transition: all 0.2s;
-  cursor: pointer;
-  border: none;
 }
 
-.btn-primary {
-  background: #3b82f6;
-  color: white;
-  box-shadow: 0 4px 6px -1px rgba(59, 130, 246, 0.2);
+.quick__rows {
+  display: grid;
+  gap: 10px;
 }
 
-.btn-primary:hover {
-  background: #2563eb;
-  transform: translateY(-1px);
-  box-shadow: 0 6px 8px -1px rgba(59, 130, 246, 0.3);
+.quick__row {
+  display: grid;
+  gap: 8px;
+  align-items: end;
+  padding: 10px;
+  border: 1px solid var(--cf-border-soft);
+  border-radius: var(--cf-radius-sm);
 }
 
-.btn-primary:disabled {
-  opacity: 0.7;
-  cursor: not-allowed;
-  transform: none;
+.quick__row--consumable {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 0.8fr) minmax(0, 0.7fr) minmax(0, 1fr) minmax(0, 1.2fr) 40px;
 }
 
-.btn-secondary {
-  background: white;
-  color: #475569;
-  border: 1px solid #e2e8f0;
+.quick__row--equipment {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 2fr) 40px;
 }
 
-.btn-secondary:hover {
-  background: #f8fafc;
-  border-color: #cbd5e1;
-  color: #1e293b;
-}
-
-.btn-danger {
-  background: #ef4444;
-  color: white;
-}
-
-.btn-danger:hover {
-  background: #dc2626;
-}
-
-.btn-text {
-  background: transparent;
-  color: #3b82f6;
-  padding: 8px 12px;
-}
-
-.btn-text:hover {
-  background: #eff6ff;
-}
-
-.btn-icon {
-  background: transparent;
-  border: none;
-  color: #64748b;
-  padding: 6px;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.btn-icon:hover {
-  background: #f1f5f9;
-  color: #3b82f6;
-}
-
-.btn-icon.delete:hover {
-  color: #ef4444;
+.quick__row--error {
+  border-color: #fecaca;
   background: #fef2f2;
 }
 
-/* Stats Grid */
-.stats-grid {
+.quick__cell {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 24px;
-  margin-bottom: 32px;
+  gap: 4px;
+  min-width: 0;
 }
 
-.stat-card {
-  background: white;
-  padding: 24px;
-  border-radius: 16px;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  transition: transform 0.2s;
+.quick__label {
+  color: var(--cf-muted);
+  font-size: var(--cf-text-xs);
+  font-weight: 600;
 }
 
-.stat-card:hover {
-  transform: translateY(-2px);
+.quick__cell .cf-field__control[aria-invalid='true'] {
+  border-color: var(--cf-danger);
 }
 
-.stat-icon {
-  width: 56px;
-  height: 56px;
-  border-radius: 12px;
-  display: flex;
+.quick__remove {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--cf-border);
+  border-radius: var(--cf-radius-sm);
+  background: var(--cf-white);
+  color: var(--cf-muted);
+  cursor: pointer;
 }
 
-.stat-icon.blue { background: #eff6ff; color: #3b82f6; }
-.stat-icon.emerald { background: #ecfdf5; color: #10b981; }
-.stat-icon.amber { background: #fffbeb; color: #f59e0b; }
-.stat-icon.purple { background: #f3e8ff; color: #a855f7; }
+.quick__remove:hover {
+  border-color: var(--cf-danger);
+  color: var(--cf-danger);
+}
 
-.stat-info {
+.quick__remove:focus-visible {
+  outline: none;
+  box-shadow: var(--cf-focus);
+}
+
+.quick__error {
+  grid-column: 1 / -1;
+  color: #991b1b;
+  font-size: var(--cf-text-xs);
+  font-weight: 600;
+}
+
+.quick__alert {
+  margin-top: 12px;
+}
+
+/* Alert cards */
+.alerts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+.alert-card {
+  display: grid;
+  gap: 12px;
+  border-left-width: 4px;
+}
+
+.alert-card--amber {
+  border-left-color: #f59e0b;
+}
+
+.alert-card--red {
+  border-left-color: var(--cf-danger);
+}
+
+.alert-card__top {
   display: flex;
-  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  overflow-wrap: anywhere;
 }
 
-.stat-label {
-  color: #64748b;
-  font-size: 14px;
-  margin-bottom: 4px;
+.alert-card__facts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--cf-text-sm);
 }
 
-.stat-value {
-  color: #1e293b;
-  font-size: 24px;
+.alert-card__facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.alert-card__facts dt {
+  color: var(--cf-muted);
+}
+
+.alert-card__facts dd {
+  margin: 0;
+  color: var(--cf-ink);
   font-weight: 700;
 }
 
-/* Tabs */
-.tabs {
-  display: flex;
-  gap: 2px;
-  background: #e2e8f0;
-  padding: 4px;
-  border-radius: 12px;
-  width: fit-content;
-  margin-bottom: 24px;
+/* Forms */
+.inv-form {
+  display: grid;
+  gap: 16px;
 }
 
-.tab-btn {
-  padding: 10px 24px;
-  border: none;
-  background: transparent;
-  color: #64748b;
-  font-weight: 500;
-  font-size: 14px;
+.inv-form__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.inv-form__types {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.inv-type {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--cf-border);
+  border-radius: var(--cf-radius);
+  color: var(--cf-muted);
   cursor: pointer;
-  border-radius: 10px;
-  transition: all 0.2s;
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
-.tab-btn.active {
-  background: white;
-  color: #3b82f6;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+.inv-type input {
+  position: absolute;
+  opacity: 0;
 }
 
-.badge-count {
-  background: #eff6ff;
-  color: #3b82f6;
-  padding: 2px 8px;
-  border-radius: 99px;
-  font-size: 12px;
-  font-weight: 600;
+.inv-type span {
+  display: grid;
+  gap: 2px;
 }
 
-.tab-btn.active .badge-count {
-  background: #3b82f6;
-  color: white;
+.inv-type strong {
+  color: var(--cf-ink);
+  font-size: var(--cf-text-sm);
 }
 
-/* Content Sections */
-.bulk-entry-card {
-  background: white;
-  border-radius: 16px;
-  padding: 24px;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-  margin-bottom: 32px;
-  border: 1px solid #e2e8f0;
+.inv-type small {
+  font-size: var(--cf-text-xs);
 }
 
-.content-header, .card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 24px;
+.inv-type--on {
+  border-color: var(--cf-green-600);
+  background: var(--cf-green-50);
+  color: var(--cf-green-700);
 }
 
-.content-header h3, .card-header h3 {
-  font-size: 18px;
-  font-weight: 600;
-  color: #1e293b;
+.inv-type:focus-within {
+  box-shadow: var(--cf-focus);
+}
+
+.inv-form__note {
+  margin-top: -6px;
+  font-size: var(--cf-text-sm);
+}
+
+.inv-form__error {
+  flex-basis: 100%;
   margin: 0;
 }
 
-.header-actions-inline {
+.adjust__preview {
   display: flex;
+  align-items: center;
+  justify-content: space-around;
   gap: 12px;
-  align-items: center;
-}
-
-/* Tables */
-.table-container, .bulk-table-container {
-  background: white;
-  border-radius: 12px;
-  border: 1px solid #e2e8f0;
-  overflow: hidden;
-}
-
-.bulk-table-container {
-  max-height: 400px;
-  overflow-y: auto;
-}
-
-.data-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.data-table th {
-  background: #f8fafc;
-  padding: 16px;
-  text-align: left;
-  font-size: 12px;
-  font-weight: 600;
-  color: #64748b;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  border-bottom: 1px solid #e2e8f0;
-  white-space: nowrap;
-}
-
-.data-table td {
-  padding: 16px;
-  border-bottom: 1px solid #f1f5f9;
-  font-size: 14px;
-  color: #334155;
-  vertical-align: middle;
-}
-
-.data-table tr:hover {
-  background: #f8fafc;
-}
-
-.item-cell {
-  display: flex;
-  flex-direction: column;
-}
-
-.item-name {
-  font-weight: 600;
-  color: #1e293b;
-}
-
-.item-sub {
-  font-size: 12px;
-  color: #94a3b8;
-}
-
-.category-pill {
-  background: #f1f5f9;
-  color: #475569;
-  padding: 4px 12px;
-  border-radius: 99px;
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.status-pill {
-  padding: 4px 12px;
-  border-radius: 99px;
-  font-size: 12px;
-  font-weight: 500;
-  display: inline-flex;
-  align-items: center;
-}
-
-/* Green for Active */
-.status-pill.success { background: #ecfdf5; color: #10b981; border: 1px solid #a7f3d0; }
-/* Orange for Low Stock / Expiring */
-.status-pill.warning { background: #fffbeb; color: #d97706; border: 1px solid #fde68a; }
-/* Red for Out of Stock / Expired */
-.status-pill.danger { background: #fef2f2; color: #ef4444; border: 1px solid #fecaca; }
-/* Gray fallback */
-.status-pill.secondary { background: #f1f5f9; color: #64748b; border: 1px solid #e2e8f0; }
-
-.badge-warning-xs {
-  background: #fff7ed;
-  color: #c2410c;
-  font-size: 10px;
-  padding: 2px 6px;
-  border-radius: 4px;
-  border: 1px solid #ffedd5;
-  margin-left: 8px;
-}
-
-/* Forms & Inputs */
-.form-input-sm, .form-select-sm {
-  width: 100%;
-  padding: 8px 12px;
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
-  font-size: 13px;
-  transition: all 0.2s;
-}
-
-.form-input-sm:focus, .form-select-sm:focus {
-  outline: none;
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
-}
-
-.form-input-sm.error, .form-select-sm.error {
-  border-color: #ef4444;
-  background: #fef2f2;
-}
-
-/* Search Filters */
-.table-actions {
-  display: flex;
-  gap: 16px;
-}
-
-.search-box {
-  position: relative;
-  width: 300px;
-}
-
-.search-box svg {
-  position: absolute;
-  left: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: #94a3b8;
-}
-
-.search-box input {
-  width: 100%;
-  padding: 10px 10px 10px 40px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  font-size: 14px;
-}
-
-.filter-select {
-  padding: 10px 16px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  font-size: 14px;
-  color: #475569;
-}
-
-/* Empty & Loading States */
-.empty-state {
+  padding: 14px;
+  border-radius: var(--cf-radius-sm);
+  background: var(--cf-surface);
   text-align: center;
-  padding: 64px;
-  color: #64748b;
 }
 
-.empty-icon {
-  color: #cbd5e1;
-  margin-bottom: 16px;
-}
-
-.loading-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 48px;
-  color: #64748b;
-}
-
-.spinner {
-  width: 32px;
-  height: 32px;
-  border: 3px solid #e2e8f0;
-  border-top-color: #3b82f6;
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-  margin-bottom: 16px;
-}
-
-/* Modal */
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(15, 23, 42, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 50;
-  backdrop-filter: blur(4px);
-}
-
-.modal-content {
-  background: white;
-  border-radius: 20px;
-  width: 90%;
-  max-width: 600px;
-  max-height: 90vh;
-  overflow-y: auto;
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
-}
-
-.modal-header {
-  padding: 24px;
-  border-bottom: 1px solid #e2e8f0;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.modal-body {
-  padding: 24px;
-}
-
-.modal-footer {
-  padding: 24px;
-  border-top: 1px solid #e2e8f0;
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-  background: #f8fafc;
-}
-
-.form-group {
-  margin-bottom: 20px;
-}
-
-.form-group label {
-  display: block;
-  font-size: 14px;
-  font-weight: 500;
-  color: #334155;
-  margin-bottom: 8px;
-}
-
-.form-select, .form-input, .form-textarea {
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  font-size: 14px;
-  transition: all 0.2s;
-}
-
-.form-select:focus, .form-input:focus, .form-textarea:focus {
-  outline: none;
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
-}
-
-.text-sm { font-size: 12px; color: #64748b; margin-top: 4px; }
-
-/* Stock Adjustment Modal */
-.stock-info-card {
-  background: #f8fafc;
-  padding: 20px;
-  border-radius: 12px;
-  margin-bottom: 24px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  border: 1px solid #e2e8f0;
-}
-
-.current-stock strong {
-  display: block;
-  font-size: 24px;
-  color: #3b82f6;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-@media (max-width: 1024px) {
-  .admin-content { margin-left: 0; }
-  .stats-grid { grid-template-columns: repeat(2, 1fr); }
-}
-
-@media (max-width: 640px) {
-  .stats-grid { grid-template-columns: 1fr; }
-  .header-actions { display: none; }
-}
-
-/* 批量表格专用删除按钮 */
-.btn-icon-danger.square {
-  background: #fef2f2;
-  color: #ef4444;
-  border: 1px solid #fecaca;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all 0.2s;
-  padding: 0;
-}
-
-.btn-icon-danger.square:hover {
-  background: #ef4444;
-  color: white;
-  border-color: #ef4444;
-  transform: translateY(-1px);
-  box-shadow: 0 2px 4px rgba(239, 68, 68, 0.2);
-}
-
-/* ================= 🌟 智能警报看板专属高级样式 🌟 ================= */
-.alerts-container-grid {
+.adjust__preview div {
   display: grid;
-  /* 自动响应式：屏幕大时并排多列，屏幕小时自动单列 */
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 20px;
-  margin-top: 16px;
+  gap: 2px;
+  font-size: var(--cf-text-sm);
 }
 
-.modern-alert-card {
-  display: flex;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 16px;
-  overflow: hidden;
-  box-shadow: 0 4px 6px -1px rgba(15, 23, 42, 0.04);
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+.adjust__preview strong {
+  color: var(--cf-ink);
+  font-size: var(--cf-text-lg);
 }
 
-.modern-alert-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 12px 20px -3px rgba(15, 23, 42, 0.08);
+.adjust__preview .adjust__new {
+  color: var(--cf-green-700);
 }
 
-/* 侧边立体颜色条 (橙色和红色) */
-.modern-alert-card.amber .alert-indicator {
-  width: 6px;
-  background: linear-gradient(to bottom, #f59e0b, #d97706);
-}
-.modern-alert-card.red .alert-indicator {
-  width: 6px;
-  background: linear-gradient(to bottom, #ef4444, #dc2626);
+.adjust__modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
 }
 
-.alert-content-wrapper {
-  display: flex;
-  flex: 1;
-  padding: 16px 20px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.alert-main-info {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  flex: 1;
-}
-
-.alert-title-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.item-name {
-  font-size: 15px;
-  font-weight: 700;
-  color: #0f172a;
-}
-
-.category-tag {
-  font-size: 11px;
+.adjust__mode {
+  padding: 10px 8px;
+  border: 1px solid var(--cf-border);
+  border-radius: var(--cf-radius-sm);
+  background: var(--cf-white);
+  color: var(--cf-text);
+  font: inherit;
+  font-size: var(--cf-text-sm);
   font-weight: 600;
-  background: #f1f5f9;
-  color: #64748b;
-  padding: 3px 8px;
-  border-radius: 6px;
-  border: 1px solid #e2e8f0;
-}
-
-.alert-metrics-grid {
-  display: flex;
-  gap: 28px;
-}
-
-.metric-item {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.m-label {
-  font-size: 11px;
-  color: #94a3b8;
-  text-transform: uppercase;
-  font-weight: 700;
-  letter-spacing: 0.5px;
-}
-
-.m-value {
-  font-size: 14px;
-  font-weight: 700;
-  color: #334155;
-}
-
-/* 核心数字颜色高亮 */
-.m-value.critical-amber { color: #d97706; }
-.m-value.critical-red { color: #ef4444; }
-
-/* 快捷操作现代化胶囊按钮 */
-.btn-alert-action {
-  border: none;
-  padding: 8px 16px;
-  border-radius: 10px;
-  font-size: 12px;
-  font-weight: 700;
   cursor: pointer;
-  transition: all 0.2s ease;
-  flex-shrink: 0;
 }
 
-/* Restock 按钮样式 (浅橙底，深橙字) */
-.btn-alert-action.restock {
-  background: #fef3c7;
-  color: #b45309;
-}
-.btn-alert-action.restock:hover {
-  background: #b45309;
-  color: #ffffff;
+.adjust__mode--on {
+  border-color: var(--cf-green-600);
+  background: var(--cf-green-50);
+  color: var(--cf-green-700);
 }
 
-/* Manage/Dispose 按钮样式 (浅红底，深红字) */
-.btn-alert-action.dispose {
-  background: #fee2e2;
-  color: #b91c1c;
+.adjust__mode:focus-visible {
+  outline: none;
+  box-shadow: var(--cf-focus);
 }
-.btn-alert-action.dispose:hover {
-  background: #b91c1c;
-  color: #ffffff;
+
+@media (max-width: 1100px) {
+  .quick__row--consumable,
+  .quick__row--equipment {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .quick__cell--name,
+  .quick__cell--wide {
+    grid-column: 1 / -1;
+  }
+
+  .quick__remove {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+}
+
+@media (max-width: 560px) {
+  .inv-form__row,
+  .inv-form__types,
+  .adjust__modes {
+    grid-template-columns: 1fr;
+  }
+
+  .inv__filter {
+    min-width: 0;
+    width: 100%;
+  }
 }
 </style>
