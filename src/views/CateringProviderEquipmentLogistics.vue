@@ -1,553 +1,299 @@
 <template>
-  <div class="admin-container">
-    <Navbar />
+  <div class="pp-page">
+    <header class="pp-head">
+      <div>
+        <h1 class="pp-title">Logistics</h1>
+        <p class="pp-sub">A pack list per event: which equipment goes out, who took it, and what came back.</p>
+      </div>
+      <div class="pp-actions">
+        <UiButton @click="openCreate"><UiIcon name="plus" :size="16" /> New pack list</UiButton>
+      </div>
+    </header>
 
-    <main class="admin-content">
-      <!-- Header -->
-      <header class="page-header">
-        <div class="header-content">
-          <h1>Equipment Logistics</h1>
-          <p class="subtitle">Track equipment movements, pack lists, and damage reports</p>
+    <UiEmptyState
+      v-if="loadError && !loaded"
+      icon="alert"
+      tone="error"
+      title="We couldn't load your pack lists"
+      :message="loadError"
+    >
+      <UiButton :loading="loading" @click="reload">Retry</UiButton>
+    </UiEmptyState>
+
+    <template v-else>
+      <div class="pp-stats">
+        <div class="pp-stat">
+          <p class="pp-stat__label">Being packed</p>
+          <p class="pp-stat__value">{{ loaded ? packingCount : '–' }}</p>
         </div>
-        <div class="header-actions">
-          <button @click="showCreatePackListModal = true" class="btn-primary">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 5v14M5 12h14"/>
-            </svg>
-            <span>Create Pack List</span>
-          </button>
+        <div class="pp-stat">
+          <p class="pp-stat__label">Out at events</p>
+          <p class="pp-stat__value">{{ loaded ? checkedOutCount : '–' }}</p>
         </div>
-      </header>
-
-      <!-- Stats Grid -->
-      <section class="stats-grid">
-        <div class="stat-card">
-          <div class="stat-icon blue">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
-            </svg>
-          </div>
-          <div class="stat-info">
-            <span class="stat-label">Active Pack Lists</span>
-            <span class="stat-value">{{ activePackLists }}</span>
-          </div>
-        </div>
-
-        <div class="stat-card">
-          <div class="stat-icon purple">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
-              <circle cx="9" cy="7" r="4"/>
-              <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>
-            </svg>
-          </div>
-          <div class="stat-info">
-            <span class="stat-label">Checked Out</span>
-            <span class="stat-value">{{ checkedOutCount }}</span>
-          </div>
-        </div>
-
-        <div class="stat-card">
-          <div class="stat-icon amber">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="10"/>
-              <path d="M12 8v4M12 16h.01"/>
-            </svg>
-          </div>
-          <div class="stat-info">
-            <span class="stat-label">Pending Returns</span>
-            <span class="stat-value">{{ pendingReturnsCount }}</span>
-          </div>
-        </div>
-      </section>
-
-      <!-- Pack Lists Section -->
-      <section class="content-section">
-        <div class="section-header-row">
-          <h3>Pack Lists</h3>
-          <div class="table-actions">
-            <select v-model="filterStatus" @change="loadPackLists" class="filter-select">
-              <option value="">All Statuses</option>
-              <option value="draft">Draft</option>
-              <option value="ready-to-pack">Ready to Pack</option>
-              <option value="packed">Packed</option>
-              <option value="checked-out">Checked Out</option>
-              <option value="on-site">On Site</option>
-              <option value="checked-in">Checked In</option>
-              <option value="completed">Completed</option>
-            </select>
-          </div>
-        </div>
-
-        <div v-if="loading" class="loading-state">
-          <div class="spinner"></div>
-          <p>Loading pack lists...</p>
-        </div>
-
-        <div v-else-if="packLists.length === 0" class="empty-state">
-          <div class="empty-icon">
-             <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
-                <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
-             </svg>
-          </div>
-          <h3>No pack lists found</h3>
-          <p>Create a new pack list to get started</p>
-        </div>
-
-        <div v-else class="table-container">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Event Details</th>
-                <th>Date & Location</th>
-                <th>Equipment</th>
-                <th>Status</th>
-                <th>Timeline</th>
-                <th class="text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="packList in packLists" :key="packList._id">
-                <td>
-                  <div class="item-cell">
-                    <span class="item-name">{{ packList.eventName }}</span>
-                    <span class="item-sub">{{ packList.guestCount }} guests</span>
-                  </div>
-                </td>
-                <td>
-                  <div class="item-cell">
-                     <span class="font-medium">{{ formatDate(packList.eventDate) }}</span>
-                     <span class="item-sub">{{ packList.eventLocation }}</span>
-                  </div>
-                </td>
-                <td>
-                  <span class="badge-neutral">{{ packList.equipment?.length || 0 }} items</span>
-                </td>
-                <td>
-                  <span :class="['status-pill', getStatusClass(packList.status)]">
-                    {{ formatStatus(packList.status) }}
-                  </span>
-                </td>
-                <td>
-                  <div class="timeline-cell">
-                    <div v-if="packList.checkedOutAt" class="timeline-item">
-                       <span class="timeline-label">Out:</span> {{ formatDateTime(packList.checkedOutAt) }}
-                    </div>
-                    <div v-if="packList.checkedInAt" class="timeline-item">
-                       <span class="timeline-label">In:</span> {{ formatDateTime(packList.checkedInAt) }}
-                    </div>
-                    <div v-if="!packList.checkedOutAt && !packList.checkedInAt" class="text-muted">-</div>
-                  </div>
-                </td>
-                <td class="text-right">
-                  <div class="action-buttons">
-                    <button @click="viewPackList(packList)" class="btn-icon" title="View Details">
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-                        <circle cx="12" cy="12" r="3"/>
-                      </svg>
-                    </button>
-                    <button
-                      v-if="packList.status === 'packed' || packList.status === 'ready-to-pack'"
-                      @click="checkOutEquipment(packList)"
-                      class="btn-icon text-blue"
-                      title="Check Out"
-                    >
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M9 11l3 3L22 4"/>
-                        <path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/>
-                      </svg>
-                    </button>
-                    <button
-                      v-if="packList.status === 'checked-out' || packList.status === 'on-site'"
-                      @click="checkInEquipment(packList)"
-                      class="btn-icon text-green"
-                      title="Check In"
-                    >
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M20 6L9 17l-5-5"/>
-                      </svg>
-                    </button>
-                    <button
-                      v-if="['draft', 'ready-to-pack', 'packed'].includes(packList.status)"
-                      @click="editPackList(packList)" 
-                      class="btn-icon"
-                      title="Edit"
-                    >
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/>
-                        <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/>
-                      </svg>
-                    </button>
-                    <button
-                      @click="deletePackList(packList)"
-                      class="btn-icon delete"
-                      title="Delete"
-                      v-if="['draft', 'ready-to-pack', 'packed', 'checked-in', 'completed', 'cancelled'].includes(packList.status)"
-                    >
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/>
-                      </svg>
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </main>
-
-    <!-- Create Pack List Modal -->
-    <div v-if="showCreatePackListModal" class="modal-overlay" @click.self="closeModal">
-      <div class="modal-content large">
-        <div class="modal-header">
-          <h2>{{ editingPackListId ? 'Edit Pack List' : 'Create Pack List' }}</h2>
-          <button @click="closeModal" class="btn-close">&times;</button>
-        </div>
-
-        <div class="modal-body">
-          <div class="modal-section-title">Event Information</div>
-          <div class="form-row">
-            <div class="form-group">
-              <label>Event Name *</label>
-              <input v-model="packListForm.eventName" type="text" class="form-input" required />
-            </div>
-            <div class="form-group">
-              <label>Event Date *</label>
-              <input v-model="packListForm.eventDate" type="date" class="form-input" required />
-            </div>
-          </div>
-
-          <div class="form-row">
-            <div class="form-group">
-              <label>Event Location *</label>
-              <input v-model="packListForm.eventLocation" type="text" class="form-input" required />
-            </div>
-            <div class="form-group">
-              <label>Guest Count *</label>
-              <input v-model.number="packListForm.guestCount" type="number" min="1" class="form-input" required />
-            </div>
-          </div>
-
-          <div class="section-header-row mt-6">
-             <div class="modal-section-title mb-0">Equipment Needed</div>
-             <button @click="addEquipmentItem" type="button" class="btn-text">
-                + Add Equipment
-             </button>
-          </div>
-
-          <div class="equipment-list-container">
-            <div v-if="packListForm.equipment.length === 0" class="empty-state-sm">
-                No equipment added yet
-            </div>
-            <div v-for="(item, index) in packListForm.equipment" :key="index" class="equipment-row">
-              <div class="form-group flex-grow">
-                 <select v-model="item.equipmentId" class="form-select" required>
-                    <option value="">Select equipment...</option>
-                    <option v-for="eq in availableEquipment" :key="eq._id" :value="eq._id">
-                      {{ eq.itemName }} (Available: {{ eq.availableQuantity }})
-                    </option>
-                  </select>
-              </div>
-              <div class="form-group width-100">
-                  <input v-model.number="item.quantity" type="number" min="1" class="form-input" placeholder="Qty" required />
-              </div>
-              <button @click="removeEquipmentItem(index)" type="button" class="btn-icon delete">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M18 6L6 18M6 6l12 12"/>
-                </svg>
-              </button>
-            </div>
-          </div>
-
-          <div class="modal-section-title mt-6">Timeline (Optional)</div>
-          <div class="form-row">
-            <div class="form-group">
-              <label>Packing Deadline</label>
-              <input v-model="packListForm.packingDeadline" type="datetime-local" class="form-input" />
-            </div>
-            <div class="form-group">
-              <label>Transport Time</label>
-              <input v-model="packListForm.transportTime" type="datetime-local" class="form-input" />
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label>Special Instructions</label>
-            <textarea v-model="packListForm.specialInstructions" rows="3" class="form-textarea"></textarea>
-          </div>
-        </div>
-
-        <div class="modal-footer">
-          <button @click="closeModal" class="btn-secondary">Cancel</button>
-          <button @click="savePackList" class="btn-primary" :disabled="saving">
-            {{ saving ? 'Saving...' : (editingPackListId ? 'Save Changes' : 'Create Pack List') }}
-          </button>
+        <div class="pp-stat">
+          <p class="pp-stat__label">Late returns</p>
+          <p class="pp-stat__value">{{ loaded ? pendingReturnsCount : '–' }}</p>
+          <p class="pp-stat__hint">Still out a day after the event</p>
         </div>
       </div>
-    </div>
 
-    <!-- View Pack List Modal -->
-    <div v-if="viewingPackList" class="modal-overlay" @click.self="viewingPackList = null">
-      <div class="modal-content large">
-        <div class="modal-header">
-          <h2>{{ viewingPackList.eventName }}</h2>
-          <button @click="viewingPackList = null" class="btn-close">&times;</button>
-        </div>
+      <UiTabs v-model="tab" :tabs="tabs" label="Pack list status" />
 
-        <div class="modal-body">
-          <div class="detail-grid-container">
-            <div class="detail-section">
-              <h3>Event Information</h3>
-              <div class="detail-rows">
-                <div class="detail-row">
-                  <span class="label">Date:</span>
-                  <span class="value">{{ formatDate(viewingPackList.eventDate) }}</span>
-                </div>
-                <div class="detail-row">
-                  <span class="label">Location:</span>
-                  <span class="value">{{ viewingPackList.eventLocation }}</span>
-                </div>
-                <div class="detail-row">
-                  <span class="label">Guests:</span>
-                  <span class="value">{{ viewingPackList.guestCount }}</span>
-                </div>
-                <div class="detail-row">
-                  <span class="label">Status:</span>
-                  <span :class="['status-pill', getStatusClass(viewingPackList.status)]">
-                    {{ formatStatus(viewingPackList.status) }}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div class="detail-section full-width">
-              <h3>Equipment List</h3>
-              <div class="table-container border-visible">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Item</th>
-                    <th>Quantity</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="item in viewingPackList.equipment" :key="item._id">
-                    <td>{{ item.equipmentId?.itemName || 'N/A' }}</td>
-                    <td>{{ item.quantity }}</td>
-                    <td>
-                      <span :class="['status-pill', getEquipmentStatusClass(item.status || 'checked-out')]">
-                        {{ item.status || 'Standard' }}
-                      </span>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-              </div>
-            </div>
-
-            <div v-if="viewingPackList.checkedOutBy" class="detail-section">
-              <h3>Check-Out Details</h3>
-              <div class="detail-rows">
-                <div class="detail-row">
-                  <span class="label">Checked Out At:</span>
-                  <span class="value">{{ formatDateTime(viewingPackList.checkedOutAt) }}</span>
-                </div>
-                <div class="detail-row">
-                  <span class="label">Checked Out By:</span>
-                  <span class="value">{{ viewingPackList.checkedOutBy.name }}</span>
-                </div>
-                <div v-if="viewingPackList.checkoutNotes" class="detail-block">
-                  <span class="label">Notes:</span>
-                  <p class="value-block">{{ viewingPackList.checkoutNotes }}</p>
-                </div>
-              </div>
-            </div>
-
-            <div v-if="viewingPackList.checkedInBy" class="detail-section">
-              <h3>Check-In Details</h3>
-              <div class="detail-rows">
-                <div class="detail-row">
-                  <span class="label">Checked In At:</span>
-                  <span class="value">{{ formatDateTime(viewingPackList.checkedInAt) }}</span>
-                </div>
-                <div class="detail-row">
-                  <span class="label">Checked In By:</span>
-                  <span class="value">{{ viewingPackList.checkedInBy.name }}</span>
-                </div>
-                <div v-if="viewingPackList.checkinNotes" class="detail-block">
-                   <span class="label">Notes:</span>
-                   <p class="value-block">{{ viewingPackList.checkinNotes }}</p>
-                </div>
-              </div>
-            </div>
-
-            <div v-if="viewingPackList.damageReport && viewingPackList.damageReport.hasDamage" class="detail-section full-width damage-section">
-              <h3>Damage/Loss Report</h3>
-              <div v-for="(item, index) in viewingPackList.damageReport.items" :key="index" class="damage-item-card">
-                <div class="damage-header">
-                  <strong>{{ item.equipmentName }}</strong>
-                  <span :class="['status-pill', item.issueType === 'lost' ? 'out' : 'low']">
-                    {{ item.issueType }}
-                  </span>
-                </div>
-                <div class="damage-details">
-                   <p>Quantity: {{ item.quantity }}</p>
-                   <p>Cost: RM {{ item.estimatedCost?.toFixed(2) || '0.00' }}</p>
-                </div>
-                <p class="damage-desc">"{{ item.description }}"</p>
-              </div>
-              <div class="damage-summary">
-                <div class="summary-line"><span>Damage Charges:</span> <span>RM {{ viewingPackList.damageCharges?.toFixed(2) || '0.00' }}</span></div>
-                <div class="summary-line"><span>Loss Charges:</span> <span>RM {{ viewingPackList.lossCharges?.toFixed(2) || '0.00' }}</span></div>
-                <div class="summary-line total"><span>Grand Total:</span> <span>RM {{ ((viewingPackList.damageCharges || 0) + (viewingPackList.lossCharges || 0)).toFixed(2) }}</span></div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="modal-footer">
-          <button @click="viewingPackList = null" class="btn-secondary">Close</button>
-        </div>
+      <div v-if="!loaded" class="pp-table-card log__loading">
+        <UiSkeleton v-for="n in 3" :key="n" height="56px" />
       </div>
-    </div>
 
-    <!-- Check Out Modal -->
-    <div v-if="checkingOutPackList" class="modal-overlay" @click.self="checkingOutPackList = null">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h2>Check Out Equipment</h2>
-          <button @click="checkingOutPackList = null" class="btn-close">&times;</button>
-        </div>
+      <UiEmptyState
+        v-else-if="!visibleLists.length"
+        icon="truck"
+        :title="emptyText.title"
+        :message="emptyText.message"
+      >
+        <UiButton v-if="tab === 'packing' || tab === 'all'" @click="openCreate"><UiIcon name="plus" :size="16" /> New pack list</UiButton>
+      </UiEmptyState>
 
-        <div class="modal-body">
-          <div class="info-alert mb-6">
-             <strong>Event:</strong> {{ checkingOutPackList.eventName }}<br>
-             <strong>Equipment Count:</strong> {{ checkingOutPackList.equipment?.length || 0 }} items
-          </div>
-
-          <div class="form-group">
-            <label>Checked Out By (Name) *</label>
-            <input v-model="checkoutForm.checkedOutBy.name" type="text" class="form-input" required />
-          </div>
-
-          <div class="form-group">
-            <label>Notes</label>
-            <textarea v-model="checkoutForm.checkoutNotes" rows="3" class="form-textarea"
-              placeholder="Any special notes for this check-out..."></textarea>
-          </div>
-        </div>
-
-        <div class="modal-footer">
-          <button @click="checkingOutPackList = null" class="btn-secondary">Cancel</button>
-          <button @click="confirmCheckOut" class="btn-primary" :disabled="saving">
-            {{ saving ? 'Processing...' : 'Confirm Check-Out' }}
-          </button>
-        </div>
+      <div v-else class="pp-table-card">
+        <table class="pp-table">
+          <thead>
+            <tr>
+              <th scope="col">Event</th>
+              <th scope="col">Date &amp; place</th>
+              <th scope="col">Equipment</th>
+              <th scope="col">Status</th>
+              <th scope="col">Out / back</th>
+              <th scope="col"><span class="cf-sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="packList in visibleLists" :key="packList._id">
+              <td data-label="Event">
+                <div>
+                  <p class="pp-strong">{{ packList.eventName }}</p>
+                  <p class="pp-muted">{{ packList.guestCount || '—' }} guests</p>
+                </div>
+              </td>
+              <td data-label="Date & place">
+                <div>
+                  <p class="pp-nowrap">{{ formatDate(packList.eventDate) }}</p>
+                  <p class="pp-muted log__place">{{ packList.eventLocation || '—' }}</p>
+                </div>
+              </td>
+              <td data-label="Equipment" class="pp-nowrap">{{ lineCount(packList) }}</td>
+              <td data-label="Status"><UiBadge :tone="statusInfo(packList.status).tone">{{ statusInfo(packList.status).label }}</UiBadge></td>
+              <td data-label="Out / back">
+                <div class="log__times">
+                  <span v-if="packList.checkedOutAt">Out {{ formatDateTime(packList.checkedOutAt) }}</span>
+                  <span v-if="packList.checkedInAt">Back {{ formatDateTime(packList.checkedInAt) }}</span>
+                  <span v-if="!packList.checkedOutAt && !packList.checkedInAt" class="pp-muted">—</span>
+                </div>
+              </td>
+              <td data-label="">
+                <div class="pp-row-actions">
+                  <UiButton v-if="isPackable(packList)" size="sm" @click="checkOutEquipment(packList)">Check out</UiButton>
+                  <UiButton v-if="isOut(packList)" size="sm" @click="checkInEquipment(packList)">Check in</UiButton>
+                  <UiButton size="sm" variant="ghost" @click="viewPackList(packList)">Details</UiButton>
+                  <UiButton v-if="isPackable(packList)" size="sm" variant="ghost" @click="editPackList(packList)">Edit</UiButton>
+                  <UiButton v-if="canDelete(packList)" size="sm" variant="ghost" class="log__danger" :loading="deleting[packList._id]" @click="deletePackList(packList)">Delete</UiButton>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
-    </div>
+    </template>
 
-    <!-- Check In Modal -->
-    <div v-if="checkingInPackList" class="modal-overlay" @click.self="checkingInPackList = null">
-      <div class="modal-content large">
-        <div class="modal-header">
-          <h2>Check In Equipment</h2>
-          <button @click="checkingInPackList = null" class="btn-close">&times;</button>
+    <!-- Create / edit -->
+    <UiModal :open="showCreatePackListModal" :title="editingPackListId ? 'Edit pack list' : 'New pack list'" width="720px" @close="closeModal">
+      <form id="packListForm" class="log-form" novalidate @submit.prevent="savePackList">
+        <div class="log-form__row">
+          <UiInput v-model="packListForm.eventName" label="Event name" placeholder="e.g. Aisyah's wedding" />
+          <UiInput v-model="packListForm.eventDate" type="date" label="Event date" />
         </div>
+        <div class="log-form__row">
+          <UiInput v-model="packListForm.eventLocation" label="Location" placeholder="Hall or address" />
+          <UiInput v-model.number="packListForm.guestCount" type="number" min="1" label="Guests" />
+        </div>
+        <UiSelect v-model="packListForm.status" label="Packing status" :options="packableOptions" hint="Check-out is possible at any of these stages." />
 
-        <div class="modal-body">
-           <div class="info-alert mb-6">
-            <strong>Event:</strong> {{ checkingInPackList.eventName }}<br>
-            <strong>Checked Out:</strong> {{ formatDateTime(checkingInPackList.checkedOutAt) }}
-          </div>
-
-          <div class="modal-section-title">Check-In Details</div>
-          <div class="form-group">
-            <label>Checked In By (Name) *</label>
-            <input v-model="checkinForm.checkedInBy.name" type="text" class="form-input" required />
-          </div>
-
-          <div class="form-group">
-            <label>Notes</label>
-            <textarea v-model="checkinForm.checkinNotes" rows="3" class="form-textarea"
-              placeholder="Condition of returned equipment..."></textarea>
-          </div>
-
-          <div class="modal-section-title mt-6">Damage/Loss Report</div>
-          <div class="form-group">
-            <label class="checkbox-label">
-              <input type="checkbox" v-model="checkinForm.damageReport.hasDamage" />
-              <span>Report damaged or lost equipment</span>
+        <fieldset class="log-form__group">
+          <legend>Equipment to take</legend>
+          <p v-if="!packListForm.equipment.length" class="pp-muted log-form__empty">Nothing added yet.</p>
+          <div v-for="(item, index) in packListForm.equipment" :key="index" class="log-line">
+            <label class="log-line__item">
+              <span class="cf-sr-only">Equipment {{ index + 1 }}</span>
+              <select v-model="item.equipmentId" class="cf-field__control">
+                <option value="">Choose equipment…</option>
+                <option v-for="eq in equipmentChoices" :key="eq._id" :value="eq._id">{{ eq.itemName }} ({{ eq.availableQuantity }} available)</option>
+              </select>
             </label>
+            <label class="log-line__qty">
+              <span class="cf-sr-only">Quantity {{ index + 1 }}</span>
+              <input v-model.number="item.quantity" type="number" min="1" step="1" class="cf-field__control" />
+            </label>
+            <button type="button" class="log-line__remove" :aria-label="`Remove equipment ${index + 1}`" @click="removeEquipmentItem(index)"><UiIcon name="x" :size="16" /></button>
           </div>
+          <div>
+            <UiButton size="sm" variant="secondary" :disabled="!equipmentChoices.length" @click="addEquipmentItem"><UiIcon name="plus" :size="14" /> Add equipment</UiButton>
+            <p v-if="!equipmentChoices.length" class="pp-muted log-form__empty">No equipment available. Add some under Inventory first.</p>
+          </div>
+        </fieldset>
 
-          <div v-if="checkinForm.damageReport.hasDamage" class="damage-form-container">
-            <button @click="addDamageItem" type="button" class="btn-text mb-4">
-              + Add Damage/Loss Item
-            </button>
+        <div class="log-form__row">
+          <UiInput v-model="packListForm.packingDeadline" type="datetime-local" label="Pack by (optional)" />
+          <UiInput v-model="packListForm.transportTime" type="datetime-local" label="Leave at (optional)" />
+        </div>
+        <UiTextarea v-model="packListForm.specialInstructions" label="Instructions (optional)" :rows="3" />
+      </form>
+      <template #footer>
+        <p v-if="formError" class="cf-alert cf-alert--error log-form__error" role="alert">{{ formError }}</p>
+        <UiButton variant="secondary" @click="closeModal">Cancel</UiButton>
+        <UiButton type="submit" form="packListForm" :loading="saving">{{ editingPackListId ? 'Save changes' : 'Create pack list' }}</UiButton>
+      </template>
+    </UiModal>
 
-            <div v-for="(item, index) in checkinForm.damageReport.items" :key="index" class="damage-form-row">
-               <div class="row-header">
-                 <span>Item #{{ index + 1 }}</span>
-                 <button @click="removeDamageItem(index)" type="button" class="btn-text text-danger">Remove</button>
-               </div>
-              <div class="form-row">
-                <div class="form-group flex-grow">
-                  <label>Equipment *</label>
-                  <select v-model="item.equipmentId" @change="updateEquipmentName(item)" class="form-select" required>
-                    <option value="">Select equipment...</option>
-                    <option v-for="eq in checkingInPackList.equipment" :key="eq.equipmentId._id" :value="eq.equipmentId._id">
-                      {{ eq.equipmentId.itemName }}
-                    </option>
-                  </select>
-                </div>
-                <div class="form-group">
-                  <label>Issue Type *</label>
-                  <select v-model="item.issueType" class="form-select" required>
-                    <option value="damaged">Damaged</option>
-                    <option value="broken">Broken</option>
-                    <option value="lost">Lost</option>
-                  </select>
-                </div>
-                <div class="form-group width-100">
-                  <label>Qty *</label>
-                  <input v-model.number="item.quantity" type="number" min="1" class="form-input" required />
-                </div>
-              </div>
+    <!-- Details -->
+    <UiModal :open="Boolean(viewingPackList)" :title="viewingPackList ? viewingPackList.eventName : ''" width="720px" @close="viewingPackList = null">
+      <template v-if="viewingPackList">
+        <div class="log-view__status">
+          <UiBadge :tone="statusInfo(viewingPackList.status).tone">{{ statusInfo(viewingPackList.status).label }}</UiBadge>
+        </div>
+        <dl class="pp-details">
+          <div><dt>Date</dt><dd>{{ formatDate(viewingPackList.eventDate) }}</dd></div>
+          <div><dt>Location</dt><dd>{{ viewingPackList.eventLocation || '—' }}</dd></div>
+          <div><dt>Guests</dt><dd>{{ viewingPackList.guestCount || '—' }}</dd></div>
+          <div v-if="viewingPackList.packingDeadline"><dt>Pack by</dt><dd>{{ formatDateTime(viewingPackList.packingDeadline) }}</dd></div>
+          <div v-if="viewingPackList.transportTime"><dt>Leave at</dt><dd>{{ formatDateTime(viewingPackList.transportTime) }}</dd></div>
+        </dl>
+        <p v-if="viewingPackList.specialInstructions" class="log-view__text">{{ viewingPackList.specialInstructions }}</p>
 
-              <div class="form-group">
-                <label>Description *</label>
-                <textarea v-model="item.description" rows="2" class="form-textarea" required
-                  placeholder="Describe the damage or circumstances of loss..."></textarea>
-              </div>
+        <h3 class="log-view__heading">Equipment</h3>
+        <ul class="log-view__lines">
+          <li v-for="item in viewingPackList.equipment" :key="item._id">
+            <span>{{ item.equipmentId?.itemName || 'Item removed' }}</span>
+            <span class="pp-muted">× {{ item.quantity }}</span>
+          </li>
+        </ul>
 
-              <div class="form-group">
-                <label>Estimated Replacement Cost (RM) *</label>
-                <input v-model.number="item.estimatedCost" type="number" min="0" step="0.01" class="form-input" required />
-              </div>
+        <div v-if="viewingPackList.checkedOutBy || viewingPackList.checkedInBy" class="log-view__grid">
+          <section v-if="viewingPackList.checkedOutBy" class="log-view__box">
+            <h3 class="log-view__heading">Checked out</h3>
+            <p>{{ viewingPackList.checkedOutBy.name }} · {{ formatDateTime(viewingPackList.checkedOutAt) }}</p>
+            <p v-if="viewingPackList.checkoutNotes" class="log-view__text">{{ viewingPackList.checkoutNotes }}</p>
+          </section>
+          <section v-if="viewingPackList.checkedInBy" class="log-view__box">
+            <h3 class="log-view__heading">Checked in</h3>
+            <p>{{ viewingPackList.checkedInBy.name }} · {{ formatDateTime(viewingPackList.checkedInAt) }}</p>
+            <p v-if="viewingPackList.checkinNotes" class="log-view__text">{{ viewingPackList.checkinNotes }}</p>
+          </section>
+        </div>
+
+        <section v-if="viewingPackList.damageReport && viewingPackList.damageReport.hasDamage" class="log-view__damage">
+          <h3 class="log-view__heading">Damage and losses</h3>
+          <div v-for="(item, index) in viewingPackList.damageReport.items" :key="index" class="log-damage">
+            <div class="log-damage__top">
+              <strong>{{ item.equipmentName }}</strong>
+              <UiBadge :tone="item.issueType === 'lost' ? 'red' : 'amber'">{{ issueLabel(item.issueType) }}</UiBadge>
             </div>
+            <p class="pp-muted">{{ item.quantity }} × · est. {{ formatRM(item.estimatedCost || 0) }}</p>
+            <p class="log-view__text">{{ item.description }}</p>
           </div>
-        </div>
+          <dl class="pp-details log-damage__sum">
+            <div><dt>Damage charges</dt><dd>{{ formatRM(viewingPackList.damageCharges || 0) }}</dd></div>
+            <div><dt>Loss charges</dt><dd>{{ formatRM(viewingPackList.lossCharges || 0) }}</dd></div>
+            <div><dt>Total</dt><dd>{{ formatRM((viewingPackList.damageCharges || 0) + (viewingPackList.lossCharges || 0)) }}</dd></div>
+          </dl>
+        </section>
+      </template>
+      <template #footer>
+        <UiButton variant="secondary" @click="viewingPackList = null">Close</UiButton>
+      </template>
+    </UiModal>
 
-        <div class="modal-footer">
-          <button @click="checkingInPackList = null" class="btn-secondary">Cancel</button>
-          <button @click="confirmCheckIn" class="btn-primary" :disabled="saving">
-            {{ saving ? 'Processing...' : 'Confirm Check-In' }}
-          </button>
+    <!-- Check out -->
+    <UiModal :open="Boolean(checkingOutPackList)" title="Check out equipment" width="480px" @close="closeCheckOut">
+      <form v-if="checkingOutPackList" id="checkoutForm" class="log-form" novalidate @submit.prevent="confirmCheckOut">
+        <div class="log-summary">
+          <p class="pp-strong">{{ checkingOutPackList.eventName }}</p>
+          <p class="pp-muted">{{ formatDate(checkingOutPackList.eventDate) }} · {{ lineCount(checkingOutPackList) }}</p>
         </div>
-      </div>
-    </div>
+        <UiInput v-model="checkoutForm.checkedOutBy.name" label="Taken by" placeholder="Name of the person loading the van" />
+        <UiTextarea v-model="checkoutForm.checkoutNotes" label="Notes (optional)" :rows="3" />
+      </form>
+      <template #footer>
+        <p v-if="checkoutError" class="cf-alert cf-alert--error log-form__error" role="alert">{{ checkoutError }}</p>
+        <UiButton variant="secondary" @click="closeCheckOut">Cancel</UiButton>
+        <UiButton type="submit" form="checkoutForm" :loading="saving">Check out</UiButton>
+      </template>
+    </UiModal>
+
+    <!-- Check in -->
+    <UiModal :open="Boolean(checkingInPackList)" title="Check in equipment" width="640px" @close="closeCheckIn">
+      <form v-if="checkingInPackList" id="checkinForm" class="log-form" novalidate @submit.prevent="confirmCheckIn">
+        <div class="log-summary">
+          <p class="pp-strong">{{ checkingInPackList.eventName }}</p>
+          <p class="pp-muted">Out since {{ formatDateTime(checkingInPackList.checkedOutAt) }} · {{ lineCount(checkingInPackList) }}</p>
+        </div>
+        <UiInput v-model="checkinForm.checkedInBy.name" label="Returned by" />
+        <UiTextarea v-model="checkinForm.checkinNotes" label="Notes (optional)" :rows="2" placeholder="Condition of what came back" />
+
+        <label class="log-check">
+          <input v-model="checkinForm.damageReport.hasDamage" type="checkbox" />
+          Something came back damaged or went missing
+        </label>
+
+        <template v-if="checkinForm.damageReport.hasDamage">
+          <div v-for="(item, index) in checkinForm.damageReport.items" :key="index" class="log-damage-form">
+            <div class="log-damage-form__head">
+              <span class="pp-strong">Item {{ index + 1 }}</span>
+              <UiButton size="sm" variant="ghost" class="log__danger" @click="removeDamageItem(index)">Remove</UiButton>
+            </div>
+            <div class="log-form__row log-form__row--3">
+              <label class="cf-field">
+                <span class="cf-field__label">Equipment</span>
+                <select v-model="item.equipmentId" class="cf-field__control" @change="updateEquipmentName(item)">
+                  <option value="">Choose…</option>
+                  <option v-for="eq in checkInChoices" :key="eq._id" :value="eq._id">{{ eq.itemName }}</option>
+                </select>
+              </label>
+              <UiSelect v-model="item.issueType" label="What happened" :options="issueOptions" />
+              <UiInput v-model.number="item.quantity" type="number" min="1" step="1" label="How many" />
+            </div>
+            <UiTextarea v-model="item.description" label="Description" :rows="2" placeholder="What happened to it" />
+            <UiInput v-model.number="item.estimatedCost" type="number" min="0" step="0.01" label="Estimated replacement cost (RM)" />
+          </div>
+          <div>
+            <UiButton size="sm" variant="secondary" @click="addDamageItem"><UiIcon name="plus" :size="14" /> Add a damaged or lost item</UiButton>
+          </div>
+        </template>
+      </form>
+      <template #footer>
+        <p v-if="checkinError" class="cf-alert cf-alert--error log-form__error" role="alert">{{ checkinError }}</p>
+        <UiButton variant="secondary" @click="closeCheckIn">Cancel</UiButton>
+        <UiButton type="submit" form="checkinForm" :loading="saving">Check in</UiButton>
+      </template>
+    </UiModal>
   </div>
 </template>
 
 <script>
 import { ref, computed, onMounted } from 'vue';
 import api from '@/services/api';
-import Navbar from '@/components/Navbar.vue';
+import { useToastStore } from '@/stores/toast';
+import { useConfirmStore } from '@/stores/confirm.js';
+import { formatDate, formatRM } from '@/utils/format.js';
+import UiBadge from '@/components/ui/UiBadge.vue';
+import UiButton from '@/components/ui/UiButton.vue';
+import UiEmptyState from '@/components/ui/UiEmptyState.vue';
+import UiIcon from '@/components/ui/UiIcon.vue';
+import UiInput from '@/components/ui/UiInput.vue';
+import UiModal from '@/components/ui/UiModal.vue';
+import UiSelect from '@/components/ui/UiSelect.vue';
+import UiSkeleton from '@/components/ui/UiSkeleton.vue';
+import UiTabs from '@/components/ui/UiTabs.vue';
+import UiTextarea from '@/components/ui/UiTextarea.vue';
 
 const errorMessage = (error, fallback) => error?.response?.data?.message || fallback;
+const idOf = value => String(value?._id || value || '');
 
 // Converts a stored date to the value format of <input type="date"> / "datetime-local"
 const toInputDate = (value, withTime = false) => {
@@ -558,18 +304,71 @@ const toInputDate = (value, withTime = false) => {
   return withTime ? local.slice(0, 16) : local.slice(0, 10);
 };
 
+// Check-out is allowed from any of these (matches the API's PACKABLE_STATUSES)
+const PACKABLE = ['draft', 'ready-to-pack', 'packed'];
+const OUT = ['checked-out', 'in-transit', 'on-site'];
+const DELETABLE = [...PACKABLE, 'checked-in', 'completed', 'cancelled'];
+
+const STATUS = {
+  draft: { label: 'Draft', tone: 'gray' },
+  'ready-to-pack': { label: 'Ready to pack', tone: 'amber' },
+  packed: { label: 'Packed', tone: 'blue' },
+  'checked-out': { label: 'Out at event', tone: 'blue' },
+  'in-transit': { label: 'On the way', tone: 'blue' },
+  'on-site': { label: 'On site', tone: 'blue' },
+  'checked-in': { label: 'Returned', tone: 'green' },
+  completed: { label: 'Completed', tone: 'green' },
+  cancelled: { label: 'Cancelled', tone: 'red' }
+};
+const ISSUES = [
+  { value: 'damaged', label: 'Damaged' },
+  { value: 'broken', label: 'Broken' },
+  { value: 'lost', label: 'Lost' }
+];
+const TABS = [
+  { value: 'packing', label: 'Packing', match: p => PACKABLE.includes(p.status) },
+  { value: 'out', label: 'Out at events', match: p => OUT.includes(p.status) },
+  { value: 'done', label: 'Returned', match: p => ['checked-in', 'completed', 'cancelled'].includes(p.status) },
+  { value: 'all', label: 'All', match: () => true }
+];
+const EMPTY = {
+  packing: { title: 'Nothing being packed', message: 'Create a pack list for your next event to plan the equipment it needs.' },
+  out: { title: 'No equipment out', message: 'Pack lists you check out appear here until they come back.' },
+  done: { title: 'Nothing returned yet', message: 'Pack lists you check back in are kept here.' },
+  all: { title: 'No pack lists yet', message: 'A pack list tracks the equipment you take to an event and bring back.' }
+};
+
+const emptyForm = () => ({
+  eventName: '',
+  eventDate: '',
+  eventLocation: '',
+  guestCount: 1,
+  status: 'draft',
+  equipment: [],
+  packingDeadline: '',
+  transportTime: '',
+  specialInstructions: ''
+});
+
 export default {
   name: 'CateringProviderEquipmentLogistics',
-  components: {
-    Navbar
-  },
+  components: { UiBadge, UiButton, UiEmptyState, UiIcon, UiInput, UiModal, UiSelect, UiSkeleton, UiTabs, UiTextarea },
   setup() {
+    const toast = useToastStore();
+    const confirmStore = useConfirmStore();
+
     const loading = ref(false);
+    const loaded = ref(false);
+    const loadError = ref('');
     const saving = ref(false);
-    const filterStatus = ref('');
+    const tab = ref('packing');
+    const formError = ref('');
+    const checkoutError = ref('');
+    const checkinError = ref('');
+    const deleting = ref({});
 
     const packLists = ref([]);
-    const availableEquipment = ref([]);
+    const allEquipment = ref([]);
 
     const showCreatePackListModal = ref(false);
     const editingPackListId = ref(null);
@@ -577,16 +376,7 @@ export default {
     const checkingOutPackList = ref(null);
     const checkingInPackList = ref(null);
 
-    const packListForm = ref({
-      eventName: '',
-      eventDate: '',
-      eventLocation: '',
-      guestCount: 1,
-      equipment: [],
-      packingDeadline: '',
-      transportTime: '',
-      specialInstructions: ''
-    });
+    const packListForm = ref(emptyForm());
 
     const checkoutForm = ref({
       checkedOutBy: { name: '' },
@@ -602,43 +392,49 @@ export default {
       }
     });
 
-    const activePackLists = computed(() => {
-      return packLists.value.filter(p =>
-        ['ready-to-pack', 'packed', 'checked-out', 'on-site'].includes(p.status)
-      ).length;
-    });
+    const isPackable = p => PACKABLE.includes(p.status);
+    const isOut = p => OUT.includes(p.status);
+    const canDelete = p => DELETABLE.includes(p.status);
 
-    const checkedOutCount = computed(() => {
-      return packLists.value.filter(p =>
-        ['checked-out', 'on-site'].includes(p.status)
-      ).length;
-    });
-
+    const packingCount = computed(() => packLists.value.filter(isPackable).length);
+    const checkedOutCount = computed(() => packLists.value.filter(isOut).length);
     const pendingReturnsCount = computed(() => {
       const now = new Date();
-      return packLists.value.filter(p => {
-        if (p.status === 'checked-out' || p.status === 'on-site') {
-          const eventDate = new Date(p.eventDate);
-          // Consider pending if event was more than 1 day ago
-          return (now - eventDate) > (24 * 60 * 60 * 1000);
-        }
-        return false;
-      }).length;
+      // Still out more than a day after the event
+      return packLists.value.filter(p => isOut(p) && (now - new Date(p.eventDate)) > 24 * 60 * 60 * 1000).length;
     });
+
+    const tabs = computed(() => TABS.map(t => ({ value: t.value, label: t.label, count: packLists.value.filter(t.match).length })));
+    const visibleLists = computed(() => {
+      const match = TABS.find(t => t.value === tab.value)?.match || (() => true);
+      return packLists.value
+        .filter(match)
+        .slice()
+        .sort((a, b) => new Date(a.eventDate) - new Date(b.eventDate));
+    });
+    const emptyText = computed(() => EMPTY[tab.value]);
+
+    // Equipment with stock to spare, plus anything already on the list being edited.
+    const equipmentChoices = computed(() => {
+      const chosen = new Set(packListForm.value.equipment.map(line => idOf(line.equipmentId)));
+      return allEquipment.value.filter(eq => eq.availableQuantity > 0 || chosen.has(idOf(eq)));
+    });
+    const checkInChoices = computed(() => (checkingInPackList.value?.equipment || []).map(line => ({
+      _id: idOf(line.equipmentId),
+      itemName: line.equipmentId?.itemName || 'Item removed'
+    })));
 
     const loadPackLists = async () => {
       loading.value = true;
       try {
-        const params = {};
-        if (filterStatus.value) params.status = filterStatus.value;
-
-        const response = await api.get('/inventory/pack-lists', {
-          params
-        });
-
+        const response = await api.get('/inventory/pack-lists');
         packLists.value = response.data;
+        loadError.value = '';
+        loaded.value = true;
       } catch (error) {
         console.error('Error loading pack lists:', error);
+        loadError.value = errorMessage(error, 'Check your connection and try again.');
+        if (loaded.value) toast.show("We couldn't refresh your pack lists.", 'error');
       } finally {
         loading.value = false;
       }
@@ -649,50 +445,59 @@ export default {
         const response = await api.get('/inventory/items', {
           params: { itemType: 'equipment' }
         });
-
-        availableEquipment.value = response.data.filter(eq => eq.availableQuantity > 0);
+        allEquipment.value = response.data.filter(eq => eq.itemType === 'equipment');
       } catch (error) {
         console.error('Error loading equipment:', error);
       }
     };
 
+    const refreshAll = () => Promise.all([loadPackLists(), loadAvailableEquipment()]);
+    const reload = () => refreshAll();
+
     const addEquipmentItem = () => {
-      packListForm.value.equipment.push({
-        equipmentId: '',
-        quantity: 1
-      });
+      packListForm.value.equipment.push({ equipmentId: '', quantity: 1 });
     };
 
     const removeEquipmentItem = (index) => {
       packListForm.value.equipment.splice(index, 1);
     };
 
+    const openCreate = () => {
+      closeModal();
+      showCreatePackListModal.value = true;
+    };
+
     const savePackList = async () => {
-      if (!packListForm.value.eventName || !packListForm.value.eventDate ||
-          !packListForm.value.eventLocation || packListForm.value.equipment.length === 0) {
-        alert('Please fill in all required fields and add at least one equipment item');
+      if (saving.value) return;
+      formError.value = '';
+      const form = packListForm.value;
+      if (!String(form.eventName || '').trim() || !form.eventDate || !String(form.eventLocation || '').trim()) {
+        formError.value = 'Fill in the event name, date and location.';
         return;
       }
-
-      if (packListForm.value.equipment.some(item => !item.equipmentId || !Number.isInteger(item.quantity) || item.quantity < 1)) {
-        alert('Please select the equipment and enter a whole-number quantity of at least 1 for every line');
+      if (!form.equipment.length) {
+        formError.value = 'Add at least one piece of equipment.';
+        return;
+      }
+      if (form.equipment.some(item => !item.equipmentId || !Number.isInteger(item.quantity) || item.quantity < 1)) {
+        formError.value = 'Choose the equipment and a whole number of at least 1 on every line.';
         return;
       }
 
       saving.value = true;
       try {
         if (editingPackListId.value) {
-          await api.put(`/inventory/pack-lists/${editingPackListId.value}`, packListForm.value);
-          alert('Pack list updated successfully');
+          await api.put(`/inventory/pack-lists/${editingPackListId.value}`, form);
+          toast.show(`Saved the pack list for "${form.eventName}".`, 'success');
         } else {
-          await api.post('/inventory/pack-lists', packListForm.value);
-          alert('Pack list created successfully');
+          await api.post('/inventory/pack-lists', form);
+          toast.show(`Created a pack list for "${form.eventName}".`, 'success');
         }
         closeModal();
-        await Promise.all([loadPackLists(), loadAvailableEquipment()]);
+        await refreshAll();
       } catch (error) {
         console.error('Error saving pack list:', error);
-        alert(errorMessage(error, 'Failed to save pack list'));
+        formError.value = errorMessage(error, "We couldn't save the pack list. Try again.");
       } finally {
         saving.value = false;
       }
@@ -703,46 +508,52 @@ export default {
     };
 
     const checkOutEquipment = (packList) => {
+      checkoutError.value = '';
       checkingOutPackList.value = packList;
-      checkoutForm.value = {
-        checkedOutBy: { name: '' },
-        checkoutNotes: ''
-      };
+      checkoutForm.value = { checkedOutBy: { name: '' }, checkoutNotes: '' };
+    };
+
+    const closeCheckOut = () => {
+      checkingOutPackList.value = null;
+      checkoutError.value = '';
     };
 
     const confirmCheckOut = async () => {
-      if (!checkoutForm.value.checkedOutBy.name) {
-        alert('Please enter the name of the person checking out');
+      if (saving.value) return;
+      checkoutError.value = '';
+      if (!String(checkoutForm.value.checkedOutBy.name || '').trim()) {
+        checkoutError.value = 'Enter who is taking the equipment.';
         return;
       }
 
       saving.value = true;
       try {
-        await api.post(`/inventory/pack-lists/${checkingOutPackList.value._id}/check-out`,
-          checkoutForm.value
-        );
-
-        alert('Equipment checked out successfully');
-        checkingOutPackList.value = null;
-        await Promise.all([loadPackLists(), loadAvailableEquipment()]);
+        await api.post(`/inventory/pack-lists/${checkingOutPackList.value._id}/check-out`, checkoutForm.value);
+        toast.show(`Checked out the equipment for "${checkingOutPackList.value.eventName}".`, 'success');
+        closeCheckOut();
+        tab.value = 'out';
+        await refreshAll();
       } catch (error) {
         console.error('Error checking out:', error);
-        alert(errorMessage(error, 'Failed to check out equipment'));
+        checkoutError.value = errorMessage(error, "We couldn't check the equipment out. Try again.");
       } finally {
         saving.value = false;
       }
     };
 
     const checkInEquipment = (packList) => {
+      checkinError.value = '';
       checkingInPackList.value = packList;
       checkinForm.value = {
         checkedInBy: { name: '' },
         checkinNotes: '',
-        damageReport: {
-          hasDamage: false,
-          items: []
-        }
+        damageReport: { hasDamage: false, items: [] }
       };
+    };
+
+    const closeCheckIn = () => {
+      checkingInPackList.value = null;
+      checkinError.value = '';
     };
 
     const addDamageItem = () => {
@@ -763,84 +574,91 @@ export default {
     };
 
     const updateEquipmentName = (item) => {
-      const equipment = checkingInPackList.value.equipment.find(
-        eq => eq.equipmentId._id === item.equipmentId
-      );
-      if (equipment) {
-        item.equipmentName = equipment.equipmentId.itemName;
-      }
+      const match = checkInChoices.value.find(choice => choice._id === item.equipmentId);
+      item.equipmentName = match ? match.itemName : '';
     };
 
     const confirmCheckIn = async () => {
-      if (!checkinForm.value.checkedInBy.name) {
-        alert('Please enter the name of the person checking in');
+      if (saving.value) return;
+      checkinError.value = '';
+      const form = checkinForm.value;
+      if (!String(form.checkedInBy.name || '').trim()) {
+        checkinError.value = 'Enter who brought the equipment back.';
         return;
       }
 
-      // Validate damage report if present
-      if (checkinForm.value.damageReport.hasDamage) {
-        if (checkinForm.value.damageReport.items.length === 0) {
-          alert('Please add at least one damage/loss item or uncheck the damage report option');
+      if (form.damageReport.hasDamage) {
+        if (!form.damageReport.items.length) {
+          checkinError.value = 'Add the damaged or lost item, or untick the damage box.';
           return;
         }
-
-        for (const item of checkinForm.value.damageReport.items) {
-          if (!item.equipmentId || !item.description || item.estimatedCost === '' || item.estimatedCost === null) {
-            alert('Please fill in all damage/loss item details');
+        for (const item of form.damageReport.items) {
+          if (!item.equipmentId || !String(item.description || '').trim() || item.estimatedCost === '' || item.estimatedCost === null) {
+            checkinError.value = 'Fill in the equipment, description and cost for every damaged or lost item.';
             return;
           }
           if (!Number.isInteger(Number(item.quantity)) || Number(item.quantity) < 1) {
-            alert('Damaged / lost quantity must be a whole number of at least 1');
+            checkinError.value = 'How many must be a whole number of at least 1.';
             return;
           }
           if (Number(item.estimatedCost) < 0) {
-            alert('Estimated cost cannot be negative');
+            checkinError.value = 'The cost cannot be negative.';
             return;
           }
+          item.reportedBy = form.checkedInBy.name;
         }
       }
 
       saving.value = true;
       try {
-        await api.post(`/inventory/pack-lists/${checkingInPackList.value._id}/check-in`,
-          checkinForm.value
-        );
-
-        alert('Equipment checked in successfully');
-        checkingInPackList.value = null;
-        await Promise.all([loadPackLists(), loadAvailableEquipment()]);
+        await api.post(`/inventory/pack-lists/${checkingInPackList.value._id}/check-in`, form);
+        toast.show(`Checked in the equipment for "${checkingInPackList.value.eventName}".`, 'success');
+        closeCheckIn();
+        tab.value = 'done';
+        await refreshAll();
       } catch (error) {
         console.error('Error checking in:', error);
-        alert(errorMessage(error, 'Failed to check in equipment'));
+        checkinError.value = errorMessage(error, "We couldn't check the equipment in. Try again.");
       } finally {
         saving.value = false;
       }
     };
 
     const deletePackList = async (packList) => {
-      if (!confirm(`Are you sure you want to delete the pack list for "${packList.eventName}"?`)) return;
-
+      if (deleting.value[packList._id]) return;
+      const ok = await confirmStore.ask({
+        title: 'Delete this pack list?',
+        message: `The pack list for "${packList.eventName}" will be removed. This can't be undone.`,
+        confirmLabel: 'Delete pack list',
+        cancelLabel: 'Keep it',
+        tone: 'danger'
+      });
+      if (!ok) return;
+      deleting.value = { ...deleting.value, [packList._id]: true };
       try {
-        await api.delete(`/inventory/pack-lists/${packList._id}`
-        );
-
-        alert('Pack list deleted successfully');
-        await Promise.all([loadPackLists(), loadAvailableEquipment()]);
+        await api.delete(`/inventory/pack-lists/${packList._id}`);
+        toast.show(`Deleted the pack list for "${packList.eventName}".`, 'success');
+        await refreshAll();
       } catch (error) {
         console.error('Error deleting pack list:', error);
-        alert(errorMessage(error, 'Failed to delete pack list'));
+        toast.show(errorMessage(error, "We couldn't delete the pack list. Try again."), 'error');
+      } finally {
+        const { [packList._id]: _done, ...rest } = deleting.value;
+        deleting.value = rest;
       }
     };
 
     const editPackList = (packList) => {
+      formError.value = '';
       editingPackListId.value = packList._id;
       packListForm.value = {
         eventName: packList.eventName || '',
         eventDate: toInputDate(packList.eventDate),
         eventLocation: packList.eventLocation || '',
         guestCount: packList.guestCount || 1,
+        status: PACKABLE.includes(packList.status) ? packList.status : 'draft',
         equipment: (packList.equipment || []).map(line => ({
-          equipmentId: line.equipmentId?._id || line.equipmentId,
+          equipmentId: idOf(line.equipmentId),
           quantity: line.quantity
         })),
         packingDeadline: toInputDate(packList.packingDeadline, true),
@@ -853,53 +671,43 @@ export default {
     const closeModal = () => {
       showCreatePackListModal.value = false;
       editingPackListId.value = null;
-      packListForm.value = {
-        eventName: '',
-        eventDate: '',
-        eventLocation: '',
-        guestCount: 1,
-        equipment: [],
-        packingDeadline: '',
-        transportTime: '',
-        specialInstructions: ''
-      };
-    };
-
-    const formatDate = (date) => {
-      if (!date) return '-';
-      return new Date(date).toLocaleDateString();
+      formError.value = '';
+      packListForm.value = emptyForm();
     };
 
     const formatDateTime = (date) => {
-      if (!date) return '-';
-      return new Date(date).toLocaleString();
+      if (!date) return '—';
+      const d = new Date(date);
+      if (Number.isNaN(d.getTime())) return '—';
+      return `${formatDate(d)}, ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
     };
 
-    const formatStatus = (status) => {
-      return status.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+    const statusInfo = status => STATUS[status] || STATUS.draft;
+    const issueLabel = value => ISSUES.find(i => i.value === value)?.label || value;
+    const lineCount = (packList) => {
+      const lines = packList.equipment || [];
+      const pieces = lines.reduce((sum, line) => sum + (Number(line.quantity) || 0), 0);
+      return `${lines.length} ${lines.length === 1 ? 'item' : 'items'} · ${pieces} ${pieces === 1 ? 'piece' : 'pieces'}`;
     };
 
-    const getStatusClass = (status) => {
-      // Returns CSS class suffix for status-pill
-      return status;
-    };
-
-    const getEquipmentStatusClass = (status) => {
-       // Returns CSS class suffix for status-pill
-       return status || 'default';
-    };
-
-    onMounted(async () => {
-      await loadPackLists();
-      await loadAvailableEquipment();
-    });
+    onMounted(refreshAll);
 
     return {
       loading,
+      loaded,
+      loadError,
       saving,
-      filterStatus,
+      tab,
+      tabs,
+      visibleLists,
+      emptyText,
+      formError,
+      checkoutError,
+      checkinError,
+      deleting,
       packLists,
-      availableEquipment,
+      equipmentChoices,
+      checkInChoices,
       showCreatePackListModal,
       editingPackListId,
       viewingPackList,
@@ -908,17 +716,22 @@ export default {
       packListForm,
       checkoutForm,
       checkinForm,
-      activePackLists,
+      packingCount,
       checkedOutCount,
       pendingReturnsCount,
-      loadPackLists,
+      packableOptions: PACKABLE.map(value => ({ value, label: STATUS[value].label })),
+      issueOptions: ISSUES,
+      reload,
+      openCreate,
       addEquipmentItem,
       removeEquipmentItem,
       savePackList,
       viewPackList,
       checkOutEquipment,
+      closeCheckOut,
       confirmCheckOut,
       checkInEquipment,
+      closeCheckIn,
       addDamageItem,
       removeDamageItem,
       updateEquipmentName,
@@ -926,671 +739,242 @@ export default {
       deletePackList,
       editPackList,
       closeModal,
+      isPackable,
+      isOut,
+      canDelete,
       formatDate,
       formatDateTime,
-      formatStatus,
-      getStatusClass,
-      getEquipmentStatusClass
+      formatRM,
+      statusInfo,
+      issueLabel,
+      lineCount
     };
   }
 };
 </script>
 
 <style scoped>
-/* Admin Container */
-.admin-container {
-  display: flex;
-  min-height: 100vh;
-  background-color: #f8fafc;
-  font-family: 'Inter', sans-serif;
-}
-
-.admin-content {
-  flex: 1;
-  margin-left: 260px;
-  padding: 32px;
-  overflow-y: auto;
-}
-
-/* Page Header */
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 32px;
-}
-
-.header-content h1 {
-  font-size: 28px;
-  font-weight: 700;
-  color: #1e293b;
-  margin-bottom: 8px;
-  letter-spacing: -0.5px;
-}
-
-.subtitle {
-  color: #64748b;
-  font-size: 15px;
-}
-
-/* Base Buttons */
-.btn-primary, .btn-secondary, .btn-danger, .btn-text {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 20px;
-  border-radius: 8px;
-  font-weight: 500;
-  font-size: 14px;
-  transition: all 0.2s;
-  cursor: pointer;
-  border: none;
-}
-
-.btn-primary {
-  background: #3b82f6;
-  color: white;
-  box-shadow: 0 4px 6px -1px rgba(59, 130, 246, 0.2);
-}
-
-.btn-primary:hover {
-  background: #2563eb;
-  transform: translateY(-1px);
-  box-shadow: 0 6px 8px -1px rgba(59, 130, 246, 0.3);
-}
-
-.btn-primary:disabled {
-  opacity: 0.7;
-  cursor: not-allowed;
-  transform: none;
-}
-
-.btn-secondary {
-  background: white;
-  color: #475569;
-  border: 1px solid #e2e8f0;
-}
-
-.btn-secondary:hover {
-  background: #f8fafc;
-  border-color: #cbd5e1;
-  color: #1e293b;
-}
-
-.btn-danger {
-  background: #ef4444;
-  color: white;
-}
-
-.btn-danger:hover {
-  background: #dc2626;
-}
-
-.btn-text {
-  background: transparent;
-  color: #3b82f6;
-  padding: 8px 12px;
-}
-
-.btn-text:hover {
-  background: #eff6ff;
-}
-
-.btn-icon {
-  background: transparent;
-  border: none;
-  color: #64748b;
-  padding: 6px;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.2s;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.btn-icon:hover {
-  background: #f1f5f9;
-  color: #3b82f6;
-}
-
-.btn-icon.delete:hover {
-  color: #ef4444;
-  background: #fef2f2;
-}
-
-.btn-icon.text-blue:hover { color: #2563eb; background: #eff6ff; }
-.btn-icon.text-green:hover { color: #16a34a; background: #f0fdf4; }
-
-/* Stats Grid */
-.stats-grid {
+.log__loading {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 24px;
-  margin-bottom: 32px;
-}
-
-.stat-card {
-  background: white;
-  padding: 24px;
-  border-radius: 16px;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  transition: transform 0.2s;
-}
-
-.stat-card:hover {
-  transform: translateY(-2px);
-}
-
-.stat-icon {
-  width: 56px;
-  height: 56px;
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.stat-icon.blue { background: #eff6ff; color: #3b82f6; }
-.stat-icon.purple { background: #f3e8ff; color: #a855f7; }
-.stat-icon.amber { background: #fffbeb; color: #f59e0b; }
-
-.stat-info {
-  display: flex;
-  flex-direction: column;
-}
-
-.stat-label {
-  color: #64748b;
-  font-size: 14px;
-  margin-bottom: 4px;
-}
-
-.stat-value {
-  color: #1e293b;
-  font-size: 24px;
-  font-weight: 700;
-}
-
-/* Content Sections */
-.content-section {
-  background: white;
-  border-radius: 16px;
-  padding: 24px;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-  margin-bottom: 32px;
-  border: 1px solid #e2e8f0;
-}
-
-.section-header-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 24px;
-}
-
-.section-header-row h3 {
-  font-size: 18px;
-  font-weight: 600;
-  color: #1e293b;
-  margin: 0;
-}
-
-/* Tables */
-.table-container {
-  overflow-x: auto;
-}
-
-.table-container.border-visible {
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-}
-
-.data-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.data-table th {
-  background: #f8fafc;
+  gap: 10px;
   padding: 16px;
-  text-align: left;
-  font-size: 12px;
-  font-weight: 600;
-  color: #64748b;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  border-bottom: 1px solid #e2e8f0;
-  white-space: nowrap;
 }
 
-.data-table td {
-  padding: 16px;
-  border-bottom: 1px solid #f1f5f9;
-  font-size: 14px;
-  color: #334155;
-  vertical-align: middle;
+.log__place {
+  max-width: 220px;
+  overflow-wrap: anywhere;
 }
 
-.data-table tr:hover {
-  background: #f8fafc;
+.log__times {
+  display: grid;
+  gap: 2px;
+  font-size: var(--cf-text-sm);
 }
 
-.item-cell {
-  display: flex;
-  flex-direction: column;
-}
-
-.item-name {
-  font-weight: 600;
-  color: #1e293b;
-}
-
-.item-sub {
-  font-size: 12px;
-  color: #94a3b8;
-}
-
-.timeline-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 13px;
-}
-
-.timeline-label {
-    color: #94a3b8;
-    margin-right: 4px;
-}
-
-.badge-neutral {
-  background: #f1f5f9;
-  color: #475569;
-  padding: 4px 12px;
-  border-radius: 99px;
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.status-pill {
-  padding: 4px 12px;
-  border-radius: 99px;
-  font-size: 12px;
-  font-weight: 500;
-  display: inline-flex;
-  align-items: center;
-  text-transform: capitalize;
-}
-
-.status-pill.success, .status-pill.completed, .status-pill.packed, .status-pill.checked-in { background: #ecfdf5; color: #10b981; }
-.status-pill.warning, .status-pill.ready-to-pack { background: #fffbeb; color: #d97706; }
-.status-pill.danger, .status-pill.lost, .status-pill.broken, .status-pill.damaged { background: #fef2f2; color: #ef4444; }
-.status-pill.info, .status-pill.checked-out, .status-pill.on-site { background: #eff6ff; color: #3b82f6; }
-.status-pill.default, .status-pill.draft { background: #f1f5f9; color: #64748b; }
-
-.text-right { text-align: right; }
-.text-muted { color: #94a3b8; }
-.font-medium { font-weight: 500; }
-
-.action-buttons {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-/* Filters */
-.filter-select {
-  padding: 8px 16px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  font-size: 14px;
-  color: #475569;
-  background-color: white;
-  min-width: 150px;
-}
-
-/* Empty & Loading States */
-.empty-state {
-  text-align: center;
-  padding: 64px;
-  color: #64748b;
-}
-
-.empty-icon {
-  color: #cbd5e1;
-  margin-bottom: 16px;
-}
-
-.empty-state-sm {
-    text-align: center;
-    padding: 20px;
-    color: #94a3b8;
-    font-style: italic;
-    background: #f8fafc;
-    border-radius: 8px;
-    margin-bottom: 16px;
-}
-
-.loading-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 48px;
-  color: #64748b;
-}
-
-.spinner {
-  width: 32px;
-  height: 32px;
-  border: 3px solid #e2e8f0;
-  border-top-color: #3b82f6;
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-  margin-bottom: 16px;
-}
-
-/* Modal */
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(15, 23, 42, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 50;
-  backdrop-filter: blur(4px);
-}
-
-.modal-content {
-  background: white;
-  border-radius: 20px;
-  width: 90%;
-  max-width: 500px;
-  max-height: 90vh;
-  overflow-y: auto;
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
-}
-
-.modal-content.large {
-  max-width: 800px;
-}
-
-.modal-header {
-  padding: 24px;
-  border-bottom: 1px solid #e2e8f0;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.modal-header h2 {
-    font-size: 20px;
-    font-weight: 600;
-    color: #1e293b;
-}
-
-.btn-close {
-    background: transparent;
-    border: none;
-    font-size: 24px;
-    color: #94a3b8;
-    cursor: pointer;
-    line-height: 1;
-}
-
-.modal-body {
-  padding: 24px;
-}
-
-.modal-footer {
-  padding: 24px;
-  border-top: 1px solid #e2e8f0;
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-  background: #f8fafc;
-}
-
-.modal-section-title {
-    font-size: 14px;
-    font-weight: 600;
-    color: #1e293b;
-    margin-bottom: 16px;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-}
-
-.detail-section {
-    margin-bottom: 24px;
-    padding-bottom: 24px;
-    border-bottom: 1px solid #f1f5f9;
-}
-
-.detail-section:last-child {
-    border-bottom: none;
-    padding-bottom: 0;
-    margin-bottom: 0;
-}
-
-.detail-section h3 {
-    font-size: 16px;
-    font-weight: 600;
-    color: #1e293b;
-    margin-bottom: 16px;
-}
-
-.detail-rows {
-    display: grid;
-    gap: 12px;
-}
-
-.detail-row {
-  display: flex;
-  justify-content: space-between;
-  padding: 4px 0;
-}
-
-.detail-row .label {
-    color: #64748b;
-}
-
-.detail-row .value {
-    font-weight: 500;
-    color: #1e293b;
-    text-align: right;
-}
-
-.detail-block {
-    margin-top: 8px;
-}
-.detail-block .value-block {
-    background: #f8fafc;
-    padding: 12px;
-    border-radius: 8px;
-    font-size: 14px;
-    color: #334155;
-    margin-top: 4px;
+.log__danger {
+  color: var(--cf-danger);
 }
 
 /* Forms */
-.form-group {
-  margin-bottom: 20px;
-}
-
-.form-group.flex-grow { flex: 1; }
-.form-group.width-100 { width: 100px; }
-
-.form-group label {
-  display: block;
-  font-size: 14px;
-  font-weight: 500;
-  color: #334155;
-  margin-bottom: 8px;
-}
-
-.form-select, .form-input, .form-textarea {
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  font-size: 14px;
-  transition: all 0.2s;
-  background: white;
-}
-
-.form-select:focus, .form-input:focus, .form-textarea:focus {
-  outline: none;
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
-}
-
-.form-row {
-  display: flex;
+.log-form {
+  display: grid;
   gap: 16px;
 }
 
-.equipment-list-container {
-    max-height: 300px;
-    overflow-y: auto;
-    padding-right: 4px;
+.log-form__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
 
-.equipment-row {
-    display: flex;
-    gap: 12px;
-    align-items: flex-start;
-    margin-bottom: 12px;
-    padding: 12px;
-    background: #f8fafc;
-    border-radius: 8px;
+.log-form__row--3 {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 0.7fr);
 }
 
-.mb-0 { margin-bottom: 0; }
-.mb-4 { margin-bottom: 16px; }
-.mb-6 { margin-bottom: 24px; }
-.mt-6 { margin-top: 24px; }
-
-.info-alert {
-    background: #eff6ff;
-    border: 1px solid #dbeafe;
-    padding: 16px;
-    border-radius: 8px;
-    color: #1e40af;
-    font-size: 14px;
-    line-height: 1.6;
+.log-form__group {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--cf-border-soft);
+  border-radius: var(--cf-radius);
 }
 
-.checkbox-label {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    cursor: pointer;
-    user-select: none;
+.log-form__group legend {
+  padding: 0 6px;
+  color: var(--cf-ink);
+  font-size: var(--cf-text-sm);
+  font-weight: 700;
 }
 
-.checkbox-label input {
-    width: 18px;
-    height: 18px;
-    cursor: pointer;
+.log-form__empty {
+  margin-top: 6px;
+  font-size: var(--cf-text-sm);
 }
 
-/* Damage Section */
-.damage-form-container {
-    border-top: 1px solid #e2e8f0;
-    padding-top: 16px;
+.log-form__error {
+  flex-basis: 100%;
+  margin: 0;
 }
 
-.damage-form-row {
-    background: #fff1f2;
-    padding: 16px;
-    border-radius: 8px;
-    border: 1px solid #fecaca;
-    margin-bottom: 16px;
+.log-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 90px 40px;
+  gap: 8px;
+  align-items: center;
 }
 
-.row-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 12px;
-    font-size: 12px;
-    font-weight: 600;
-    color: #9f1239;
-    text-transform: uppercase;
+.log-line__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--cf-border);
+  border-radius: var(--cf-radius-sm);
+  background: var(--cf-white);
+  color: var(--cf-muted);
+  cursor: pointer;
 }
 
-.damage-item-card {
-    background: #fff1f2;
-    border: 1px solid #fecaca;
-    border-radius: 8px;
-    padding: 16px;
-    margin-bottom: 12px;
+.log-line__remove:hover {
+  border-color: var(--cf-danger);
+  color: var(--cf-danger);
 }
 
-.damage-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 8px;
+.log-line__remove:focus-visible {
+  outline: none;
+  box-shadow: var(--cf-focus);
 }
 
-.damage-details {
-    display: flex;
-    justify-content: space-between;
-    font-size: 13px;
-    color: #881337;
-    margin-bottom: 8px;
+.log-summary {
+  padding: 12px 14px;
+  border-radius: var(--cf-radius-sm);
+  background: var(--cf-surface);
+  font-size: var(--cf-text-sm);
+  overflow-wrap: anywhere;
 }
 
-.damage-desc {
-    font-style: italic;
-    color: #4c0519;
-    font-size: 14px;
+.log-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--cf-ink);
+  font-size: var(--cf-text-sm);
+  font-weight: 600;
+  cursor: pointer;
 }
 
-.damage-summary {
-    background: #f8fafc;
-    padding: 16px;
-    border-radius: 8px;
-    margin-top: 16px;
+.log-check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--cf-green-600);
 }
 
-.summary-line {
-    display: flex;
-    justify-content: space-between;
-    padding: 6px 0;
-    color: #64748b;
-    font-size: 14px;
+.log-damage-form {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid #fde68a;
+  border-radius: var(--cf-radius);
+  background: #fffbeb;
 }
 
-.summary-line.total {
-    border-top: 1px solid #e2e8f0;
-    margin-top: 8px;
-    padding-top: 12px;
-    font-weight: 700;
-    color: #1e293b;
-    font-size: 16px;
+.log-damage-form__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
-@keyframes spin {
-  to { transform: rotate(360deg); }
+/* Details */
+.log-view__status {
+  margin-bottom: 14px;
 }
 
-@media (max-width: 1024px) {
-  .admin-content { margin-left: 0; }
-  .stats-grid { grid-template-columns: repeat(2, 1fr); }
+.log-view__heading {
+  margin: 18px 0 8px;
+  color: var(--cf-ink);
+  font-size: var(--cf-text-sm);
+  font-weight: 700;
 }
 
-@media (max-width: 640px) {
-  .stats-grid { grid-template-columns: 1fr; }
-  .header-actions { display: none; }
-  .form-row { flex-direction: column; gap: 0; }
-  .form-group.width-100 { width: 100%; }
+.log-view__text {
+  margin-top: 6px;
+  color: var(--cf-text);
+  font-size: var(--cf-text-sm);
+  line-height: 1.6;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.log-view__lines {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--cf-text-sm);
+}
+
+.log-view__lines li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--cf-radius-sm);
+  background: var(--cf-surface);
+}
+
+.log-view__lines li > :first-child {
+  flex: 1;
+  color: var(--cf-ink);
+  font-weight: 600;
+}
+
+.log-view__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.log-view__box {
+  font-size: var(--cf-text-sm);
+}
+
+.log-damage {
+  margin-bottom: 10px;
+  padding: 12px;
+  border: 1px solid var(--cf-border-soft);
+  border-radius: var(--cf-radius-sm);
+  font-size: var(--cf-text-sm);
+}
+
+.log-damage__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.log-damage__sum {
+  margin-top: 10px;
+}
+
+@media (max-width: 560px) {
+  .log-form__row,
+  .log-form__row--3 {
+    grid-template-columns: 1fr;
+  }
+
+  .log-line {
+    grid-template-columns: minmax(0, 1fr) 40px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--cf-border-soft);
+  }
+
+  .log-line__item {
+    grid-column: 1 / -1;
+  }
 }
 </style>

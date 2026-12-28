@@ -22,6 +22,7 @@ import ResetPassword from '../views/ResetPassword.vue'
 
 // Customer Views
 import CustomerLayout from '@/layouts/CustomerLayout.vue'
+import ProviderLayout from '@/layouts/ProviderLayout.vue'
 import LandingPage from '@/views/storefront/LandingPage.vue'
 import CatererListPage from '@/views/storefront/CatererListPage.vue'
 import CatererProfilePage from '@/views/storefront/CatererProfilePage.vue'
@@ -51,9 +52,11 @@ import SuperAdminSettings from '@/views/SuperAdminSettings.vue'
 // Chat Views
 import Chat from '@/views/Chat.vue'
 import CateringProviderChat from '@/views/CateringProviderChat.vue'
+import ProviderReviews from '@/views/provider/ProviderReviews.vue'
 
 
 const customerOnly = { requiresAuth: true, role: 'customer' }
+const providerOnly = { requiresAuth: true, role: 'cateringProvider', requiresApproval: true }
 
 const routes = [
   // Auth pages (no layout)
@@ -108,66 +111,25 @@ const routes = [
   { path: '/cart', redirect: '/caterers' },
   { path: '/checkout', redirect: '/caterers' },
 
-  // Catering Provider Routes (renamed from /admin to /provider)
-  { 
-    path: '/provider/dashboard', 
-    name: 'CateringProviderDashboard', 
-    component: CateringProviderDashboard,
-    meta: { requiresAuth: true, role: 'cateringProvider', requiresApproval: true }
-  },
-  { 
-    path: '/provider/orders', 
-    name: 'CateringProviderOrders', 
-    component: CateringProviderOrders,
-    meta: { requiresAuth: true, role: 'cateringProvider', requiresApproval: true }
-  },
-  { 
-    path: '/provider/menu', 
-    name: 'CateringProviderMenu', 
-    component: CateringProviderMenu,
-    meta: { requiresAuth: true, role: 'cateringProvider', requiresApproval: true }
-  },
-  { 
-    path: '/provider/events', 
-    name: 'CateringProviderEvents', 
-    component: CateringProviderEvents,
-    meta: { requiresAuth: true, role: 'cateringProvider', requiresApproval: true }
-  },
-  { 
-    path: '/provider/reports', 
-    name: 'CateringProviderReports', 
-    component: CateringProviderReports,
-    meta: { requiresAuth: true, role: 'cateringProvider', requiresApproval: true }
-  },
-  { 
-    path: '/provider/profile', 
-    name: 'CateringProviderProfile', 
-    component: CateringProviderProfile,
-    meta: { requiresAuth: true, role: 'cateringProvider', requiresApproval: true }
-  },
-  { 
-    path: '/provider/quotations', 
-    name: 'CateringProviderQuotations', 
-    component: CateringProviderQuotations,
-    meta: { requiresAuth: true, role: 'cateringProvider', requiresApproval: true }
-  },
-  { 
-    path: '/provider/inventory', 
-    name: 'CateringProviderInventory', 
-    component: CateringProviderInventory,
-    meta: { requiresAuth: true, role: 'cateringProvider', requiresApproval: true }
-  },
-  { 
-    path: '/provider/logistics', 
-    name: 'CateringProviderEquipmentLogistics', 
-    component: CateringProviderEquipmentLogistics,
-    meta: { requiresAuth: true, role: 'cateringProvider', requiresApproval: true }
-  },
-  { 
-    path: '/provider/chat', 
-    name: 'CateringProviderChat', 
-    component: CateringProviderChat,
-    meta: { requiresAuth: true, role: 'cateringProvider', requiresApproval: true }
+  // Catering provider portal: every page shares ProviderLayout (sidebar, toasts, confirm dialog)
+  {
+    path: '/provider',
+    component: ProviderLayout,
+    meta: providerOnly,
+    children: [
+      { path: '', redirect: '/provider/dashboard' },
+      { path: 'dashboard', name: 'CateringProviderDashboard', component: CateringProviderDashboard, meta: providerOnly },
+      { path: 'orders', name: 'CateringProviderOrders', component: CateringProviderOrders, meta: providerOnly },
+      { path: 'quotations', name: 'CateringProviderQuotations', component: CateringProviderQuotations, meta: providerOnly },
+      { path: 'menu', name: 'CateringProviderMenu', component: CateringProviderMenu, meta: providerOnly },
+      { path: 'events', name: 'CateringProviderEvents', component: CateringProviderEvents, meta: providerOnly },
+      { path: 'inventory', name: 'CateringProviderInventory', component: CateringProviderInventory, meta: providerOnly },
+      { path: 'logistics', name: 'CateringProviderEquipmentLogistics', component: CateringProviderEquipmentLogistics, meta: providerOnly },
+      { path: 'reports', name: 'CateringProviderReports', component: CateringProviderReports, meta: providerOnly },
+      { path: 'profile', name: 'CateringProviderProfile', component: CateringProviderProfile, meta: providerOnly },
+      { path: 'chat', name: 'CateringProviderChat', component: CateringProviderChat, meta: { ...providerOnly, fullBleed: true } },
+      { path: 'reviews', name: 'ProviderReviews', component: ProviderReviews, meta: providerOnly }
+    ]
   },
 
   // Legacy admin routes (redirect to provider routes for backward compatibility)

@@ -31,6 +31,7 @@
 
 <script>
 import UiIcon from './UiIcon.vue'
+import { lockScroll, unlockScroll } from '@/utils/scrollLock.js'
 
 let modalCount = 0
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -46,7 +47,7 @@ export default {
   emits: ['close'],
   data() {
     modalCount += 1
-    return { titleId: `cf-modal-title-${modalCount}`, returnFocusTo: null }
+    return { titleId: `cf-modal-title-${modalCount}`, returnFocusTo: null, locked: false }
   },
   watch: {
     open: {
@@ -64,7 +65,8 @@ export default {
     onOpen() {
       if (typeof document === 'undefined') return
       this.returnFocusTo = document.activeElement
-      document.body.style.overflow = 'hidden'
+      this.locked = true
+      lockScroll()
       this.$nextTick(() => {
         const dialog = this.$refs.dialog
         if (!dialog) return
@@ -75,7 +77,8 @@ export default {
     },
     onClose() {
       if (typeof document === 'undefined') return
-      document.body.style.overflow = ''
+      if (this.locked) unlockScroll()
+      this.locked = false
       const target = this.returnFocusTo
       this.returnFocusTo = null
       if (target && typeof target.focus === 'function') this.$nextTick(() => target.focus())

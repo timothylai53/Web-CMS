@@ -1,6 +1,5 @@
 <template>
-  <div :class="['chat-container', { 'chat-container--customer': isCustomer }]">
-    <Navbar v-if="!isCustomer" />
+  <div :class="['chat-container', isCustomer ? 'chat-container--customer' : 'chat-container--portal']">
     
     <div class="main-content">
       <div class="chat-layout">
@@ -234,13 +233,11 @@
 </template>
 
 <script>
-import Navbar from '@/components/Navbar.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useChatStore } from '@/stores/chat'
 
 export default {
   name: 'Chat',
-  components: { Navbar },
   data() {
     return {
       searchQuery: '',
@@ -530,7 +527,7 @@ export default {
 
 .main-content {
   flex: 1;
-  margin-left: 260px;
+  min-width: 0;
   height: 100vh;
   overflow: hidden;
 }
@@ -1267,9 +1264,27 @@ export default {
   border-left: 1px solid var(--cf-border);
 }
 
+/* Inside the seller portal: fills the page next to the portal sidebar */
+.chat-container--portal {
+  min-height: 0;
+  height: 100vh;
+  height: 100dvh;
+  background: var(--cf-white);
+}
+
+.chat-container--portal .main-content {
+  height: 100%;
+}
+
+@media (max-width: 1023px) {
+  .chat-container--portal {
+    height: calc(100vh - 60px);
+    height: calc(100dvh - 60px);
+  }
+}
+
 /* ===== Mobile Responsive ===== */
 @media (max-width: 768px) {
-  .main-content { margin-left: 0; }
   .conversations-panel { width: 100%; }
   .conversations-panel.mobile-hidden { display: none; }
   .chat-panel { display: none; }

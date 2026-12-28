@@ -1,674 +1,384 @@
 <!--
-  Catering Provider Profile
-  Role: Catering Provider
-  Function: Manage business profile, branding, operations, and settings
-  Features:
-    - Brand identity management (logo, banner, about us)
-    - Portfolio/gallery management
-    - Operational rules (service area, lead time, MOV)
-    - Document renewal (requires superadmin approval)
-    - Financial settings (bank account - requires approval)
-    - Security settings
+  Catering Provider Profile: shop branding, operations, documents, banking and password.
+  Business name, bank account and documents need super-admin approval (decided by the API).
 -->
 <template>
-  <div class="admin-container">
-    <Navbar />
-    
-    <main class="admin-content">
-      <header class="page-header">
-        <div class="header-content">
-          <h1>Business Profile</h1>
-          <p class="subtitle">Manage your brand identity, operations, and settings</p>
-        </div>
-      </header>
-
-      <!-- Save Status Alert -->
-      <div v-if="saveSuccess" class="alert success-alert">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M20 6L9 17l-5-5"/>
-        </svg>
-        <span>{{ saveSuccess }}</span>
+  <div class="pp-page">
+    <header class="pp-head">
+      <div>
+        <h1 class="pp-title">Shop profile</h1>
+        <p class="pp-sub">How your shop looks to customers, when you take orders, and how you get paid.</p>
       </div>
-      <div v-if="saveError" class="alert error-alert">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="12" cy="12" r="10"/>
-          <line x1="12" y1="8" x2="12" y2="12"/>
-          <line x1="12" y1="16" x2="12.01" y2="16"/>
-        </svg>
-        <span>{{ saveError }}</span>
+      <div v-if="shopLink" class="pp-actions">
+        <UiButton variant="secondary" :to="shopLink"><UiIcon name="store" :size="16" /> View my shop</UiButton>
       </div>
+    </header>
 
-      <!-- Tab Navigation -->
-      <div class="tabs-container">
-        <div class="tabs">
-          <button 
-            :class="['tab-btn', { active: activeTab === 'branding' }]" 
-            @click="activeTab = 'branding'"
-          >
-            Brand Identity
-          </button>
-          <button 
-            :class="['tab-btn', { active: activeTab === 'operations' }]" 
-            @click="activeTab = 'operations'"
-          >
-            Operations
-          </button>
-          <button 
-            :class="['tab-btn', { active: activeTab === 'compliance' }]" 
-            @click="activeTab = 'compliance'"
-          >
-            Compliance
-          </button>
-          <button 
-            :class="['tab-btn', { active: activeTab === 'financial' }]" 
-            @click="activeTab = 'financial'"
-          >
-            Financial
-          </button>
-          <button 
-            :class="['tab-btn', { active: activeTab === 'security' }]" 
-            @click="activeTab = 'security'"
-          >
-            Security
-          </button>
+    <UiEmptyState
+      v-if="loadError && !loaded"
+      icon="alert"
+      tone="error"
+      title="We couldn't load your profile"
+      :message="loadError"
+    >
+      <UiButton :loading="loading" @click="loadProfile">Retry</UiButton>
+    </UiEmptyState>
+
+    <div v-else-if="!loaded" class="prof__loading">
+      <UiSkeleton height="44px" />
+      <UiSkeleton height="260px" />
+      <UiSkeleton height="200px" />
+    </div>
+
+    <template v-else>
+      <UiTabs v-model="tab" :tabs="tabs" label="Profile sections" />
+
+      <!-- Shop -->
+      <form v-if="tab === 'shop'" class="prof" novalidate @submit.prevent="saveBranding">
+        <UiCard>
+          <h2 class="pp-section-title">Branding</h2>
+          <p class="pp-muted prof__intro">Your cover photo and logo appear at the top of your shop page.</p>
+
+          <div class="brand">
+            <div class="brand__cover">
+              <img v-if="profileData.banner" :src="assetUrl(profileData.banner)" alt="Cover photo" class="brand__cover-img" />
+              <div v-else class="brand__cover-empty"><UiIcon name="upload" :size="20" /> No cover photo yet</div>
+            </div>
+            <div class="brand__row">
+              <div class="brand__logo">
+                <img v-if="profileData.logo" :src="assetUrl(profileData.logo)" alt="Logo" />
+                <UiIcon v-else name="store" :size="26" />
+              </div>
+              <div class="brand__name">
+                <strong>{{ profileData.businessName || 'Your business name' }}</strong>
+                <span class="pp-muted">{{ profileData.address ? firstLine(profileData.address) : 'Your address' }}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="brand__controls">
+            <div class="brand__control">
+              <span class="cf-field__label">Cover photo</span>
+              <div class="brand__btns">
+                <UiButton variant="secondary" size="sm" @click="$refs.bannerInput.click()">
+                  <UiIcon name="upload" :size="14" /> {{ profileData.banner ? 'Change cover' : 'Upload cover' }}
+                </UiButton>
+                <UiButton v-if="profileData.banner" variant="ghost" size="sm" @click="removeBanner">Remove</UiButton>
+              </div>
+              <p v-if="errors.banner" class="prof__error" role="alert">{{ errors.banner }}</p>
+              <p v-else class="cf-field__hint">PNG or JPG, wide (16:9), up to 5 MB.</p>
+              <input ref="bannerInput" type="file" accept="image/*" hidden @change="handleBannerUpload" />
+            </div>
+            <div class="brand__control">
+              <span class="cf-field__label">Logo</span>
+              <div class="brand__btns">
+                <UiButton variant="secondary" size="sm" @click="$refs.logoInput.click()">
+                  <UiIcon name="upload" :size="14" /> {{ profileData.logo ? 'Change logo' : 'Upload logo' }}
+                </UiButton>
+                <UiButton v-if="profileData.logo" variant="ghost" size="sm" @click="removeLogo">Remove</UiButton>
+              </div>
+              <p v-if="errors.logo" class="prof__error" role="alert">{{ errors.logo }}</p>
+              <p v-else class="cf-field__hint">Square PNG or JPG, up to 2 MB.</p>
+              <input ref="logoInput" type="file" accept="image/*" hidden @change="handleLogoUpload" />
+            </div>
+          </div>
+        </UiCard>
+
+        <UiCard>
+          <h2 class="pp-section-title">Shop details</h2>
+          <div class="prof__grid">
+            <div class="prof__wide">
+              <UiInput
+                v-model="profileData.businessName"
+                label="Business name"
+                autocomplete="organization"
+                :hint="pendingChanges.businessName ? 'A new name is waiting for CaterFlow approval. Customers still see the current one.' : 'Changing your name needs CaterFlow approval before customers see it.'"
+              />
+              <UiBadge v-if="pendingChanges.businessName" tone="amber" class="prof__pending">Name change pending</UiBadge>
+            </div>
+            <UiInput v-model="profileData.phone" label="Phone for customers" type="tel" autocomplete="tel" placeholder="+60 12-345 6789" />
+            <UiInput v-model="profileData.email" label="Email for customers" type="email" autocomplete="email" :error="errors.email" />
+            <div class="prof__wide">
+              <UiTextarea v-model="profileData.address" label="Address" :rows="3" />
+            </div>
+            <div class="prof__wide">
+              <UiTextarea
+                v-model="profileData.aboutUs"
+                label="About your shop"
+                :rows="6"
+                maxlength="1000"
+                placeholder="Your story, your speciality, the events you love doing…"
+                :hint="`${(profileData.aboutUs || '').length} / 1000 characters`"
+              />
+            </div>
+          </div>
+        </UiCard>
+
+        <UiCard>
+          <div class="prof__card-head">
+            <div>
+              <h2 class="pp-section-title">Photo gallery</h2>
+              <p class="pp-muted prof__intro">Photos of past events and buffet setups. {{ profileData.gallery.length }} of 12 used.</p>
+            </div>
+          </div>
+          <div class="gallery">
+            <div v-for="(photo, index) in profileData.gallery" :key="index" class="gallery__item">
+              <img :src="assetUrl(photo)" :alt="`Gallery photo ${index + 1}`" loading="lazy" />
+              <button type="button" class="gallery__remove" :aria-label="`Remove photo ${index + 1}`" @click="removeGalleryPhoto(index)">
+                <UiIcon name="x" :size="14" />
+              </button>
+            </div>
+            <button v-if="profileData.gallery.length < 12" type="button" class="gallery__add" @click="$refs.galleryInput.click()">
+              <UiIcon name="plus" :size="20" />
+              <span>Add photos</span>
+            </button>
+          </div>
+          <p v-if="errors.gallery" class="prof__error" role="alert">{{ errors.gallery }}</p>
+          <p v-else class="cf-field__hint">PNG or JPG, up to 3 MB each.</p>
+          <input ref="galleryInput" type="file" accept="image/*" multiple hidden @change="handleGalleryUpload" />
+        </UiCard>
+
+        <div class="prof__save">
+          <UiButton type="submit" :loading="saving === 'branding'">Save shop details</UiButton>
         </div>
-      </div>
+      </form>
 
-      <!-- Brand Identity Tab -->
-      <div v-if="activeTab === 'branding'" class="content-section">
-        <div class="section-header">
-          <h2>Storefront Configuration</h2>
-          <p class="section-desc">Control your public-facing brand identity</p>
-        </div>
-
-        <div class="form-grid">
-          <!-- Business Name -->
-          <div class="form-group">
-            <label class="form-label">
-              Business Name 
-              <span v-if="pendingChanges.businessName" class="badge-warning">Pending Approval</span>
+      <!-- Operations -->
+      <form v-else-if="tab === 'operations'" class="prof" novalidate @submit.prevent="saveOperations">
+        <UiCard>
+          <h2 class="pp-section-title">Where you deliver</h2>
+          <fieldset class="choice">
+            <legend class="cf-sr-only">Service area</legend>
+            <label :class="['choice__card', { 'choice__card--on': profileData.serviceAreaType === 'radius' }]">
+              <input v-model="profileData.serviceAreaType" type="radio" value="radius" />
+              <span><strong>Distance from my kitchen</strong><small>Deliver anywhere within a set number of km.</small></span>
             </label>
-            <div class="input-wrapper">
-              <input 
-                v-model="profileData.businessName" 
-                type="text" 
-                class="form-input"
-                @change="markForApproval('businessName')"
-              />
-              <span class="icon-lock" title="Requires Approval">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
-                  <path d="M7 11V7a5 5 0 0110 0v4"/>
-                </svg>
-              </span>
-            </div>
-          </div>
-
-          <!-- Display Address -->
-          <div class="form-group full-width">
-            <label class="form-label">Official Address</label>
-            <textarea 
-              v-model="profileData.address" 
-              class="form-textarea"
-              rows="3"
-            ></textarea>
-          </div>
-
-          <!-- Contact Information -->
-          <div class="form-group">
-            <label class="form-label">Customer Phone</label>
-            <input 
-              v-model="profileData.phone" 
-              type="text" 
-              class="form-input"
-              placeholder="+60123456789"
-            />
-          </div>
-          <div class="form-group">
-            <label class="form-label">Customer Email</label>
-            <input 
-              v-model="profileData.email" 
-              type="email" 
-              class="form-input"
-            />
-          </div>
-        </div>
-
-        <div class="divider"></div>
-
-        <div class="form-grid">
-           <!-- Logo Upload -->
-          <div class="form-group">
-            <label class="form-label">Company Logo</label>
-            <div class="upload-area">
-              <div v-if="profileData.logo" class="preview-container logo-preview">
-                <img :src="profileData.logo" alt="Logo" />
-                <button @click="removeLogo" class="btn-icon delete">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <line x1="18" y1="6" x2="6" y2="18"/>
-                    <line x1="6" y1="6" x2="18" y2="18"/>
-                  </svg>
-                </button>
-              </div>
-              <div v-else class="upload-placeholder" @click="$refs.logoInput.click()">
-                <div class="upload-icon">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
-                    <polyline points="17 8 12 3 7 8"/>
-                    <line x1="12" y1="3" x2="12" y2="15"/>
-                  </svg>
-                </div>
-                <p>Upload Logo</p>
-                <span>PNG, JPG (Max 2MB)</span>
-              </div>
-              <input 
-                ref="logoInput" 
-                type="file" 
-                accept="image/*" 
-                @change="handleLogoUpload" 
-                hidden
-              />
-            </div>
-          </div>
-
-          <!-- Cover Banner Upload -->
-          <div class="form-group full-width">
-            <label class="form-label">Cover Banner</label>
-            <div class="upload-area banner">
-              <div v-if="profileData.banner" class="preview-container banner-preview">
-                <img :src="profileData.banner" alt="Banner" />
-                <button @click="removeBanner" class="btn-icon delete">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <line x1="18" y1="6" x2="6" y2="18"/>
-                    <line x1="6" y1="6" x2="18" y2="18"/>
-                  </svg>
-                </button>
-              </div>
-              <div v-else class="upload-placeholder" @click="$refs.bannerInput.click()">
-                <div class="upload-icon">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                     <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
-                     <circle cx="8.5" cy="8.5" r="1.5"/>
-                     <polyline points="21 15 16 10 5 21"/>
-                  </svg>
-                </div>
-                <p>Upload Cover Banner</p>
-                <span>PNG, JPG (Max 5MB, 16:9)</span>
-              </div>
-              <input 
-                ref="bannerInput" 
-                type="file" 
-                accept="image/*" 
-                @change="handleBannerUpload" 
-                hidden
-              />
-            </div>
-          </div>
-        </div>
-
-        <div class="form-group full-width mt-20">
-          <label class="form-label">About Us</label>
-          <textarea 
-            v-model="profileData.aboutUs" 
-            class="form-textarea"
-            rows="6"
-            placeholder="Tell customers about your history, specialty, and philosophy..."
-          ></textarea>
-          <div class="char-count">{{ profileData.aboutUs.length }} / 1000 characters</div>
-        </div>
-        
-        <div class="form-group full-width mt-20">
-            <label class="form-label">Portfolio Gallery</label>
-            <p class="helper-text">Upload photos of past events, buffet setups, dome settings (Max 12)</p>
-            
-            <div class="gallery-grid">
-              <div v-for="(photo, index) in profileData.gallery" :key="index" class="gallery-item">
-                <img :src="photo" alt="Portfolio" />
-                <button @click="removeGalleryPhoto(index)" class="btn-icon delete overlay">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <line x1="18" y1="6" x2="6" y2="18"/>
-                    <line x1="6" y1="6" x2="18" y2="18"/>
-                  </svg>
-                </button>
-              </div>
-              <div v-if="profileData.gallery.length < 12" class="gallery-add" @click="$refs.galleryInput.click()">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <line x1="12" y1="5" x2="12" y2="19"/>
-                  <line x1="5" y1="12" x2="19" y2="12"/>
-                </svg>
-                <span>Add Photo</span>
-              </div>
-            </div>
-            <input 
-              ref="galleryInput" 
-              type="file" 
-              accept="image/*" 
-              multiple
-              @change="handleGalleryUpload" 
-              hidden
-            />
-          </div>
-
-        <div class="form-actions right">
-           <button @click="saveBranding" class="btn-primary">Save Brand Identity</button>
-        </div>
-      </div>
-
-      <!-- Operations Tab -->
-      <div v-if="activeTab === 'operations'" class="content-section">
-        <div class="section-header">
-           <h2>Operational Rules</h2>
-           <p class="section-desc">Configure delivery areas, lead times, and requirements</p>
-        </div>
-
-        <div class="form-grid">
-           <!-- Service Area -->
-          <div class="form-group full-width">
-            <label class="form-label">Service Area</label>
-            <div class="radio-cards">
-              <label :class="['radio-card', { active: profileData.serviceAreaType === 'radius' }]">
-                <input type="radio" v-model="profileData.serviceAreaType" value="radius" hidden />
-                <div class="radio-content">
-                  <span class="radio-title">Delivery Radius</span>
-                  <span class="radio-desc">km from your kitchen</span>
-                </div>
-              </label>
-              <label :class="['radio-card', { active: profileData.serviceAreaType === 'specific' }]">
-                <input type="radio" v-model="profileData.serviceAreaType" value="specific" hidden />
-                 <div class="radio-content">
-                  <span class="radio-title">Specific Locations</span>
-                  <span class="radio-desc">Select states/districts</span>
-                </div>
-              </label>
-            </div>
-
-            <div v-if="profileData.serviceAreaType === 'radius'" class="sub-input mt-20">
-              <label class="form-label">Radius (km)</label>
-              <input v-model.number="profileData.deliveryRadius" type="number" min="1" max="100" class="form-input narrow" />
-            </div>
-
-            <div v-if="profileData.serviceAreaType === 'specific'" class="sub-input mt-20">
-              <label class="form-label">Select States/Districts</label>
-              <div class="checkbox-grid">
-                <label v-for="location in availableLocations" :key="location" class="checkbox-item">
-                  <input 
-                    type="checkbox" 
-                    :value="location" 
-                    v-model="profileData.serviceLocations"
-                  />
-                  <span>{{ location }}</span>
-                </label>
-              </div>
-            </div>
-          </div>
-          
-           <!-- Lead Time -->
-          <div class="form-group">
-            <label class="form-label">Lead Time (Days)</label>
-             <div class="input-suffix">
-              <input 
-                v-model.number="profileData.leadTimeDays" 
-                type="number" 
-                min="1" 
-                max="30" 
-                class="form-input"
-              />
-              <span class="suffix">days</span>
-            </div>
-            <p class="helper-text">Minimum advance notice required</p>
-          </div>
-
-          <!-- Minimum Order Value -->
-          <div class="form-group">
-            <label class="form-label">Minimum Order Value</label>
-            <div class="input-prefix">
-              <span class="prefix">RM</span>
-              <input 
-                v-model.number="profileData.minimumOrderValue" 
-                type="number" 
-                min="0" 
-                step="50" 
-                class="form-input"
-              />
-            </div>
-          </div>
-        </div>
-
-        <div class="divider"></div>
-
-        <div class="form-group full-width">
-            <label class="form-label">Operating Days & Hours</label>
-            <div class="operating-hours-grid">
-              <div v-for="day in daysOfWeek" :key="day" :class="['day-row', { active: profileData.operatingDays.includes(day) }]">
-                <label class="day-check">
-                  <input 
-                    type="checkbox" 
-                    :value="day" 
-                    v-model="profileData.operatingDays"
-                  />
-                  <span class="day-name">{{ day }}</span>
-                </label>
-                <div class="time-inputs">
-                   <div class="time-input-group">
-                      <input 
-                        v-model="profileData.operatingHours[day].open" 
-                        type="time" 
-                        class="form-input small"
-                        :disabled="!profileData.operatingDays.includes(day)"
-                      />
-                      <span>to</span>
-                      <input 
-                        v-model="profileData.operatingHours[day].close" 
-                        type="time" 
-                        class="form-input small"
-                        :disabled="!profileData.operatingDays.includes(day)"
-                      />
-                   </div>
-                </div>
-              </div>
-            </div>
-          </div>
-          
-           <div class="form-actions right">
-              <button @click="saveOperations" class="btn-primary">Save Operational Rules</button>
-           </div>
-      </div>
-
-      <!-- Compliance Tab -->
-      <div v-if="activeTab === 'compliance'" class="content-section">
-        <div class="section-header">
-           <h2>Compliance & Verification</h2>
-           <p class="section-desc">Manage your business documents and verification status</p>
-        </div>
-
-        <div class="status-cards-grid">
-          <div :class="['status-card', getDocStatus('businessRegistration')]">
-            <div class="status-icon-wrapper">
-               <span class="status-emoji" v-if="getDocStatus('businessRegistration') === 'warning'"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg></span>
-               <span class="status-emoji" v-else-if="getDocStatus('businessRegistration') === 'verified'"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></span>
-               <span class="status-emoji" v-else><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></span>
-            </div>
-            <div class="status-details">
-               <strong>Business Registration</strong>
-               <p>{{ getDocStatusText('businessRegistration') }}</p>
-            </div>
-          </div>
-           <div :class="['status-card', getDocStatus('foodLicense')]">
-             <div class="status-icon-wrapper">
-               <span class="status-emoji" v-if="getDocStatus('foodLicense') === 'warning'"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg></span>
-               <span class="status-emoji" v-else-if="getDocStatus('foodLicense') === 'verified'"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></span>
-               <span class="status-emoji" v-else><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></span>
-             </div>
-            <div class="status-details">
-               <strong>Food License</strong>
-               <p>{{ getDocStatusText('foodLicense') }}</p>
-            </div>
-          </div>
-           <div :class="['status-card', getDocStatus('bankStatement')]">
-             <div class="status-icon-wrapper">
-               <span class="status-emoji" v-if="getDocStatus('bankStatement') === 'warning'"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg></span>
-               <span class="status-emoji" v-else-if="getDocStatus('bankStatement') === 'verified'"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></span>
-               <span class="status-emoji" v-else><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></span>
-             </div>
-            <div class="status-details">
-               <strong>Bank Statement</strong>
-               <p>{{ getDocStatusText('bankStatement') }}</p>
-            </div>
-          </div>
-           <div :class="['status-card', getDocStatus('halalCertificate')]">
-             <div class="status-icon-wrapper">
-                <span class="status-emoji" v-if="getDocStatus('halalCertificate') === 'warning'"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg></span>
-                <span class="status-emoji" v-else-if="getDocStatus('halalCertificate') === 'verified'"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></span>
-                <span class="status-emoji" v-else><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></span>
-             </div>
-            <div class="status-details">
-               <strong>Halal Certificate</strong>
-               <p>{{ getDocStatusText('halalCertificate') }}</p>
-            </div>
-          </div>
-        </div>
-        
-        <div class="divider"></div>
-
-        <h3 class="subsection-title">Upload Documents</h3>
-        <p class="helper-text mb-4">All document changes require superadmin approval</p>
-        
-        <div class="upload-grid">
-              <!-- SSM / Business Reg -->
-              <div class="upload-item-card">
-                <h4>Business Reg. / SSM</h4>
-                <button @click="selectDocument('businessRegistration')" class="btn-secondary small">
-                  {{ documents.businessRegistration.pending ? 'Pending Approval' : 'Upload New' }}
-                </button>
-                <input 
-                  ref="ssmInput" 
-                  type="file" 
-                  accept=".pdf,.jpg,.jpeg,.png" 
-                  @change="handleDocUpload($event, 'businessRegistration')" 
-                  hidden
-                />
-              </div>
-
-              <!-- Food License -->
-              <div class="upload-item-card">
-                <h4>Food License</h4>
-                <button @click="selectDocument('foodLicense')" class="btn-secondary small">
-                  {{ documents.foodLicense.pending ? 'Pending Approval' : 'Upload New' }}
-                </button>
-                <input 
-                  ref="foodLicenseInput" 
-                  type="file" 
-                  accept=".pdf,.jpg,.jpeg,.png" 
-                  @change="handleDocUpload($event, 'foodLicense')" 
-                  hidden
-                />
-              </div>
-
-              <!-- Bank Statement -->
-              <div class="upload-item-card">
-                <h4>Bank Statement</h4>
-                <button @click="selectDocument('bankStatement')" class="btn-secondary small">
-                   {{ documents.bankStatement.pending ? 'Pending Approval' : 'Upload New' }}
-                </button>
-                <input 
-                  ref="bankStatementInput" 
-                  type="file" 
-                  accept=".pdf,.jpg,.jpeg,.png" 
-                  @change="handleDocUpload($event, 'bankStatement')" 
-                  hidden
-                />
-              </div>
-
-              <!-- Halal Cert -->
-              <div class="upload-item-card">
-                <h4>Halal Certificate</h4>
-                <button @click="selectDocument('halalCertificate')" class="btn-secondary small">
-                  {{ documents.halalCertificate.pending ? 'Pending Approval' : 'Upload New' }}
-                </button>
-                <input 
-                  ref="halalCertInput" 
-                  type="file" 
-                  accept=".pdf,.jpg,.jpeg,.png" 
-                  @change="handleDocUpload($event, 'halalCertificate')" 
-                  hidden
-                />
-              </div>
-            </div>
-      </div>
-
-      <!-- Financial Tab -->
-      <div v-if="activeTab === 'financial'" class="content-section">
-        <div class="section-header">
-           <h2>Financial Settings</h2>
-           <p class="section-desc">Banking details and notification preferences</p>
-        </div>
-
-        <div class="form-grid">
-           <!-- Bank Account (Requires Approval) -->
-          <div class="form-group">
-            <label class="form-label">
-              Bank Account Number 
-              <span v-if="pendingChanges.bankAccount" class="badge-warning">Pending Approval</span>
+            <label :class="['choice__card', { 'choice__card--on': profileData.serviceAreaType === 'specific' }]">
+              <input v-model="profileData.serviceAreaType" type="radio" value="specific" />
+              <span><strong>Chosen states</strong><small>Only deliver to the states you pick.</small></span>
             </label>
-             <div class="input-wrapper">
-               <input 
-                v-model="profileData.bankAccount" 
-                type="text" 
-                class="form-input"
-                placeholder="1234567890"
-                @change="markForApproval('bankAccount')"
-              />
-              <span class="icon-lock" title="Requires Approval">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
-                  <path d="M7 11V7a5 5 0 0110 0v4"/>
-                </svg>
-              </span>
-             </div>
-          </div>
-          
-           <div class="form-group">
-            <label class="form-label">Bank Name</label>
-            <select v-model="profileData.bankName" class="form-select">
-              <option value="">Select Bank</option>
-              <option value="Maybank">Maybank</option>
-              <option value="CIMB">CIMB Bank</option>
-              <option value="Public Bank">Public Bank</option>
-              <option value="RHB Bank">RHB Bank</option>
-              <option value="Hong Leong Bank">Hong Leong Bank</option>
-              <option value="AmBank">AmBank</option>
-              <option value="Bank Islam">Bank Islam</option>
-              <option value="Bank Rakyat">Bank Rakyat</option>
-              <option value="Affin Bank">Affin Bank</option>
-              <option value="Alliance Bank">Alliance Bank</option>
-            </select>
-          </div>
+          </fieldset>
 
-          <div class="form-group">
-            <label class="form-label">Account Holder Name</label>
-            <input 
-              v-model="profileData.accountHolderName" 
-              type="text" 
-              class="form-input"
+          <div v-if="profileData.serviceAreaType === 'radius'" class="prof__narrow">
+            <UiInput v-model.number="profileData.deliveryRadius" label="Delivery distance (km)" type="number" min="1" max="100" :error="errors.deliveryRadius" />
+          </div>
+          <div v-else>
+            <p class="cf-field__label prof__label">States you deliver to</p>
+            <div class="states">
+              <label v-for="location in availableLocations" :key="location" class="states__item">
+                <input v-model="profileData.serviceLocations" type="checkbox" :value="location" />
+                <span>{{ location }}</span>
+              </label>
+            </div>
+            <p v-if="errors.serviceLocations" class="prof__error" role="alert">{{ errors.serviceLocations }}</p>
+          </div>
+        </UiCard>
+
+        <UiCard>
+          <h2 class="pp-section-title">Order rules</h2>
+          <div class="prof__grid">
+            <UiInput
+              v-model.number="profileData.leadTimeDays"
+              label="Notice needed (days)"
+              type="number"
+              min="1"
+              max="30"
+              hint="How many days ahead customers must book."
+              :error="errors.leadTimeDays"
+            />
+            <UiInput
+              v-model.number="profileData.minimumOrderValue"
+              label="Minimum order (RM)"
+              type="number"
+              min="0"
+              step="50"
+              :hint="`Shown to customers as a minimum of ${formatRM(profileData.minimumOrderValue)}.`"
+              :error="errors.minimumOrderValue"
             />
           </div>
+        </UiCard>
 
-          <!-- NEW: Bank QR Upload Section -->
-          <div class="form-group" style="grid-column: 1 / -1;">
-            <label class="form-label">
-              Bank QR Code 
+        <UiCard>
+          <h2 class="pp-section-title">Opening hours</h2>
+          <div class="hours">
+            <div v-for="day in daysOfWeek" :key="day" :class="['hours__row', { 'hours__row--off': !profileData.operatingDays.includes(day) }]">
+              <label class="hours__day">
+                <input v-model="profileData.operatingDays" type="checkbox" :value="day" />
+                <span>{{ day }}</span>
+              </label>
+              <div v-if="profileData.operatingDays.includes(day)" class="hours__times">
+                <input v-model="profileData.operatingHours[day].open" type="time" class="cf-field__control hours__time" :aria-label="`${day} opening time`" />
+                <span class="pp-muted">to</span>
+                <input v-model="profileData.operatingHours[day].close" type="time" class="cf-field__control hours__time" :aria-label="`${day} closing time`" />
+              </div>
+              <span v-else class="pp-muted hours__closed">Closed</span>
+            </div>
+          </div>
+          <p v-if="errors.operatingDays" class="prof__error" role="alert">{{ errors.operatingDays }}</p>
+        </UiCard>
+
+        <div class="prof__save">
+          <UiButton type="submit" :loading="saving === 'operations'">Save order rules</UiButton>
+        </div>
+      </form>
+
+      <!-- Documents -->
+      <section v-else-if="tab === 'documents'" class="prof">
+        <UiCard>
+          <h2 class="pp-section-title">Business documents</h2>
+          <p class="pp-muted prof__intro">A CaterFlow admin checks every upload before it counts. PDF, JPG or PNG, up to 5 MB.</p>
+          <div class="docs">
+            <div v-for="doc in documentTypes" :key="doc.key" class="docs__item">
+              <div class="docs__icon"><UiIcon name="file-text" :size="20" /></div>
+              <div class="docs__body">
+                <strong>{{ doc.label }}</strong>
+                <span class="pp-muted">{{ doc.help }}</span>
+                <UiBadge :tone="docStatus(doc.key).tone" class="docs__badge">{{ docStatus(doc.key).label }}</UiBadge>
+              </div>
+              <UiButton variant="secondary" size="sm" :loading="uploadingDoc === doc.key" :disabled="!!uploadingDoc && uploadingDoc !== doc.key" @click="selectDocument(doc.key)">
+                <UiIcon name="upload" :size="14" /> {{ documents[doc.key].current || documents[doc.key].pending ? 'Replace' : 'Upload' }}
+              </UiButton>
+              <input :ref="doc.ref" type="file" accept=".pdf,.jpg,.jpeg,.png" hidden @change="handleDocUpload($event, doc.key)" />
+            </div>
+          </div>
+          <p v-if="errors.documents" class="prof__error" role="alert">{{ errors.documents }}</p>
+        </UiCard>
+      </section>
+
+      <!-- Banking -->
+      <form v-else-if="tab === 'banking'" class="prof" novalidate @submit.prevent="saveFinancial">
+        <UiCard>
+          <h2 class="pp-section-title">Payout account</h2>
+          <div class="prof__grid">
+            <div class="prof__wide">
+              <UiInput
+                v-model="profileData.bankAccount"
+                label="Bank account number"
+                inputmode="numeric"
+                autocomplete="off"
+                :hint="pendingChanges.bankAccount ? 'A new account number is waiting for CaterFlow approval.' : 'Changing your account number needs CaterFlow approval.'"
+              />
+              <UiBadge v-if="pendingChanges.bankAccount" tone="amber" class="prof__pending">Account change pending</UiBadge>
+            </div>
+            <UiSelect v-model="profileData.bankName" label="Bank" placeholder="Choose your bank" :options="bankOptions" />
+            <UiInput v-model="profileData.accountHolderName" label="Account holder name" autocomplete="name" />
+          </div>
+
+          <div class="qr">
+            <div class="qr__preview">
+              <img v-if="qrIsImage" :src="assetUrl(profileData.bankQr)" alt="Payment QR code" />
+              <UiIcon v-else :name="profileData.bankQr ? 'file-text' : 'grid'" :size="28" />
+            </div>
+            <div class="qr__body">
+              <strong>Payment QR code</strong>
+              <span class="pp-muted">{{ profileData.bankQrFileName || (profileData.bankQr ? 'QR code on file' : 'Customers can scan this to pay you.') }}</span>
+              <div class="brand__btns">
+                <UiButton variant="secondary" size="sm" @click="$refs.qrInput.click()">
+                  <UiIcon name="upload" :size="14" /> {{ profileData.bankQr ? 'Replace QR' : 'Upload QR' }}
+                </UiButton>
+              </div>
+              <p v-if="errors.bankQr" class="prof__error" role="alert">{{ errors.bankQr }}</p>
+              <p v-else class="cf-field__hint">JPG, PNG or PDF, up to 5 MB.</p>
+            </div>
+            <input ref="qrInput" type="file" accept="image/*,application/pdf" hidden @change="handleQrUpload" />
+          </div>
+        </UiCard>
+
+        <UiCard>
+          <h2 class="pp-section-title">Notifications</h2>
+          <div class="notify">
+            <label class="notify__item">
+              <input v-model="profileData.notifications.email" type="checkbox" />
+              <span><strong>Email</strong><small>New orders, quote requests and payments.</small></span>
             </label>
-            <div class="file-upload-wrapper" style="border: 1px dashed #ccc; padding: 20px; border-radius: 8px; text-align: center;">
-              <input 
-                type="file" 
-                id="qrUpload"
-                class="form-file-input"
-                accept="image/*, application/pdf"
-                @change="handleQrUpload"
-                style="display: none;"
-              />
-              <label for="qrUpload" style="cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 8px;">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                  <polyline points="17 8 12 3 7 8"/>
-                  <line x1="12" y1="3" x2="12" y2="15"/>
-                </svg>
-                <span v-if="!profileData.bankQrFileName">Click to upload QR Image or PDF</span>
-                <span v-else><strong>Selected:</strong> {{ profileData.bankQrFileName }}</span>
-              </label>
+            <label class="notify__item">
+              <input v-model="profileData.notifications.sms" type="checkbox" />
+              <span><strong>SMS</strong><small>Urgent updates by text message.</small></span>
+            </label>
+            <label class="notify__item">
+              <input v-model="profileData.notifications.dashboard" type="checkbox" />
+              <span><strong>Dashboard alerts</strong><small>Pop-up alerts while you are signed in.</small></span>
+            </label>
+          </div>
+        </UiCard>
+
+        <div class="prof__save">
+          <UiButton type="submit" :loading="saving === 'financial'">Save banking settings</UiButton>
+        </div>
+      </form>
+
+      <!-- Password -->
+      <form v-else class="prof" novalidate @submit.prevent="changePassword">
+        <UiCard>
+          <h2 class="pp-section-title">Change password</h2>
+          <div class="prof__grid prof__grid--password">
+            <div class="prof__wide">
+              <UiInput v-model="securityData.currentPassword" label="Current password" type="password" autocomplete="current-password" :error="errors.currentPassword" />
             </div>
-            <small class="form-hint" style="color: #666; display: block; margin-top: 8px;">Accepted formats: JPG, PNG, PDF (Max size: 5MB)</small>
+            <UiInput v-model="securityData.newPassword" label="New password" type="password" autocomplete="new-password" hint="At least 6 characters." :error="errors.newPassword" />
+            <UiInput v-model="securityData.confirmPassword" label="Confirm new password" type="password" autocomplete="new-password" :error="errors.confirmPassword" />
           </div>
+        </UiCard>
+        <div class="prof__save">
+          <UiButton type="submit" :loading="saving === 'password'">Change password</UiButton>
         </div>
-
-
-        <div class="divider"></div>
-
-        <div class="form-group">
-            <label class="form-label">Notification Preferences</label>
-            <div class="checkbox-list">
-              <label class="checkbox-card">
-                <input type="checkbox" v-model="profileData.notifications.email" />
-                <span>📧 Email Notifications</span>
-              </label>
-              <label class="checkbox-card">
-                <input type="checkbox" v-model="profileData.notifications.sms" />
-                <span>📱 SMS Notifications</span>
-              </label>
-              <label class="checkbox-card">
-                <input type="checkbox" v-model="profileData.notifications.dashboard" />
-                <span>🔔 Dashboard Popups</span>
-              </label>
-            </div>
-          </div>
-          
-          <div class="form-actions right">
-            <button @click="saveFinancial" class="btn-primary">Save Financial Settings</button>
-          </div>
-      </div>
-      
-      <!-- Security Tab -->
-      <div v-if="activeTab === 'security'" class="content-section">
-         <div class="section-header">
-           <h2>Security Settings</h2>
-           <p class="section-desc">Password and account security</p>
-        </div>
-
-        <div class="form-grid">
-           <div class="form-group full-width">
-            <label class="form-label">Current Password</label>
-            <input 
-              v-model="securityData.currentPassword" 
-              type="password" 
-              class="form-input"
-            />
-          </div>
-
-          <div class="form-group">
-            <label class="form-label">New Password</label>
-            <input 
-              v-model="securityData.newPassword" 
-              type="password" 
-              class="form-input"
-            />
-          </div>
-
-          <div class="form-group">
-            <label class="form-label">Confirm New Password</label>
-            <input 
-              v-model="securityData.confirmPassword" 
-              type="password" 
-              class="form-input"
-            />
-          </div>
-        </div>
-
-        <div class="form-actions right">
-          <button @click="changePassword" class="btn-primary">Change Password</button>
-        </div>
-      </div>
-
-    </main>
+      </form>
+    </template>
   </div>
 </template>
 
 <script>
 import axios from 'axios'
-import Navbar from '@/components/Navbar.vue'
 import { useAuthStore } from '@/stores/auth'
+import { useToastStore } from '@/stores/toast'
+import { assetUrl } from '@/services/api'
+import { formatRM } from '@/utils/format.js'
+import UiBadge from '@/components/ui/UiBadge.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiEmptyState from '@/components/ui/UiEmptyState.vue'
+import UiIcon from '@/components/ui/UiIcon.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
+import UiSkeleton from '@/components/ui/UiSkeleton.vue'
+import UiTabs from '@/components/ui/UiTabs.vue'
+import UiTextarea from '@/components/ui/UiTextarea.vue'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+const TABS = [
+  { value: 'shop', label: 'Shop' },
+  { value: 'operations', label: 'Order rules' },
+  { value: 'documents', label: 'Documents' },
+  { value: 'banking', label: 'Banking' },
+  { value: 'password', label: 'Password' }
+]
+const BANKS = ['Maybank', 'CIMB', 'Public Bank', 'RHB Bank', 'Hong Leong Bank', 'AmBank', 'Bank Islam', 'Bank Rakyat', 'Affin Bank', 'Alliance Bank']
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const MB = 1024 * 1024
+
+const errorMessage = (error, fallback) => error?.response?.data?.message || fallback
+
+// Reads a picked file as a data URL (how the API stores images and documents)
+const readFile = file => new Promise((resolve, reject) => {
+  const reader = new FileReader()
+  reader.onload = e => resolve(e.target.result)
+  reader.onerror = () => reject(reader.error)
+  reader.readAsDataURL(file)
+})
+
 export default {
   name: 'CateringProviderProfile',
-  components: {
-    Navbar
-  },
+  components: { UiBadge, UiButton, UiCard, UiEmptyState, UiIcon, UiInput, UiSelect, UiSkeleton, UiTabs, UiTextarea },
   data() {
     return {
-      activeTab: 'branding',
-      saveSuccess: '',
-      saveError: '',
+      loading: false,
+      loaded: false,
+      loadError: '',
+      saving: '',
+      uploadingDoc: '',
+      errors: {},
       profileData: {
         // Brand Identity
         businessName: '',
@@ -687,22 +397,14 @@ export default {
         leadTimeDays: 3,
         minimumOrderValue: 500,
         operatingDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
-        operatingHours: {
-          Monday: { open: '09:00', close: '18:00' },
-          Tuesday: { open: '09:00', close: '18:00' },
-          Wednesday: { open: '09:00', close: '18:00' },
-          Thursday: { open: '09:00', close: '18:00' },
-          Friday: { open: '09:00', close: '18:00' },
-          Saturday: { open: '09:00', close: '18:00' },
-          Sunday: { open: '09:00', close: '18:00' }
-        },
+        operatingHours: Object.fromEntries(DAYS.map(day => [day, { open: '09:00', close: '18:00' }])),
 
         // Financial
         bankAccount: '',
         bankName: '',
         accountHolderName: '',
-        bankQr: null,          // <-- ADD THIS: To store the base64 file data
-        bankQrFileName: '',    // <-- ADD THIS: To display the file name in the UI
+        bankQr: null,
+        bankQrFileName: '',
         notifications: {
           email: true,
           sms: false,
@@ -717,278 +419,335 @@ export default {
       },
       pendingChanges: {
         businessName: false,
-        bankAccount: false,
-        bankQr: false
+        bankAccount: false
       },
       securityData: {
         currentPassword: '',
         newPassword: '',
         confirmPassword: ''
       },
-      daysOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+      daysOfWeek: DAYS,
+      tabs: TABS,
+      bankOptions: BANKS.map(bank => ({ value: bank, label: bank === 'CIMB' ? 'CIMB Bank' : bank })),
+      documentTypes: [
+        { key: 'businessRegistration', ref: 'ssmInput', label: 'Business registration (SSM)', help: 'Your company or business registration certificate.' },
+        { key: 'foodLicense', ref: 'foodLicenseInput', label: 'Food licence', help: 'Food premises or food handling licence.' },
+        { key: 'bankStatement', ref: 'bankStatementInput', label: 'Bank statement', help: 'A recent statement showing your payout account.' },
+        { key: 'halalCertificate', ref: 'halalCertInput', label: 'Halal certificate', help: 'Only if you serve halal food.' }
+      ],
       availableLocations: [
-        'Kuala Lumpur', 'Selangor', 'Putrajaya', 'Negeri Sembilan', 
+        'Kuala Lumpur', 'Selangor', 'Putrajaya', 'Negeri Sembilan',
         'Melaka', 'Johor', 'Pahang', 'Terengganu', 'Kelantan',
         'Perak', 'Penang', 'Kedah', 'Perlis', 'Sabah', 'Sarawak'
       ]
     }
   },
+  computed: {
+    tab: {
+      get() {
+        const value = this.$route.query.tab
+        return TABS.some(t => t.value === value) ? value : 'shop'
+      },
+      set(value) {
+        this.errors = {}
+        this.$router.replace({ query: { ...this.$route.query, tab: value } })
+      }
+    },
+    shopLink() {
+      const id = useAuthStore().user?.id
+      return id ? `/caterers/${id}` : ''
+    },
+    qrIsImage() {
+      const qr = String(this.profileData.bankQr || '')
+      return qr.startsWith('data:image') || /^https?:/.test(qr)
+    }
+  },
   mounted() {
-    console.log('CateringProviderProfile mounted!')
     this.loadProfile()
   },
   methods: {
+    assetUrl,
+    formatRM,
     getAuthHeaders() {
       const authStore = useAuthStore()
       return {
         headers: { Authorization: `Bearer ${authStore.token}` }
       }
     },
+    firstLine(text) {
+      return String(text || '').split('\n')[0]
+    },
     async loadProfile() {
+      this.loading = true
       try {
-        console.log('Loading profile...')
-        console.log('Auth headers:', this.getAuthHeaders())
-        
         const response = await axios.get(API_URL + '/provider/profile', this.getAuthHeaders())
-        
-        console.log('Profile loaded:', response.data)
-        
-        // Merge loaded data with defaults
-        if (response.data) {
-          Object.assign(this.profileData, response.data.profile)
-          Object.assign(this.documents, response.data.documents)
-          Object.assign(this.pendingChanges, response.data.pendingChanges)
-        }
+        const { profile = {}, documents = {}, pendingChanges = {} } = response.data || {}
+        const hours = profile.operatingHours || {}
+        Object.assign(this.profileData, profile, {
+          // Every day needs open/close times, even if the saved profile skipped some
+          operatingHours: Object.fromEntries(DAYS.map(day => [day, { open: '09:00', close: '18:00', ...(hours[day] || {}) }])),
+          notifications: { ...this.profileData.notifications, ...(profile.notifications || {}) },
+          gallery: Array.isArray(profile.gallery) ? profile.gallery : [],
+          serviceLocations: Array.isArray(profile.serviceLocations) ? profile.serviceLocations : [],
+          operatingDays: Array.isArray(profile.operatingDays) ? profile.operatingDays : this.profileData.operatingDays
+        })
+        Object.assign(this.documents, documents)
+        Object.assign(this.pendingChanges, pendingChanges)
+        this.loadError = ''
+        this.loaded = true
       } catch (error) {
         console.error('Error loading profile:', error)
-        console.error('Error response:', error.response)
-        this.saveError = 'Failed to load profile: ' + (error.response?.data?.message || error.message)
+        this.loadError = errorMessage(error, 'Check your connection and try again.')
+      } finally {
+        this.loading = false
       }
     },
-    
-    // Image Uploads
-    handleLogoUpload(e) {
-      const file = e.target.files[0]
-      if (file) {
-        if (file.size > 2 * 1024 * 1024) {
-          this.saveError = 'Logo must be less than 2MB'
-          return
-        }
-        const reader = new FileReader()
-        reader.onload = (e) => {
-          this.profileData.logo = e.target.result
-        }
-        reader.readAsDataURL(file)
+    // After a save, take the approval flags (and the approved name/account) from the server
+    async refreshApprovals() {
+      try {
+        const response = await axios.get(API_URL + '/provider/profile', this.getAuthHeaders())
+        const { profile = {}, documents = {}, pendingChanges = {} } = response.data || {}
+        this.profileData.businessName = profile.businessName || ''
+        this.profileData.bankAccount = profile.bankAccount || ''
+        Object.assign(this.documents, documents)
+        Object.assign(this.pendingChanges, pendingChanges)
+      } catch (error) {
+        console.error('Error refreshing profile:', error)
       }
+    },
+    setError(key, message) {
+      this.errors = { ...this.errors, [key]: message }
+    },
+    clearError(key) {
+      const { [key]: _gone, ...rest } = this.errors
+      this.errors = rest
+    },
+
+    // Image Uploads
+    async pickImage(e, key, maxMb, apply) {
+      const file = e.target.files[0]
+      e.target.value = ''
+      if (!file) return
+      if (!file.type.startsWith('image/')) {
+        this.setError(key, 'Choose a PNG or JPG image.')
+        return
+      }
+      if (file.size > maxMb * MB) {
+        this.setError(key, `That image is over ${maxMb} MB. Choose a smaller one.`)
+        return
+      }
+      this.clearError(key)
+      apply(await readFile(file))
+    },
+    handleLogoUpload(e) {
+      return this.pickImage(e, 'logo', 2, data => { this.profileData.logo = data })
     },
     removeLogo() {
       this.profileData.logo = null
-      this.$refs.logoInput.value = ''
     },
     handleBannerUpload(e) {
-      const file = e.target.files[0]
-      if (file) {
-        if (file.size > 5 * 1024 * 1024) {
-          this.saveError = 'Banner must be less than 5MB'
-          return
-        }
-        const reader = new FileReader()
-        reader.onload = (e) => {
-          this.profileData.banner = e.target.result
-        }
-        reader.readAsDataURL(file)
-      }
+      return this.pickImage(e, 'banner', 5, data => { this.profileData.banner = data })
     },
     removeBanner() {
       this.profileData.banner = null
-      this.$refs.bannerInput.value = ''
     },
-    handleGalleryUpload(e) {
+    async handleGalleryUpload(e) {
       const files = Array.from(e.target.files)
-      files.forEach(file => {
-        if (file.size > 3 * 1024 * 1024) {
-          this.saveError = 'Each photo must be less than 3MB'
-          return
-        }
-        if (this.profileData.gallery.length >= 12) {
-          this.saveError = 'Maximum 12 photos allowed'
-          return
-        }
-        const reader = new FileReader()
-        reader.onload = (e) => {
-          this.profileData.gallery.push(e.target.result)
-        }
-        reader.readAsDataURL(file)
-      })
-      this.$refs.galleryInput.value = ''
+      e.target.value = ''
+      const room = 12 - this.profileData.gallery.length
+      const fit = files.filter(file => file.type.startsWith('image/') && file.size <= 3 * MB)
+      const added = fit.slice(0, Math.max(room, 0))
+      const problems = []
+      if (fit.length < files.length) problems.push(`${files.length - fit.length} skipped (not an image or over 3 MB)`)
+      if (added.length < fit.length) problems.push(`${fit.length - added.length} skipped (the gallery holds 12 photos)`)
+      if (problems.length) this.setError('gallery', `Some photos weren't added: ${problems.join('; ')}.`)
+      else this.clearError('gallery')
+      for (const file of added) {
+        this.profileData.gallery.push(await readFile(file))
+      }
     },
     removeGalleryPhoto(index) {
       this.profileData.gallery.splice(index, 1)
     },
-
-    // Image Uploads
-    // ... existing upload methods ...
-
-    // NEW: Handle QR Code Upload
-    handleQrUpload(e) {
+    async handleQrUpload(e) {
       const file = e.target.files[0]
-      if (file) {
-        // 5MB size limit check
-        if (file.size > 5 * 1024 * 1024) {
-          this.saveError = 'QR Code file must be less than 5MB'
-          setTimeout(() => this.saveError = '', 3000)
-          return
-        }
-        
-        // Save the file name to display in the UI
-        this.profileData.bankQrFileName = file.name
-        
-        // Convert to base64 string
-        const reader = new FileReader()
-        reader.onload = (e) => {
-          this.profileData.bankQr = e.target.result
-          // REMOVED: this.markForApproval('bankQr')
-        }
-        reader.readAsDataURL(file)
+      e.target.value = ''
+      if (!file) return
+      if (!(file.type.startsWith('image/') || file.type === 'application/pdf')) {
+        this.setError('bankQr', 'Choose a JPG, PNG or PDF file.')
+        return
       }
+      if (file.size > 5 * MB) {
+        this.setError('bankQr', 'That file is over 5 MB. Choose a smaller one.')
+        return
+      }
+      this.clearError('bankQr')
+      this.profileData.bankQrFileName = file.name
+      this.profileData.bankQr = await readFile(file)
     },
 
     // Document Management
     selectDocument(docType) {
-      const refMap = {
-        businessRegistration: 'ssmInput',
-        foodLicense: 'foodLicenseInput',
-        bankStatement: 'bankStatementInput',
-        halalCertificate: 'halalCertInput'
-      }
-      this.$refs[refMap[docType]].click()
+      const ref = this.documentTypes.find(doc => doc.key === docType).ref
+      const input = this.$refs[ref]
+      ;(Array.isArray(input) ? input[0] : input).click()
     },
     async handleDocUpload(e, docType) {
       const file = e.target.files[0]
-      if (file) {
-        if (file.size > 5 * 1024 * 1024) {
-          this.saveError = 'Document must be less than 5MB'
-          return
-        }
-
-        const reader = new FileReader()
-        reader.onload = async (e) => {
-          try {
-            // Upload document with pending approval status
-            await axios.post(API_URL + '/provider/upload-document', {
-              documentType: docType,
-              documentData: e.target.result
-            }, this.getAuthHeaders())
-
-            this.documents[docType].pending = true
-            this.saveSuccess = 'Document uploaded. Awaiting superadmin approval.'
-            setTimeout(() => this.saveSuccess = '', 3000)
-          } catch (error) {
-            this.saveError = 'Failed to upload document'
-            setTimeout(() => this.saveError = '', 3000)
-          }
-        }
-        reader.readAsDataURL(file)
+      e.target.value = ''
+      if (!file || this.uploadingDoc) return
+      const okType = ['application/pdf', 'image/jpeg', 'image/png'].includes(file.type)
+      if (!okType) {
+        this.setError('documents', 'Documents must be a PDF, JPG or PNG file.')
+        return
+      }
+      if (file.size > 5 * MB) {
+        this.setError('documents', 'That document is over 5 MB. Choose a smaller file.')
+        return
+      }
+      this.clearError('documents')
+      this.uploadingDoc = docType
+      try {
+        await axios.post(API_URL + '/provider/upload-document', {
+          documentType: docType,
+          documentData: await readFile(file)
+        }, this.getAuthHeaders())
+        this.documents[docType].pending = true
+        useToastStore().show('Document uploaded. A CaterFlow admin will review it.', 'success')
+      } catch (error) {
+        console.error('Error uploading document:', error)
+        this.setError('documents', errorMessage(error, "We couldn't upload that document. Try again."))
+      } finally {
+        this.uploadingDoc = ''
       }
     },
-    getDocStatus(docType) {
-      if (this.documents[docType].pending) return 'warning'
-      if (this.documents[docType].current) return 'verified'
-      return 'missing'
-    },
-    getDocStatusText(docType) {
-      if (this.documents[docType].pending) return 'Pending Approval'
-      if (this.documents[docType].current) return 'Verified'
-      return 'Not Uploaded'
-    },
-
-    // Approval Management
-    markForApproval(field) {
-      this.pendingChanges[field] = true
+    docStatus(docType) {
+      if (this.documents[docType].pending) return { label: 'Waiting for review', tone: 'amber' }
+      if (this.documents[docType].current) return { label: 'Verified', tone: 'green' }
+      return { label: 'Not uploaded', tone: 'gray' }
     },
 
     // Save Methods
     async saveBranding() {
+      if (this.saving) return
+      const email = String(this.profileData.email || '').trim()
+      if (email && !EMAIL.test(email)) {
+        this.setError('email', 'Enter an email like name@example.com.')
+        return
+      }
+      this.clearError('email')
+      const nameBefore = this.profileData.businessName
+      this.saving = 'branding'
       try {
         await axios.put(API_URL + '/provider/profile/branding', {
           ...this.profileData,
-          pendingChanges: this.pendingChanges
+          email
         }, this.getAuthHeaders())
-        
-        this.saveSuccess = 'Brand identity saved successfully!'
-        setTimeout(() => this.saveSuccess = '', 3000)
+        await this.refreshApprovals()
+        const waiting = this.pendingChanges.businessName && this.profileData.businessName !== String(nameBefore || '').trim()
+        useToastStore().show(waiting
+          ? 'Shop details saved. Your new business name is waiting for approval.'
+          : 'Shop details saved.', 'success')
       } catch (error) {
-        this.saveError = 'Failed to save branding'
-        setTimeout(() => this.saveError = '', 3000)
+        console.error('Error saving branding:', error)
+        useToastStore().show(errorMessage(error, "We couldn't save your shop details. Try again."), 'error')
+      } finally {
+        this.saving = ''
       }
     },
     async saveOperations() {
+      if (this.saving) return
+      const p = this.profileData
+      const errors = {}
+      if (p.serviceAreaType === 'radius' && !(Number(p.deliveryRadius) >= 1 && Number(p.deliveryRadius) <= 100)) {
+        errors.deliveryRadius = 'Enter a distance from 1 to 100 km.'
+      }
+      if (p.serviceAreaType === 'specific' && !p.serviceLocations.length) {
+        errors.serviceLocations = 'Pick at least one state.'
+      }
+      if (!(Number.isInteger(Number(p.leadTimeDays)) && Number(p.leadTimeDays) >= 1 && Number(p.leadTimeDays) <= 30)) {
+        errors.leadTimeDays = 'Enter a whole number of days from 1 to 30.'
+      }
+      if (p.minimumOrderValue === '' || !(Number(p.minimumOrderValue) >= 0)) {
+        errors.minimumOrderValue = 'Enter an amount of RM 0 or more.'
+      }
+      if (!p.operatingDays.length) {
+        errors.operatingDays = 'Open on at least one day.'
+      } else if (p.operatingDays.some(day => !p.operatingHours[day].open || !p.operatingHours[day].close || p.operatingHours[day].close <= p.operatingHours[day].open)) {
+        errors.operatingDays = 'Each open day needs a closing time after its opening time.'
+      }
+      this.errors = errors
+      if (Object.keys(errors).length) return
+
+      this.saving = 'operations'
       try {
         await axios.put(API_URL + '/provider/profile/operations', {
-          serviceAreaType: this.profileData.serviceAreaType,
-          deliveryRadius: this.profileData.deliveryRadius,
-          serviceLocations: this.profileData.serviceLocations,
-          leadTimeDays: this.profileData.leadTimeDays,
-          minimumOrderValue: this.profileData.minimumOrderValue,
-          operatingDays: this.profileData.operatingDays,
-          operatingHours: this.profileData.operatingHours
+          serviceAreaType: p.serviceAreaType,
+          deliveryRadius: Number(p.deliveryRadius),
+          serviceLocations: p.serviceLocations,
+          leadTimeDays: Number(p.leadTimeDays),
+          minimumOrderValue: Number(p.minimumOrderValue),
+          operatingDays: DAYS.filter(day => p.operatingDays.includes(day)),
+          operatingHours: p.operatingHours
         }, this.getAuthHeaders())
-        
-        this.saveSuccess = 'Operational rules saved successfully!'
-        setTimeout(() => this.saveSuccess = '', 3000)
+        useToastStore().show('Order rules saved.', 'success')
       } catch (error) {
-        this.saveError = 'Failed to save operations'
-        setTimeout(() => this.saveError = '', 3000)
+        console.error('Error saving operations:', error)
+        useToastStore().show(errorMessage(error, "We couldn't save your order rules. Try again."), 'error')
+      } finally {
+        this.saving = ''
       }
     },
     async saveFinancial() {
+      if (this.saving) return
+      const accountBefore = String(this.profileData.bankAccount || '').trim()
+      this.saving = 'financial'
       try {
         await axios.put(API_URL + '/provider/profile/financial', {
-          bankAccount: this.profileData.bankAccount,
+          bankAccount: accountBefore,
           bankName: this.profileData.bankName,
           accountHolderName: this.profileData.accountHolderName,
           bankQr: this.profileData.bankQr,
           bankQrFileName: this.profileData.bankQrFileName,
-          notifications: this.profileData.notifications,
-          pendingChanges: this.pendingChanges
+          notifications: this.profileData.notifications
         }, this.getAuthHeaders())
-        
-        this.saveSuccess = 'Financial settings saved successfully!'
-        setTimeout(() => this.saveSuccess = '', 3000)
+        await this.refreshApprovals()
+        const waiting = this.pendingChanges.bankAccount && this.profileData.bankAccount !== accountBefore
+        useToastStore().show(waiting
+          ? 'Banking settings saved. Your new account number is waiting for approval.'
+          : 'Banking settings saved.', 'success')
       } catch (error) {
-        this.saveError = 'Failed to save financial settings'
-        setTimeout(() => this.saveError = '', 3000)
+        console.error('Error saving financial settings:', error)
+        useToastStore().show(errorMessage(error, "We couldn't save your banking settings. Try again."), 'error')
+      } finally {
+        this.saving = ''
       }
     },
     async changePassword() {
-      if (this.securityData.newPassword !== this.securityData.confirmPassword) {
-        this.saveError = 'Passwords do not match'
-        setTimeout(() => this.saveError = '', 3000)
-        return
-      }
+      if (this.saving) return
+      const s = this.securityData
+      const errors = {}
+      if (!s.currentPassword) errors.currentPassword = 'Enter your current password.'
+      if (s.newPassword.length < 6) errors.newPassword = 'Use at least 6 characters.'
+      if (!errors.newPassword && s.newPassword !== s.confirmPassword) errors.confirmPassword = "The passwords don't match."
+      this.errors = errors
+      if (Object.keys(errors).length) return
 
-      if (this.securityData.newPassword.length < 6) {
-        this.saveError = 'Password must be at least 6 characters'
-        setTimeout(() => this.saveError = '', 3000)
-        return
-      }
-
+      this.saving = 'password'
       try {
         await axios.put(API_URL + '/provider/change-password', {
-          currentPassword: this.securityData.currentPassword,
-          newPassword: this.securityData.newPassword
+          currentPassword: s.currentPassword,
+          newPassword: s.newPassword
         }, this.getAuthHeaders())
-        
-        this.saveSuccess = 'Password changed successfully!'
-        this.securityData = {
-          currentPassword: '',
-          newPassword: '',
-          confirmPassword: ''
-        }
-        setTimeout(() => this.saveSuccess = '', 3000)
+        this.securityData = { currentPassword: '', newPassword: '', confirmPassword: '' }
+        useToastStore().show('Password changed.', 'success')
       } catch (error) {
-        this.saveError = error.response?.data?.message || 'Failed to change password'
-        setTimeout(() => this.saveError = '', 3000)
+        console.error('Error changing password:', error)
+        const message = errorMessage(error, "We couldn't change your password. Try again.")
+        if (error?.response?.status === 401) this.errors = { currentPassword: message }
+        else useToastStore().show(message, 'error')
+      } finally {
+        this.saving = ''
       }
     }
   }
@@ -996,609 +755,494 @@ export default {
 </script>
 
 <style scoped>
-.admin-container {
-  display: flex;
-  min-height: 100vh;
-  background-color: #f8fafc;
-  font-family: 'Inter', sans-serif;
-}
-
-.admin-content {
-  flex: 1;
-  padding: 32px;
-  margin-left: 280px; 
-}
-
-/* Page Header */
-.page-header {
-  margin-bottom: 32px;
-}
-
-.page-header h1 {
-  font-size: 32px;
-  font-weight: 700;
-  color: #1e293b;
-  letter-spacing: -0.025em;
-  margin: 0 0 8px 0;
-}
-
-.subtitle {
-  color: #64748b;
-  font-size: 16px;
-}
-
-/* Alerts */
-.alert {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 16px;
-  border-radius: 12px;
-  margin-bottom: 24px;
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.success-alert {
-  background-color: #ecfdf5;
-  color: #059669;
-  border: 1px solid #a7f3d0;
-}
-
-.error-alert {
-  background-color: #fef2f2;
-  color: #dc2626;
-  border: 1px solid #fecaca;
-}
-
-/* Tabs */
-.tabs-container {
-  margin-bottom: 32px;
-  border-bottom: 1px solid #e2e8f0;
-}
-
-.tabs {
-  display: flex;
-  gap: 32px;
-}
-
-.tab-btn {
-  background: none;
-  border: none;
-  padding: 0 0 16px 0;
-  font-size: 15px;
-  font-weight: 500;
-  color: #64748b;
-  cursor: pointer;
-  border-bottom: 2px solid transparent;
-  transition: all 0.2s;
-}
-
-.tab-btn:hover {
-  color: #0f172a;
-}
-
-.tab-btn.active {
-  color: #2563eb;
-  border-bottom-color: #2563eb;
-  font-weight: 600;
-}
-
-/* Content Sections */
-.content-section {
-  background: white;
-  border-radius: 16px;
-  padding: 32px;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
-  margin-bottom: 40px;
-  max-width: 1000px;
-}
-
-.section-header {
-  margin-bottom: 32px;
-  padding-bottom: 24px;
-  border-bottom: 1px solid #f1f5f9;
-}
-
-.section-header h2 {
-  font-size: 20px;
-  font-weight: 700;
-  color: #0f172a;
-  margin: 0 0 8px 0;
-}
-
-.section-desc {
-  color: #64748b;
-  font-size: 14px;
-  margin: 0;
-}
-
-/* Grid Layouts */
-.form-grid {
+.prof__loading,
+.prof {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 24px;
+  gap: 20px;
+  max-width: 880px;
 }
 
-.full-width {
-  grid-column: span 2;
+.prof {
+  margin-top: 20px;
 }
 
-.divider {
-  height: 1px;
-  background-color: #f1f5f9;
-  margin: 32px 0;
+.prof__intro {
+  margin: -6px 0 16px;
+  font-size: var(--cf-text-sm);
 }
 
-/* Forms */
-.form-group {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.prof__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
 }
 
-.form-label {
-  font-size: 14px;
+.prof__wide {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.prof__narrow {
+  max-width: 260px;
+  margin-top: 16px;
+}
+
+.prof__label {
+  margin: 16px 0 8px;
+}
+
+.prof__pending {
+  margin-top: 8px;
+}
+
+.prof__error {
+  margin: 8px 0 0;
+  color: var(--cf-danger);
+  font-size: var(--cf-text-sm);
   font-weight: 600;
-  color: #334155;
+}
+
+.prof__save {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  justify-content: flex-end;
+  padding: 12px 0;
+  background: linear-gradient(to top, var(--cf-surface) 70%, transparent);
 }
 
-.form-input,
-.form-select,
-.form-textarea {
-  width: 100%;
-  padding: 12px 16px;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  font-size: 14px;
-  color: #0f172a;
-  transition: all 0.2s;
-  background-color: #fff;
-}
-
-.form-input:focus,
-.form-select:focus,
-.form-textarea:focus {
-  outline: none;
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
-}
-
-.form-input.narrow {
-  width: 120px;
-}
-.form-input.small {
-  padding: 8px 12px;
-}
-
-.input-wrapper {
-  position: relative;
-}
-
-.icon-lock {
-  position: absolute;
-  right: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: #94a3b8;
-  display: flex;
-}
-
-.badge-warning {
-  background-color: #fffbeb;
-  color: #b45309;
-  font-size: 11px;
-  padding: 2px 8px;
-  border-radius: 9999px;
-  font-weight: 600;
-  border: 1px solid #fcd34d;
-}
-
-/* Upload Areas */
-.upload-area {
-  border: 2px dashed #cbd5e1;
-  border-radius: 12px;
-  background-color: #f8fafc;
-  transition: all 0.2s;
+/* Branding preview */
+.brand {
   overflow: hidden;
-  position: relative;
+  border: 1px solid var(--cf-border-soft);
+  border-radius: var(--cf-radius);
 }
 
-.upload-area:hover {
-  border-color: #2563eb;
-  background-color: #eff6ff;
+.brand__cover {
+  aspect-ratio: 16 / 5;
+  background: var(--cf-green-50);
 }
 
-.upload-placeholder {
-  padding: 32px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  text-align: center;
-}
-
-.upload-icon {
-  color: #94a3b8;
-  margin-bottom: 12px;
-}
-
-.upload-placeholder p {
-  font-weight: 600;
-  color: #475569;
-  margin: 0 0 4px 0;
-  font-size: 14px;
-}
-
-.upload-placeholder span {
-  font-size: 12px;
-  color: #94a3b8;
-}
-
-.preview-container {
-  position: relative;
-  width: 100%;
-}
-
-.logo-preview {
-  height: 160px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-}
-
-.logo-preview img {
-  max-height: 100%;
-  max-width: 100%;
-  border-radius: 8px;
-}
-
-.banner-preview {
-  height: 200px;
-}
-
-.banner-preview img {
+.brand__cover-img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.btn-icon.delete {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: white;
-  color: #ef4444;
-  border: 1px solid #e2e8f0;
+.brand__cover-empty {
   display: flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
-  transition: all 0.2s;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+  gap: 8px;
+  height: 100%;
+  color: var(--cf-green-700);
+  font-size: var(--cf-text-sm);
+  font-weight: 600;
 }
 
-.btn-icon.delete:hover {
-  background: #fef2f2;
+.brand__row {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  padding: 0 16px 14px;
+}
+
+.brand__logo {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 76px;
+  height: 76px;
+  margin-top: -32px;
+  overflow: hidden;
+  border: 3px solid var(--cf-white);
+  border-radius: 50%;
+  background: var(--cf-surface);
+  box-shadow: var(--cf-shadow-sm);
+  color: var(--cf-muted);
+}
+
+.brand__logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.brand__name {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--cf-text-sm);
+}
+
+.brand__name strong {
+  color: var(--cf-ink);
+  font-size: var(--cf-text-md);
+  overflow-wrap: anywhere;
+}
+
+.brand__name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brand__controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.brand__control {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.brand__control .cf-field__hint,
+.brand__control .prof__error {
+  margin: 0;
+}
+
+.brand__btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 /* Gallery */
-.gallery-grid {
+.gallery {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 12px;
+  margin-bottom: 8px;
 }
 
-.gallery-item {
+.gallery__item,
+.gallery__add {
   position: relative;
   aspect-ratio: 1;
-  border-radius: 12px;
   overflow: hidden;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+  border-radius: var(--cf-radius-sm);
 }
 
-.gallery-item img {
+.gallery__item img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.gallery-add {
-  aspect-ratio: 1;
-  border: 2px dashed #cbd5e1;
-  border-radius: 12px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  background-color: #f8fafc;
-  color: #64748b;
-  transition: all 0.2s;
-  gap: 8px;
-}
-
-.gallery-add:hover {
-  border-color: #2563eb;
-  color: #2563eb;
-  background-color: #eff6ff;
-}
-
-/* Radio Cards */
-.radio-cards {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 16px;
-}
-
-.radio-card {
-  border: 2px solid #e2e8f0;
-  border-radius: 12px;
-  padding: 16px;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.radio-card:hover {
-  border-color: #94a3b8;
-}
-
-.radio-card.active {
-  border-color: #2563eb;
-  background-color: #eff6ff;
-}
-
-.radio-title {
-  display: block;
-  font-weight: 600;
-  color: #0f172a;
-  font-size: 14px;
-}
-
-.radio-desc {
-  font-size: 13px;
-  color: #64748b;
-}
-
-/* Buttons */
-.btn-primary {
-  background-color: #0f172a;
-  color: white;
-  border: none;
-  padding: 12px 24px;
-  border-radius: 8px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s;
-  font-size: 14px;
-}
-
-.btn-primary:hover {
-  background-color: #1e293b;
-  transform: translateY(-1px);
-}
-
-.btn-secondary {
-  background-color: white;
-  color: #0f172a;
-  border: 1px solid #e2e8f0;
-  padding: 8px 16px;
-  border-radius: 8px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s;
-  font-size: 13px;
-}
-
-.btn-secondary:hover {
-  border-color: #cbd5e1;
-  background-color: #f8fafc;
-}
-
-.form-actions {
-  margin-top: 32px;
-  display: flex;
-}
-
-.form-actions.right {
-  justify-content: flex-end;
-}
-
-/* Helper Text */
-.helper-text {
-  font-size: 13px;
-  color: #64748b;
-  margin: 4px 0 0 0;
-}
-
-.char-count {
-  text-align: right;
-  font-size: 12px;
-  color: #94a3b8;
-  margin-top: 6px;
-}
-
-/* Status Documentation Cards */
-.status-cards-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 16px;
-}
-
-.status-card {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 20px;
-  border-radius: 12px;
-  border: 1px solid #e2e8f0;
-  background: #fff;
-}
-
-.status-card.verified {
-  border-color: #a7f3d0;
-  background-color: #ecfdf5;
-}
-
-.status-card.warning {
-  border-color: #fcd34d;
-  background-color: #fffbeb;
-}
-
-.status-card.missing {
-  border-color: #fecaca;
-  background-color: #fef2f2;
-}
-
-.status-emoji {
+.gallery__remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #64748b;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(17, 24, 39, 0.7);
+  color: #fff;
+  cursor: pointer;
 }
 
-.status-details strong {
-  display: block;
-  font-size: 14px;
-  color: #1e293b;
-  margin-bottom: 2px;
+.gallery__remove:hover {
+  background: var(--cf-danger);
 }
 
-.status-details p {
-  margin: 0;
-  font-size: 13px;
-  color: #64748b;
-}
-
-/* Files Upload Grid */
-.upload-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 16px;
-}
-
-.upload-item-card {
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  padding: 16px;
+.gallery__add {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  background: #f8fafc;
-}
-
-.upload-item-card h4 {
-  margin: 0;
-  font-size: 14px;
-  color: #334155;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 2px dashed var(--cf-border);
+  background: var(--cf-white);
+  color: var(--cf-muted);
+  font: inherit;
+  font-size: var(--cf-text-sm);
   font-weight: 600;
-}
-
-/* Operating Days */
-.operating-hours-grid {
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  overflow: hidden;
-}
-
-.day-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 20px;
-  border-bottom: 1px solid #e2e8f0;
-  background: white;
-  transition: all 0.2s;
-}
-
-.day-row:last-child {
-  border-bottom: none;
-}
-
-.day-row.active {
-  background-color: #eff6ff;
-}
-
-.day-check {
-  display: flex;
-  align-items: center;
-  gap: 12px;
   cursor: pointer;
-  min-width: 140px;
 }
 
-.day-name {
-  font-weight: 500;
-  color: #334155;
+.gallery__add:hover {
+  border-color: var(--cf-green-600);
+  color: var(--cf-green-700);
 }
 
-.time-input-group {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+.gallery__remove:focus-visible,
+.gallery__add:focus-visible {
+  outline: none;
+  box-shadow: var(--cf-focus);
 }
 
-.time-input-group span {
-  color: #94a3b8;
-  font-size: 13px;
-}
-
-/* Checkbox Lists */
-.checkbox-grid {
+/* Service area choice */
+.choice {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
-.checkbox-item {
+.choice__card,
+.notify__item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--cf-border);
+  border-radius: var(--cf-radius);
+  cursor: pointer;
+}
+
+.choice__card input {
+  position: absolute;
+  opacity: 0;
+}
+
+.choice__card span,
+.notify__item span {
+  display: grid;
+  gap: 2px;
+}
+
+.choice__card strong,
+.notify__item strong {
+  color: var(--cf-ink);
+  font-size: var(--cf-text-sm);
+}
+
+.choice__card small,
+.notify__item small {
+  color: var(--cf-muted);
+  font-size: var(--cf-text-xs);
+}
+
+.choice__card--on {
+  border-color: var(--cf-green-600);
+  background: var(--cf-green-50);
+}
+
+.choice__card:focus-within {
+  box-shadow: var(--cf-focus);
+}
+
+.states {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 8px;
+}
+
+.states__item,
+.hours__day {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px;
-  border-radius: 6px;
+  color: var(--cf-text);
+  font-size: var(--cf-text-sm);
   cursor: pointer;
-  transition: 0.2s;
-}
-.checkbox-item:hover {
-  background: #f1f5f9;
 }
 
-.checkbox-list {
+.states__item {
+  padding: 8px 10px;
+  border: 1px solid var(--cf-border-soft);
+  border-radius: var(--cf-radius-sm);
+}
+
+.states input,
+.hours input[type='checkbox'],
+.notify input {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: var(--cf-green-600);
+}
+
+/* Opening hours */
+.hours {
+  display: grid;
+  gap: 4px;
+}
+
+.hours__row {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-height: 52px;
+  padding: 6px 10px;
+  border-radius: var(--cf-radius-sm);
 }
 
-.checkbox-card {
+.hours__row:nth-child(odd) {
+  background: var(--cf-surface);
+}
+
+.hours__day {
+  min-width: 130px;
+  color: var(--cf-ink);
+  font-weight: 600;
+}
+
+.hours__row--off .hours__day {
+  color: var(--cf-muted);
+}
+
+.hours__times {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 16px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  cursor: pointer;
-  font-size: 14px;
-  font-weight: 500;
-  color: #334155;
-  transition: 0.2s;
+  gap: 8px;
 }
 
-.checkbox-card:hover {
-  background-color: #f8fafc;
+.hours__time {
+  width: 130px;
+  min-height: 40px;
+  padding: 6px 10px;
 }
 
-.mt-20 {
+.hours__closed {
+  font-size: var(--cf-text-sm);
+}
+
+/* Documents */
+.docs {
+  display: grid;
+  gap: 10px;
+}
+
+.docs__item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid var(--cf-border-soft);
+  border-radius: var(--cf-radius);
+}
+
+.docs__icon,
+.qr__preview {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--cf-radius-sm);
+  background: var(--cf-green-50);
+  color: var(--cf-green-700);
+}
+
+.docs__icon {
+  width: 44px;
+  height: 44px;
+}
+
+.docs__body {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--cf-text-sm);
+}
+
+.docs__body strong {
+  color: var(--cf-ink);
+}
+
+.docs__badge {
+  justify-self: start;
+  margin-top: 4px;
+}
+
+/* Banking */
+.qr {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
   margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--cf-border-soft);
 }
-.mb-4 {
-  margin-bottom: 16px;
+
+.qr__preview {
+  width: 96px;
+  height: 96px;
+  overflow: hidden;
+  border: 1px solid var(--cf-border-soft);
+  background: var(--cf-surface);
+  color: var(--cf-muted);
+}
+
+.qr__preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.qr__body {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--cf-text-sm);
+}
+
+.qr__body strong {
+  color: var(--cf-ink);
+}
+
+.qr__body > span {
+  overflow-wrap: anywhere;
+}
+
+.qr__body .cf-field__hint,
+.qr__body .prof__error {
+  margin: 0;
+}
+
+.notify {
+  display: grid;
+  gap: 10px;
+}
+
+.notify__item {
+  align-items: center;
+}
+
+@media (max-width: 640px) {
+  .prof__grid,
+  .brand__controls,
+  .choice {
+    grid-template-columns: 1fr;
+  }
+
+  .docs__item {
+    flex-wrap: wrap;
+  }
+
+  .docs__item > .ui-btn {
+    width: 100%;
+  }
+
+  .hours__times {
+    width: 100%;
+  }
+
+  .hours__time {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+
+  .prof__save > * {
+    width: 100%;
+  }
 }
 </style>

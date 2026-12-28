@@ -1,272 +1,252 @@
 <template>
-  <div class="admin-container">
-    <Navbar />
-    
-    <div class="admin-content">
-      <!-- Hero Section -->
-      <div class="dashboard-hero">
-        <div class="hero-content">
-          <div class="hero-text">
-            <h2>Financial Reports</h2>
-            <p>Track your revenue, order volume, and business performance.</p>
-          </div>
-         <div class="hero-actions" style="display: flex; gap: 10px;">
-            <button @click="exportToCSV" class="btn-primary-outline">
-              <span class="icon"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg></span> Export CSV
-            </button>
+  <div class="pp-page">
+    <header class="pp-head">
+      <div>
+        <h1 class="pp-title">Reports</h1>
+        <p class="pp-sub">Sales, order volume and your best packages for any period. Orders are dated by their event day.</p>
+      </div>
+      <div class="pp-actions">
+        <UiButton variant="secondary" :disabled="!filteredOrders.length" @click="exportToCSV"><UiIcon name="download" :size="16" /> CSV</UiButton>
+        <UiButton variant="secondary" :disabled="!filteredOrders.length" :loading="exporting" @click="exportToPdf"><UiIcon name="file-text" :size="16" /> PDF</UiButton>
+      </div>
+    </header>
 
-            <button @click="exportToPdf" class="btn-primary-outline">
-              <span class="icon"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></span> Export PDF
-            </button>
-          </div>
+    <UiCard class="range">
+      <div class="range__presets" role="group" aria-label="Quick periods">
+        <button
+          v-for="preset in presets"
+          :key="preset.value"
+          type="button"
+          :class="['range__chip', { 'range__chip--on': activePreset === preset.value }]"
+          :aria-pressed="activePreset === preset.value ? 'true' : 'false'"
+          @click="applyPreset(preset.value)"
+        >
+          {{ preset.label }}
+        </button>
+      </div>
+      <div class="range__dates">
+        <UiInput v-model="dateFrom" type="date" label="From" :max="dateTo || undefined" />
+        <UiInput v-model="dateTo" type="date" label="To" :min="dateFrom || undefined" />
+      </div>
+    </UiCard>
+
+    <UiEmptyState
+      v-if="work.error && !work.loaded"
+      icon="alert"
+      tone="error"
+      title="We couldn't load your orders"
+      :message="work.error"
+    >
+      <UiButton :loading="work.loading" @click="work.refresh()">Retry</UiButton>
+    </UiEmptyState>
+
+    <template v-else>
+      <div class="pp-stats">
+        <div class="pp-stat">
+          <p class="pp-stat__label">Booked value</p>
+          <p class="pp-stat__value">{{ loaded ? formatRM(summary.booked) : '–' }}</p>
+          <p class="pp-stat__hint">All orders except cancelled</p>
+        </div>
+        <div class="pp-stat">
+          <p class="pp-stat__label">Paid</p>
+          <p class="pp-stat__value">{{ loaded ? formatRM(summary.paid) : '–' }}</p>
+          <p class="pp-stat__hint">{{ loaded ? `${formatRM(Math.max(0, summary.booked - summary.paid))} still to collect` : '' }}</p>
+        </div>
+        <div class="pp-stat">
+          <p class="pp-stat__label">Orders</p>
+          <p class="pp-stat__value">{{ loaded ? summary.count : '–' }}</p>
+          <p class="pp-stat__hint">{{ loaded ? `${summary.completed} completed` : '' }}</p>
+        </div>
+        <div class="pp-stat">
+          <p class="pp-stat__label">Average order</p>
+          <p class="pp-stat__value">{{ loaded ? formatRM(summary.average) : '–' }}</p>
         </div>
       </div>
 
-      <!-- Filter Controls -->
-      <div class="filter-bar">
-        <div class="date-controls">
-          <div class="input-group">
-            <label>From</label>
-            <input type="date" v-model="dateFrom" class="form-input" />
-          </div>
-          <div class="input-group">
-            <label>To</label>
-            <input type="date" v-model="dateTo" class="form-input" />
-          </div>
-          <div class="action-buttons">
-            <button @click="generateReport" class="btn-secondary">Filter</button>
-            <button @click="showAll" class="btn-ghost">Reset</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Stats Overview -->
-      <div class="stats-grid">
-        <div class="stat-card">
-          <div class="stat-icon blue"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7H14.5a3.5 3.5 0 0 1 0 7H6"></path></svg></div>
-          <div class="stat-info">
-            <span class="label">Total Revenue</span>
-            <span class="value">RM {{ totalSales.toFixed(2) }}</span>
-          </div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-icon purple"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.29 7 12 12 20.71 7"></polyline><line x1="12" y1="22" x2="12" y2="12"></line></svg></div>
-          <div class="stat-info">
-            <span class="label">Total Orders</span>
-            <span class="value">{{ totalOrders }}</span>
-          </div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-icon green"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline><polyline points="16 7 22 7 22 13"></polyline></svg></div>
-          <div class="stat-info">
-            <span class="label">Avg. Order Value</span>
-            <span class="value">RM {{ averageOrderValue.toFixed(2) }}</span>
-          </div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-icon orange"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></div>
-          <div class="stat-info">
-            <span class="label">Completed</span>
-            <span class="value">{{ completedOrders }}</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="content-split-layout">
-        <!-- Order Status Breakdown -->
-        <div class="dashboard-section">
-          <div class="section-header">
-            <h3>Order Status Breakdown</h3>
-          </div>
-          <div class="status-bars-container">
-            <div v-for="(count, status) in ordersByStatus" :key="status" class="status-row">
-              <div class="row-header">
-                <span class="status-name">{{ capitalizeStatus(status) }}</span>
-                <span class="status-count">{{ count }} ({{ totalOrders ? Math.round((count/totalOrders)*100) : 0 }}%)</span>
+      <div class="pp-grid-2 reports__split">
+        <UiCard>
+          <h2 class="pp-section-title">Orders by status</h2>
+          <UiSkeleton v-if="!loaded" height="120px" />
+          <ul v-else-if="summary.byStatus.length" class="bars">
+            <li v-for="row in summary.byStatus" :key="row.status" class="bars__row">
+              <div class="bars__label">
+                <span>{{ providerOrderStatus(row.status).label }}</span>
+                <span class="pp-muted">{{ row.count }} · {{ row.percent }}%</span>
               </div>
-              <div class="progress-track">
-                <div 
-                  class="progress-fill" 
-                  :class="status"
-                  :style="{ width: (count / totalOrders * 100) + '%' }"
-                ></div>
+              <div class="bars__track" aria-hidden="true">
+                <div :class="['bars__fill', `bars__fill--${providerOrderStatus(row.status).tone}`]" :style="{ width: `${row.percent}%` }"></div>
               </div>
-            </div>
-            <div v-if="Object.keys(ordersByStatus).length === 0" class="empty-chart">
-               No order data available for this period.
-            </div>
-          </div>
-        </div>
+            </li>
+          </ul>
+          <p v-else class="pp-muted reports__none">No orders in this period.</p>
+        </UiCard>
 
-        <!-- Top Packages -->
-        <div class="dashboard-section">
-          <div class="section-header">
-            <h3>Top Performing Packages</h3>
-          </div>
-          <div class="top-packages-list">
-            <div v-for="(item, index) in topPackages" :key="index" class="package-list-item">
-              <div class="rank-badge">{{ index + 1 }}</div>
-              <div class="pkg-details">
-                <span class="pkg-name">{{ item.name }}</span>
-                <span class="pkg-sub">{{ item.count }} orders</span>
-              </div>
-              <div class="pkg-revenue">
-                RM {{ item.revenue.toFixed(2) }}
-              </div>
-            </div>
-            <div v-if="topPackages.length === 0" class="empty-chart">
-               No package data available.
-            </div>
-          </div>
-        </div>
+        <UiCard>
+          <h2 class="pp-section-title">Top packages</h2>
+          <UiSkeleton v-if="!loaded" height="120px" />
+          <ol v-else-if="summary.topPackages.length" class="top">
+            <li v-for="(item, index) in summary.topPackages" :key="item.name" class="top__row">
+              <span class="top__rank">{{ index + 1 }}</span>
+              <span class="top__name">
+                <span class="pp-strong">{{ item.name }}</span>
+                <span class="pp-muted">{{ item.count }} {{ item.count === 1 ? 'order' : 'orders' }}</span>
+              </span>
+              <span class="pp-strong pp-nowrap">{{ formatRM(item.revenue) }}</span>
+            </li>
+          </ol>
+          <p v-else class="pp-muted reports__none">No package sales in this period.</p>
+        </UiCard>
       </div>
 
-      <!-- Recent Orders Table -->
-      <div class="dashboard-section">
-        <div class="section-header">
-          <h3>Detailed Order Log</h3>
-        </div>
-        <div class="table-responsive">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Order Ref</th>
-                <th>Date</th>
-                <th>Customer</th>
-                <th>Amount</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="order in filteredOrders" :key="order._id">
-                <td class="font-mono">{{ getOrderNumber(order) }}</td>
-                <td>{{ formatDate(order.eventDate || order.createdAt) }}</td>
-                <td>{{ order.customerName }}</td>
-                <td class="font-bold">RM {{ order.totalAmount.toFixed(2) }}</td>
-                <td><span :class="['status-pill', order.status]">{{ order.status }}</span></td>
-              </tr>
-              <tr v-if="filteredOrders.length === 0">
-                <td colspan="5" class="empty-cell">No records found for this period.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+      <h2 class="pp-section-title">Orders in this period</h2>
+      <div v-if="!loaded" class="pp-table-card reports__loading">
+        <UiSkeleton v-for="n in 4" :key="n" height="44px" />
       </div>
-
-    </div>
+      <UiEmptyState
+        v-else-if="!filteredOrders.length"
+        icon="chart"
+        title="No orders in this period"
+        message="Pick a wider range, or choose All time."
+      >
+        <UiButton variant="secondary" @click="applyPreset('all')">Show all time</UiButton>
+      </UiEmptyState>
+      <div v-else class="pp-table-card">
+        <table class="pp-table">
+          <thead>
+            <tr>
+              <th scope="col">Order</th>
+              <th scope="col">Event date</th>
+              <th scope="col">Customer</th>
+              <th scope="col">Package</th>
+              <th scope="col" class="pp-num">Amount</th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="order in filteredOrders" :key="order._id">
+              <td data-label="Order" class="pp-strong pp-nowrap">{{ orderRef(order) }}</td>
+              <td data-label="Event date" class="pp-nowrap">{{ formatDate(order.eventDate || order.createdAt) }}</td>
+              <td data-label="Customer">{{ order.customerName || '—' }}</td>
+              <td data-label="Package">{{ order.packageName || 'Package removed' }}</td>
+              <td data-label="Amount" class="pp-num pp-strong">{{ formatRM(order.totalAmount) }}</td>
+              <td data-label="Status">
+                <div class="reports__badges">
+                  <UiBadge :tone="providerOrderStatus(order.status).tone">{{ providerOrderStatus(order.status).label }}</UiBadge>
+                  <UiBadge :tone="paymentStatus(order.paymentStatus).tone">{{ paymentStatus(order.paymentStatus).label }}</UiBadge>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </template>
   </div>
 </template>
 
 <script>
-import { useOrdersStore } from '@/stores/orders'
 import { useAuthStore } from '@/stores/auth'
-import Navbar from '@/components/Navbar.vue'
+import { useToastStore } from '@/stores/toast'
+import { useProviderWorkStore } from '@/stores/providerWork'
 import jsPDF from 'jspdf'
+import { providerOrderStatus } from '@/utils/providerWork.js'
+import { paymentStatus } from '@/utils/statusLabels.js'
+import { formatDate, formatRM } from '@/utils/format.js'
+import { dateInputValue, ordersInRange, reportSummary, ordersToCsv, orderRef } from '@/utils/providerReports.js'
+import UiBadge from '@/components/ui/UiBadge.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiEmptyState from '@/components/ui/UiEmptyState.vue'
+import UiIcon from '@/components/ui/UiIcon.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+import UiSkeleton from '@/components/ui/UiSkeleton.vue'
+
+const PRESETS = [
+  { value: '30d', label: 'Last 30 days' },
+  { value: 'month', label: 'This month' },
+  { value: 'year', label: 'This year' },
+  { value: 'all', label: 'All time' }
+]
+
+function presetRange(value, now = new Date()) {
+  if (value === 'all') return { from: '', to: '' }
+  if (value === 'month') return { from: dateInputValue(new Date(now.getFullYear(), now.getMonth(), 1)), to: dateInputValue(now) }
+  if (value === 'year') return { from: dateInputValue(new Date(now.getFullYear(), 0, 1)), to: dateInputValue(now) }
+  const start = new Date(now)
+  start.setDate(now.getDate() - 30)
+  return { from: dateInputValue(start), to: dateInputValue(now) }
+}
 
 export default {
-  components: { Navbar },
+  name: 'CateringProviderReports',
+  components: { UiBadge, UiButton, UiCard, UiEmptyState, UiIcon, UiInput, UiSkeleton },
+  setup() {
+    return { work: useProviderWorkStore(), toast: useToastStore() }
+  },
   data() {
+    const { from, to } = presetRange('30d')
     return {
-      dateFrom: '',
-      dateTo: '',
-      filteredOrders: []
+      dateFrom: from,
+      dateTo: to,
+      exporting: false,
+      presets: PRESETS
     }
   },
   computed: {
-    allOrders() {
-      const ordersStore = useOrdersStore()
-      return ordersStore.allOrders
+    loaded() {
+      return this.work.loaded
     },
-    totalSales() {
-      return this.filteredOrders.reduce((sum, order) => {
-        if (order.status !== 'cancelled') {
-          return sum + order.totalAmount
-        }
-        return sum
-      }, 0)
+    filteredOrders() {
+      return ordersInRange(this.work.orders, this.dateFrom, this.dateTo)
+        .slice()
+        .sort((a, b) => new Date(b.eventDate || b.createdAt) - new Date(a.eventDate || a.createdAt))
     },
-    totalOrders() {
-      return this.filteredOrders.length
+    summary() {
+      return reportSummary(this.filteredOrders)
     },
-    averageOrderValue() {
-      const billableOrders = this.filteredOrders.filter(o => o.status !== 'cancelled').length
-      return billableOrders > 0 ? this.totalSales / billableOrders : 0
+    activePreset() {
+      return PRESETS.find(p => {
+        const range = presetRange(p.value)
+        return range.from === this.dateFrom && range.to === this.dateTo
+      })?.value || ''
     },
-    completedOrders() {
-      return this.filteredOrders.filter(o => o.status === 'completed').length
-    },
-    ordersByStatus() {
-      const counts = {}
-      this.filteredOrders.forEach(order => {
-        counts[order.status] = (counts[order.status] || 0) + 1
-      })
-      return counts
-    },
-    topPackages() {
-      const packages = {}
-      this.filteredOrders.filter(order => order.status !== 'cancelled').forEach(order => {
-        const pkgName = order.packageName || 'Unknown Package'
-        if (!packages[pkgName]) {
-          packages[pkgName] = { name: pkgName, count: 0, revenue: 0 }
-        }
-        packages[pkgName].count += 1
-        packages[pkgName].revenue += order.totalAmount || 0
-      })
-      return Object.values(packages).sort((a, b) => b.revenue - a.revenue).slice(0, 5)
+    periodLabel() {
+      if (!this.dateFrom && !this.dateTo) return 'All time'
+      if (!this.dateFrom) return `Up to ${formatDate(this.dateTo)}`
+      if (!this.dateTo) return `From ${formatDate(this.dateFrom)}`
+      return `${formatDate(this.dateFrom)} to ${formatDate(this.dateTo)}`
     }
   },
+  mounted() {
+    if (this.work.loaded) this.work.refresh()
+  },
   methods: {
-    capitalizeStatus(status) {
-        if (!status) return ''
-        return status.charAt(0).toUpperCase() + status.slice(1)
-    },
-    generateReport() {
-      let orders = this.allOrders
-
-      if (this.dateFrom) {
-        const fromDate = new Date(this.dateFrom)
-        fromDate.setHours(0, 0, 0, 0)
-        orders = orders.filter(order => {
-          const orderDate = new Date(order.eventDate || order.createdAt)
-          orderDate.setHours(0, 0, 0, 0)
-          return orderDate >= fromDate
-        })
-      }
-
-      if (this.dateTo) {
-        const toDate = new Date(this.dateTo)
-        toDate.setHours(23, 59, 59, 999)
-        orders = orders.filter(order => {
-          const orderDate = new Date(order.eventDate || order.createdAt)
-          orderDate.setHours(0, 0, 0, 0)
-          return orderDate <= toDate
-        })
-      }
-
-      this.filteredOrders = orders
-    },
-    showAll() {
-      this.dateFrom = ''
-      this.dateTo = ''
-      this.filteredOrders = this.allOrders
-    },
-    getOrderNumber(order) {
-      return order.orderNumber || `ORD-${order._id?.substring(order._id.length - 8).toUpperCase()}` || 'N/A'
-    },
-    formatDate(dateString) {
-      const date = new Date(dateString)
-      return date.toLocaleDateString('en-MY', { 
-        year: 'numeric', 
-        month: 'short', 
-        day: 'numeric'
-      })
+    formatDate,
+    formatRM,
+    orderRef,
+    paymentStatus,
+    providerOrderStatus,
+    applyPreset(value) {
+      const { from, to } = presetRange(value)
+      this.dateFrom = from
+      this.dateTo = to
     },
     exportToPdf() {
+      if (this.exporting) return
+      this.exporting = true
+      try {
+        this.buildPdf()
+        this.toast.show('Your PDF report is downloading.', 'success')
+      } catch (error) {
+        console.error(error)
+        this.toast.show("We couldn't make the PDF. Try again.", 'error')
+      } finally {
+        this.exporting = false
+      }
+    },
+    buildPdf() {
       const doc = new jsPDF()
-      
-      const dateRange = this.dateFrom && this.dateTo 
-        ? `${this.dateFrom} to ${this.dateTo}` 
-        : 'All Time'
+
+      const dateRange = this.periodLabel
       
       // Get provider details from auth store
       const authStore = useAuthStore()
@@ -278,7 +258,7 @@ export default {
       doc.text('SALES REPORT', 105, 15, { align: 'center' })
       
       // Provider Details Box
-      doc.setFillColor(59, 130, 246)
+      doc.setFillColor(22, 163, 74)
       doc.rect(14, 22, 182, 18, 'F')
       doc.setFontSize(10)
       doc.setFont('helvetica', 'bold')
@@ -304,11 +284,11 @@ export default {
       
       doc.setFontSize(10)
       doc.setFont('helvetica', 'normal')
-      const completionRate = this.totalOrders > 0 ? ((this.completedOrders / this.totalOrders) * 100).toFixed(1) : 0
-      doc.text(`Total Orders: ${this.totalOrders}`, 16, 63)
-      doc.text(`Total Revenue: RM ${this.totalSales.toFixed(2)}`, 16, 68)
-      doc.text(`Average Order: RM ${this.averageOrderValue.toFixed(2)}`, 16, 73)
-      doc.text(`Completed: ${this.completedOrders} (${completionRate}%)`, 16, 78)
+      const completionRate = this.summary.count > 0 ? ((this.summary.completed / this.summary.count) * 100).toFixed(1) : 0
+      doc.text(`Total Orders: ${this.summary.count}`, 16, 63)
+      doc.text(`Booked Value: RM ${this.summary.booked.toFixed(2)} (paid RM ${this.summary.paid.toFixed(2)})`, 16, 68)
+      doc.text(`Average Order: RM ${this.summary.average.toFixed(2)}`, 16, 73)
+      doc.text(`Completed: ${this.summary.completed} (${completionRate}%)`, 16, 78)
       
       let yPos = 90
       
@@ -324,7 +304,7 @@ export default {
       const rowHeight = 8
       
       // Header row
-      doc.setFillColor(59, 130, 246)
+      doc.setFillColor(22, 163, 74)
       doc.rect(14, yPos, 182, rowHeight, 'F')
       doc.setTextColor(255, 255, 255)
       doc.setFontSize(10)
@@ -338,13 +318,13 @@ export default {
       // Data rows
       doc.setTextColor(0, 0, 0)
       doc.setFont('helvetica', 'normal')
-      Object.entries(this.ordersByStatus).forEach(([status, count], index) => {
-        const percentage = this.totalOrders > 0 ? ((count / this.totalOrders) * 100).toFixed(1) : 0
+      this.summary.byStatus.map(row => [row.status, row.count]).forEach(([status, count], index) => {
+        const percentage = this.summary.count > 0 ? ((count / this.summary.count) * 100).toFixed(1) : 0
         if (index % 2 === 0) {
           doc.setFillColor(240, 240, 240)
           doc.rect(14, yPos, 182, rowHeight, 'F')
         }
-        doc.text(status.charAt(0).toUpperCase() + status.slice(1), 16, yPos + 5.5)
+        doc.text(providerOrderStatus(status).label, 16, yPos + 5.5)
         doc.text(count.toString(), 96, yPos + 5.5)
         doc.text(`${percentage}%`, 146, yPos + 5.5)
         yPos += rowHeight
@@ -366,7 +346,7 @@ export default {
       const pkgColWidths = [20, 70, 25, 35, 32]
       
       // Header
-      doc.setFillColor(59, 130, 246)
+      doc.setFillColor(22, 163, 74)
       doc.rect(14, yPos, 182, rowHeight, 'F')
       doc.setTextColor(255, 255, 255)
       doc.setFont('helvetica', 'bold')
@@ -380,7 +360,7 @@ export default {
       doc.setTextColor(0, 0, 0)
       doc.setFont('helvetica', 'normal')
       const startY = yPos
-      this.topPackages.forEach((pkg, index) => {
+      this.summary.topPackages.forEach((pkg, index) => {
         const avgPerOrder = pkg.count > 0 ? (pkg.revenue / pkg.count).toFixed(2) : 0
         if (index % 2 === 0) {
           doc.setFillColor(240, 240, 240)
@@ -396,7 +376,7 @@ export default {
       
       // Table border
       doc.setDrawColor(200, 200, 200)
-      doc.rect(14, startY - rowHeight, 182, (this.topPackages.length + 1) * rowHeight)
+      doc.rect(14, startY - rowHeight, 182, (this.summary.topPackages.length + 1) * rowHeight)
       
       // New page for detailed orders
       doc.addPage()
@@ -409,7 +389,7 @@ export default {
       const orderColWidths = [28, 22, 38, 32, 15, 25, 22]
       
       // Header
-      doc.setFillColor(59, 130, 246)
+      doc.setFillColor(22, 163, 74)
       doc.rect(14, yPos, 182, rowHeight, 'F')
       doc.setTextColor(255, 255, 255)
       doc.setFontSize(9)
@@ -430,7 +410,7 @@ export default {
           doc.addPage()
           yPos = 20
           // Repeat header
-          doc.setFillColor(59, 130, 246)
+          doc.setFillColor(22, 163, 74)
           doc.rect(14, yPos, 182, rowHeight, 'F')
           doc.setTextColor(255, 255, 255)
           doc.setFontSize(9)
@@ -450,13 +430,13 @@ export default {
           doc.rect(14, yPos, 182, rowHeight, 'F')
         }
         
-        doc.text(this.getOrderNumber(order), 15, yPos + 5.5)
-        doc.text(this.formatDate(order.eventDate || order.createdAt), 43, yPos + 5.5)
+        doc.text(orderRef(order), 15, yPos + 5.5)
+        doc.text(formatDate(order.eventDate || order.createdAt), 43, yPos + 5.5)
         doc.text((order.packageName || 'N/A').substring(0, 14), 66, yPos + 5.5)
         doc.text((order.customerName || '').substring(0, 11), 105, yPos + 5.5)
         doc.text((order.numberOfPax || 0).toString(), 138, yPos + 5.5)
-        doc.text(`${order.totalAmount.toFixed(0)}`, 154, yPos + 5.5)
-        doc.text((order.status || 'pending').toUpperCase(), 173, yPos + 5.5)
+        doc.text(`${Number(order.totalAmount || 0).toFixed(0)}`, 154, yPos + 5.5)
+        doc.text(providerOrderStatus(order.status).label, 173, yPos + 5.5)
         
         yPos += rowHeight
       })
@@ -472,357 +452,173 @@ export default {
       }
       
       // Save PDF
-      const filename = `Sales_Report_${new Date().toISOString().split('T')[0]}.pdf`
+      const filename = `Sales_Report_${dateInputValue(new Date())}.pdf`
       doc.save(filename)
-    },
-
-    exportToCSV() {
-      if (this.filteredOrders.length === 0) {
-        alert('No data to export.');
-        return;
-      }
-      
-      let csvContent = "data:text/csv;charset=utf-8,Order ID,Date,Customer,Pax,Amount (RM),Status\n";
-      
-      this.filteredOrders.forEach(order => {
-        const orderNum = this.getOrderNumber(order);
-        const date = this.formatDate(order.eventDate || order.createdAt).replace(/,/g, ''); 
-        const customer = (order.customerName || 'Unknown').replace(/,/g, '');
-        const pax = order.numberOfPax || 0;
-        const amount = order.totalAmount.toFixed(2);
-        const status = order.status;
-        
-        csvContent += `${orderNum},${date},${customer},${pax},${amount},${status}\n`;
-      });
-      
-      const encodedUri = encodeURI(csvContent);
-      const link = document.createElement("a");
-      link.setAttribute("href", encodedUri);
-      link.setAttribute("download", `Sales_Report_${new Date().toISOString().split('T')[0]}.csv`);
-      document.body.appendChild(link);
-      
-      link.click(); 
-      document.body.removeChild(link);
     }
-  },
-
-  async mounted() {
-    const ordersStore = useOrdersStore()
-    await ordersStore.fetchAllOrders()
-    
-    // Default to last 30 days
-    const today = new Date()
-    const thirtyDaysAgo = new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000)
-    
-    this.dateTo = today.toISOString().split('T')[0]
-    this.dateFrom = thirtyDaysAgo.toISOString().split('T')[0]
-    
-    this.generateReport()
+,
+    exportToCSV() {
+      if (!this.filteredOrders.length) return
+      const blob = new Blob([ordersToCsv(this.filteredOrders)], { type: 'text/csv;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `Sales_Report_${dateInputValue(new Date())}.csv`
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+      this.toast.show(`Downloaded ${this.filteredOrders.length} ${this.filteredOrders.length === 1 ? 'order' : 'orders'} as CSV.`, 'success')
+    }
   }
 }
 </script>
 
 <style scoped>
-.admin-container {
+.range {
   display: flex;
-  min-height: 100vh;
-  background-color: #f8fafc;
-  font-family: 'Inter', sans-serif;
-}
-
-.admin-content {
-  flex: 1;
-  margin-left: 260px;
-  padding: 32px;
-  width: calc(100% - 260px);
-}
-
-/* Hero */
-.dashboard-hero {
-  background: white;
-  border-radius: 16px;
-  padding: 24px 32px;
-  margin-bottom: 24px;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-}
-
-.hero-content {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.hero-text h2 {
-  font-size: 24px;
-  font-weight: 800;
-  color: #0f172a;
-  margin: 0 0 4px 0;
-  letter-spacing: -0.02em;
-}
-
-.hero-text p {
-  color: #64748b;
-  font-size: 14px;
-  margin: 0;
-}
-
-.btn-primary-outline {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: white;
-  border: 1px solid #e2e8f0;
-  color: #0f172a;
-  padding: 10px 20px;
-  border-radius: 8px;
-  font-weight: 600;
-  font-size: 14px;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.btn-primary-outline:hover {
-  background: #f8fafc;
-  border-color: #cbd5e1;
-}
-
-.btn-primary-outline .icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-/* Filters */
-.filter-bar {
-  background: white;
-  border-radius: 12px;
-  padding: 16px 24px;
-  border: 1px solid #e2e8f0;
-  margin-bottom: 24px;
-}
-
-.date-controls {
-  display: flex;
-  align-items: flex-end;
-  gap: 16px;
   flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
 }
 
-.input-group {
+.range__presets {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.range__chip {
+  padding: 8px 14px;
+  border: 1px solid var(--cf-border);
+  border-radius: var(--cf-radius-pill);
+  background: var(--cf-white);
+  color: var(--cf-text);
+  font: inherit;
+  font-size: var(--cf-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.range__chip:hover {
+  border-color: var(--cf-green-600);
+}
+
+.range__chip--on {
+  border-color: var(--cf-green-600);
+  background: var(--cf-green-50);
+  color: var(--cf-green-700);
+}
+
+.range__chip:focus-visible {
+  outline: none;
+  box-shadow: var(--cf-focus);
+}
+
+.range__dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 170px));
+  gap: 12px;
+}
+
+.reports__split {
+  align-items: start;
+}
+
+.reports__none {
+  font-size: var(--cf-text-sm);
+}
+
+.reports__loading {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+}
+
+.reports__badges {
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
-.input-group label {
-  font-size: 12px;
-  font-weight: 600;
-  color: #64748b;
-  text-transform: uppercase;
-}
-
-.form-input {
-  padding: 8px 12px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  font-size: 14px;
-  color: #334155;
-}
-
-.action-buttons {
-  display: flex;
-  gap: 8px;
-  margin-left: auto;
-}
-
-.btn-secondary {
-  background: #0f172a;
-  color: white;
-  border: none;
-  padding: 8px 20px;
-  border-radius: 6px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.btn-secondary:hover { background: #1e293b; }
-
-.btn-ghost {
-  background: none;
-  border: none;
-  color: #64748b;
-  font-weight: 500;
-  cursor: pointer;
-  padding: 8px 16px;
-}
-
-.btn-ghost:hover { color: #0f172a; text-decoration: underline; }
-
-/* Dashboard Sections */
-.dashboard-section {
-  background: white;
-  border: 1px solid #e2e8f0;
-  border-radius: 16px;
-  padding: 24px;
-  margin-bottom: 24px;
-}
-
-.section-header {
-  margin-bottom: 20px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.section-header h3 {
-  font-size: 16px;
-  font-weight: 700;
-  color: #0f172a;
+.bars {
+  display: grid;
+  gap: 14px;
   margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-/* Stats Grid */
-.stats-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 24px;
-  margin-bottom: 24px;
-}
-
-.stat-card {
-  background: white;
-  padding: 24px;
-  border-radius: 16px;
-  border: 1px solid #e2e8f0;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.stat-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.stat-icon.blue { background: #eff6ff; color: #3b82f6; }
-.stat-icon.purple { background: #f3e8ff; color: #a855f7; }
-.stat-icon.green { background: #ecfdf5; color: #10b981; }
-.stat-icon.orange { background: #fff7ed; color: #f97316; }
-
-.stat-info {
-  display: flex;
-  flex-direction: column;
-}
-
-.stat-info .label { font-size: 12px; color: #64748b; font-weight: 600; margin-bottom: 4px; }
-.stat-info .value { font-size: 20px; font-weight: 800; color: #0f172a; }
-
-/* Split Layout */
-.content-split-layout {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 24px;
-  margin-bottom: 24px;
-}
-
-/* Charts & Bars */
-.status-row { margin-bottom: 16px; }
-
-.row-header {
+.bars__label {
   display: flex;
   justify-content: space-between;
+  gap: 12px;
   margin-bottom: 6px;
-  font-size: 14px;
+  color: var(--cf-ink);
+  font-size: var(--cf-text-sm);
+  font-weight: 600;
 }
 
-.status-name { font-weight: 600; color: #334155; }
-.status-count { color: #64748b; }
-
-.progress-track {
+.bars__track {
   height: 8px;
-  background: #f1f5f9;
-  border-radius: 4px;
   overflow: hidden;
+  border-radius: var(--cf-radius-pill);
+  background: var(--cf-surface);
 }
 
-.progress-fill { height: 100%; border-radius: 4px; }
-.progress-fill.pending { background: #fbbf24; }
-.progress-fill.confirmed { background: #3b82f6; }
-.progress-fill.preparing { background: #f97316; }
-.progress-fill.ready { background: #8b5cf6; }
-.progress-fill.completed { background: #10b981; }
-.progress-fill.cancelled { background: #ef4444; }
+.bars__fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--cf-green-600);
+}
 
-/* Top Packages */
-.package-list-item {
+.bars__fill--amber { background: #f59e0b; }
+.bars__fill--blue { background: #3b82f6; }
+.bars__fill--red { background: var(--cf-danger); }
+
+.top {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.top__row {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 0;
-  border-bottom: 1px solid #f1f5f9;
+  padding: 10px 0;
+  font-size: var(--cf-text-sm);
 }
 
-.package-list-item:last-child { border-bottom: none; }
+.top__row + .top__row {
+  border-top: 1px solid var(--cf-border-soft);
+}
 
-.rank-badge {
-  width: 24px;
-  height: 24px;
-  background: #f1f5f9;
-  color: #64748b;
+.top__rank {
+  display: grid;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  place-items: center;
   border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  font-weight: 700;
+  background: var(--cf-green-50);
+  color: var(--cf-green-700);
+  font-weight: 800;
 }
 
-.pkg-details { flex: 1; display: flex; flex-direction: column; }
-.pkg-name { font-size: 14px; font-weight: 600; color: #1e293b; }
-.pkg-sub { font-size: 12px; color: #94a3b8; }
-.pkg-revenue { font-size: 14px; font-weight: 700; color: #0f172a; }
-
-/* Table */
-.data-table { width: 100%; border-collapse: collapse; }
-.data-table th { text-align: left; padding: 12px 16px; background: #f8fafc; color: #64748b; font-size: 12px; font-weight: 600; text-transform: uppercase; }
-.data-table td { padding: 16px; border-bottom: 1px solid #f1f5f9; font-size: 14px; color: #334155; }
-.data-table tr:hover td { background: #f8fafc; }
-
-.font-mono { font-family: 'Monaco', monospace; font-size: 13px; color: #64748b; }
-.font-bold { font-weight: 600; }
-
-.status-pill {
-  font-size: 12px;
-  font-weight: 600;
-  padding: 4px 12px;
-  border-radius: 20px;
-  text-transform: capitalize;
+.top__name {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
-.status-pill.pending { background: #fff7ed; color: #c2410c; }
-.status-pill.confirmed { background: #eff6ff; color: #1d4ed8; }
-.status-pill.preparing { background: #f5f3ff; color: #7c3aed; }
-.status-pill.ready { background: #ecfdf5; color: #047857; }
-.status-pill.completed { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; }
-.status-pill.cancelled { background: #fef2f2; color: #b91c1c; }
-
-.empty-cell, .empty-chart { text-align: center; padding: 40px; color: #94a3b8; font-size: 14px; }
-
-@media (max-width: 1024px) {
-  .stats-grid { grid-template-columns: repeat(2, 1fr); }
-  .content-split-layout { grid-template-columns: 1fr; }
-}
-
-@media (max-width: 768px) {
-  .admin-content { margin-left: 0; width: 100%; padding: 16px; }
-  .stats-grid { grid-template-columns: 1fr; }
-  .date-controls { flex-direction: column; align-items: stretch; }
-  .action-buttons { margin-left: 0; justify-content: stretch; }
-  .btn-secondary, .btn-ghost { width: 100%; text-align: center; }
+@media (max-width: 560px) {
+  .range__dates {
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 </style>

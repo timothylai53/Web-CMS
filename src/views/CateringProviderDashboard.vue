@@ -1,566 +1,491 @@
 <template>
-  <div class="admin-container">
-    <Navbar />
-    
-    <div class="admin-content">
-      <!-- Modern Dashboard Hero -->
-      <div class="dashboard-hero">
-        <div class="hero-bg"></div>
-        <div class="hero-content">
-          <div class="hero-text">
-            <h2>Welcome Back, {{ userName }}</h2>
-            <p>Here's what's happening with your catering business today.</p>
-          </div>
-          <div class="current-date">
-            {{ currentDate }}
-          </div>
+  <div class="pp-page">
+    <header class="pp-head">
+      <div>
+        <h1 class="pp-title">{{ greeting }}, {{ businessName }}</h1>
+        <p class="pp-sub">{{ today }}</p>
+      </div>
+      <div class="pp-actions">
+        <UiButton variant="secondary" to="/provider/menu">
+          <UiIcon name="plus" :size="16" /> Add package
+        </UiButton>
+        <UiButton v-if="shopLink" :to="shopLink">
+          <UiIcon name="store" :size="16" /> View my shop
+        </UiButton>
+      </div>
+    </header>
+
+    <UiEmptyState
+      v-if="work.error && !work.loaded"
+      icon="alert"
+      tone="error"
+      title="We couldn't load your dashboard"
+      :message="work.error"
+    >
+      <UiButton :loading="work.loading" @click="work.refresh()">Retry</UiButton>
+    </UiEmptyState>
+
+    <template v-else>
+      <section class="pp-stats" aria-label="Business at a glance">
+        <div class="pp-stat">
+          <p class="pp-stat__label"><UiIcon name="trending" :size="16" /> This week</p>
+          <template v-if="work.loaded">
+            <p class="pp-stat__value">{{ formatRM(revenue.week) }}</p>
+            <p class="pp-stat__hint">Paid bookings since Monday</p>
+          </template>
+          <UiSkeleton v-else height="26px" width="70%" style="margin-top:10px" />
+        </div>
+        <div class="pp-stat">
+          <p class="pp-stat__label"><UiIcon name="money" :size="16" /> This month</p>
+          <template v-if="work.loaded">
+            <p class="pp-stat__value">{{ formatRM(revenue.month) }}</p>
+            <p class="pp-stat__hint">{{ formatRM(revenue.allTime) }} all time</p>
+          </template>
+          <UiSkeleton v-else height="26px" width="70%" style="margin-top:10px" />
+        </div>
+        <div class="pp-stat">
+          <p class="pp-stat__label"><UiIcon name="calendar" :size="16" /> Upcoming events</p>
+          <template v-if="work.loaded">
+            <p class="pp-stat__value">{{ upcomingCount }}</p>
+            <p class="pp-stat__hint">{{ nextEventHint }}</p>
+          </template>
+          <UiSkeleton v-else height="26px" width="40%" style="margin-top:10px" />
+        </div>
+        <div class="pp-stat">
+          <p class="pp-stat__label"><UiIcon name="star" :size="16" /> Rating</p>
+          <template v-if="work.shop">
+            <p class="pp-stat__value">
+              <template v-if="work.shop.reviewCount">★ {{ work.shop.rating }}</template>
+              <template v-else>New</template>
+            </p>
+            <p class="pp-stat__hint">
+              <router-link to="/provider/reviews" class="dash__link">{{ reviewHint }}</router-link>
+            </p>
+          </template>
+          <template v-else>
+            <p class="pp-stat__value">—</p>
+            <p class="pp-stat__hint">Appears once your shop is live</p>
+          </template>
+        </div>
+      </section>
+
+      <div class="pp-grid-main dash__grid">
+        <div class="dash__col">
+          <UiCard>
+            <h2 class="pp-section-title">Needs your action</h2>
+            <div v-if="!work.loaded" class="dash__todo">
+              <UiSkeleton v-for="n in 3" :key="n" height="48px" />
+            </div>
+            <ul v-else-if="todo.length" class="dash__todo">
+              <li v-for="item in todo" :key="item.key">
+                <router-link :to="item.to" :class="['todo', `todo--${item.key}`]">
+                  <span class="todo__icon" aria-hidden="true"><UiIcon :name="todoIcons[item.key]" :size="18" /></span>
+                  <span class="todo__label">{{ item.label }}</span>
+                  <UiIcon name="chevron-right" :size="18" class="todo__arrow" />
+                </router-link>
+              </li>
+            </ul>
+            <div v-else class="dash__clear">
+              <span class="dash__clear-icon" aria-hidden="true"><UiIcon name="check" :size="22" /></span>
+              <div>
+                <p class="dash__clear-title">All caught up</p>
+                <p class="pp-muted">No quotes, orders or payments are waiting for you.</p>
+              </div>
+            </div>
+          </UiCard>
+
+          <UiCard>
+            <div class="dash__card-head">
+              <h2 class="pp-section-title">Recent orders</h2>
+              <router-link to="/provider/orders" class="dash__link">View all</router-link>
+            </div>
+            <div v-if="!work.loaded" class="dash__todo">
+              <UiSkeleton v-for="n in 3" :key="n" height="40px" />
+            </div>
+            <p v-else-if="!recentOrders.length" class="pp-muted dash__none">
+              No orders yet. Orders appear here once customers accept your quotes.
+            </p>
+            <ul v-else class="recent">
+              <li v-for="order in recentOrders" :key="order._id" class="recent__row">
+                <div class="recent__main">
+                  <p class="recent__number">{{ order.orderNumber || 'Order' }}</p>
+                  <p class="pp-muted">{{ customerOf(order) }} · {{ formatDate(order.eventDate) }}</p>
+                </div>
+                <div class="recent__side">
+                  <p class="recent__total">{{ formatRM(order.totalAmount) }}</p>
+                  <UiBadge :tone="providerOrderStatus(order.status).tone">{{ providerOrderStatus(order.status).label }}</UiBadge>
+                </div>
+              </li>
+            </ul>
+          </UiCard>
+        </div>
+
+        <div class="dash__col">
+          <UiCard>
+            <div class="dash__card-head">
+              <h2 class="pp-section-title">Upcoming events</h2>
+              <router-link to="/provider/events" class="dash__link">Calendar</router-link>
+            </div>
+            <div v-if="!work.loaded" class="dash__todo">
+              <UiSkeleton v-for="n in 2" :key="n" height="52px" />
+            </div>
+            <p v-else-if="!upcoming.length" class="pp-muted dash__none">No events booked yet.</p>
+            <ul v-else class="events">
+              <li v-for="order in upcoming" :key="order._id" class="event">
+                <span class="event__date" aria-hidden="true">
+                  <span class="event__day">{{ dayOf(order.eventDate) }}</span>
+                  <span class="event__month">{{ monthOf(order.eventDate) }}</span>
+                </span>
+                <div class="event__text">
+                  <p class="event__title">{{ order.packageName || 'Catering order' }}</p>
+                  <p class="pp-muted">{{ order.numberOfPax || '—' }} guests · {{ order.eventTime || 'Time not set' }}</p>
+                </div>
+              </li>
+            </ul>
+          </UiCard>
+
+          <UiCard>
+            <h2 class="pp-section-title">Shortcuts</h2>
+            <nav class="shortcuts" aria-label="Shortcuts">
+              <router-link v-for="link in shortcuts" :key="link.to" :to="link.to" class="shortcut">
+                <UiIcon :name="link.icon" :size="18" />
+                <span>{{ link.label }}</span>
+              </router-link>
+            </nav>
+          </UiCard>
         </div>
       </div>
-
-      <!-- Stats Grid -->
-      <div class="stats-grid">
-        <div class="stat-card">
-          <div class="stat-icon blue">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          </div>
-          <div class="stat-info">
-            <h3>{{ totalOrders }}</h3>
-            <p>Total Orders</p>
-          </div>
-        </div>
-
-        <div class="stat-card">
-          <div class="stat-icon yellow">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-          </div>
-          <div class="stat-info">
-            <h3>{{ pendingOrders }}</h3>
-            <p>Pending Orders</p>
-          </div>
-        </div>
-
-        <div class="stat-card">
-          <div class="stat-icon green">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-          </div>
-          <div class="stat-info">
-            <h3>RM {{ totalRevenue.toFixed(2) }}</h3>
-            <p>Total Revenue</p>
-          </div>
-        </div>
-
-        <div class="stat-card">
-          <div class="stat-icon purple">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>
-          </div>
-          <div class="stat-info">
-            <h3>{{ totalMenuItems }}</h3>
-            <p>Menu Items</p>
-          </div>
-        </div>
-      </div>
-
-      <!-- Quick Actions -->
-      <div class="dashboard-section">
-        <div class="section-header">
-          <h3>Quick Actions</h3>
-        </div>
-        <div class="actions-grid">
-          <router-link to="/provider/orders" class="action-card">
-            <div class="action-icon-wrapper blue-bg">
-              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
-            </div>
-            <span>Manage Orders</span>
-          </router-link>
-          
-          <router-link to="/provider/menu" class="action-card">
-            <div class="action-icon-wrapper orange-bg">
-              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8h1a4 4 0 0 1 0 8h-1"></path><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path><line x1="6" y1="1" x2="6" y2="4"></line><line x1="10" y1="1" x2="10" y2="4"></line><line x1="14" y1="1" x2="14" y2="4"></line></svg>
-            </div>
-            <span>Update Menu</span>
-          </router-link>
-          
-          <router-link to="/provider/events" class="action-card">
-            <div class="action-icon-wrapper purple-bg">
-              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-            </div>
-            <span>Schedule</span>
-          </router-link>
-          
-          <router-link to="/provider/reports" class="action-card">
-            <div class="action-icon-wrapper green-bg">
-              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
-            </div>
-            <span>Reports</span>
-          </router-link>
-        </div>
-      </div>
-
-      <!-- Recent Orders -->
-      <div class="dashboard-section">
-        <div class="section-header">
-          <h3>Recent Orders</h3>
-          <router-link to="/provider/orders" class="view-all-link">View All</router-link>
-        </div>
-        
-        <div class="recent-orders-card">
-          <div class="table-responsive">
-            <table>
-              <thead>
-                <tr>
-                  <th>Order ID</th>
-                  <th>Customer</th>
-                  <th>Date</th>
-                  <th>Amount</th>
-                  <th>Status</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-if="recentOrders.length === 0">
-                  <td colspan="6" class="empty-cell">No recent orders found</td>
-                </tr>
-                <tr v-for="order in recentOrders" :key="order._id">
-                  <td class="order-id">#{{ order.orderNumber || order._id.slice(-6).toUpperCase() }}</td>
-                  <td class="customer-name">
-                    <div class="avatar-placeholder">{{ order.customerName.charAt(0) }}</div>
-                    {{ order.customerName }}
-                  </td>
-                  <td>{{ formatDate(order.createdAt) }}</td>
-                  <td class="amount">RM {{ order.totalAmount.toFixed(2) }}</td>
-                  <td>
-                    <span :class="['status-badge', order.status.toLowerCase().replace(' ', '-')]">
-                      {{ order.status }}
-                    </span>
-                  </td>
-                  <td>
-                    <router-link :to="`/provider/orders`" class="btn-icon-view" title="View Details">
-                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                    </router-link>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    </div>
+    </template>
   </div>
 </template>
 
 <script>
-import { useOrdersStore } from '@/stores/orders'
-import { useMenuStore } from '@/stores/menu'
-import { useAuthStore } from '@/stores/auth' // Import Auth Store
-import Navbar from '@/components/Navbar.vue'
+import { useAuthStore } from '@/stores/auth'
+import { useProviderWorkStore } from '@/stores/providerWork'
+import { formatDate, formatRM } from '@/utils/format.js'
+import { providerOrderStatus, revenueTotals, upcomingEvents } from '@/utils/providerWork.js'
+import UiBadge from '@/components/ui/UiBadge.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiEmptyState from '@/components/ui/UiEmptyState.vue'
+import UiIcon from '@/components/ui/UiIcon.vue'
+import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 
 export default {
-  components: { Navbar },
+  name: 'CateringProviderDashboard',
+  components: { UiBadge, UiButton, UiCard, UiEmptyState, UiIcon, UiSkeleton },
+  setup() {
+    return { authStore: useAuthStore(), work: useProviderWorkStore() }
+  },
+  data() {
+    return {
+      todoIcons: { quotes: 'file-text', confirm: 'bag', verify: 'money', events: 'calendar' },
+      shortcuts: [
+        { to: '/provider/menu', label: 'Packages & dishes', icon: 'book' },
+        { to: '/provider/chat', label: 'Messages', icon: 'chat' },
+        { to: '/provider/reports', label: 'Reports', icon: 'chart' },
+        { to: '/provider/profile', label: 'Shop profile', icon: 'store' }
+      ]
+    }
+  },
   computed: {
-    userName() {
-      const authStore = useAuthStore()
-      return authStore.user?.businessName || authStore.user?.name || 'Partner'
+    businessName() {
+      const user = this.authStore.user
+      return user?.businessName || user?.fullName || user?.username || 'partner'
     },
-    totalOrders() {
-      const ordersStore = useOrdersStore()
-      return ordersStore.allOrders.length
+    shopLink() {
+      return this.authStore.user?.id ? `/caterers/${this.authStore.user.id}` : ''
     },
-    pendingOrders() {
-      const ordersStore = useOrdersStore()
-      return ordersStore.pendingOrders.length
+    greeting() {
+      const hour = new Date().getHours()
+      if (hour < 12) return 'Good morning'
+      if (hour < 18) return 'Good afternoon'
+      return 'Good evening'
     },
-    totalRevenue() {
-      const ordersStore = useOrdersStore()
-      return ordersStore.allOrders.reduce((sum, order) => {
-        if (order.status !== 'cancelled') {
-          return sum + order.totalAmount
-        }
-        return sum
-      }, 0)
+    today() {
+      return new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
     },
-    totalMenuItems() {
-      const menuStore = useMenuStore()
-      return menuStore.allPackages.length + menuStore.availableFoods.length
+    todo() {
+      return this.work.items.filter(item => item.count > 0)
+    },
+    revenue() {
+      return revenueTotals(this.work.orders)
+    },
+    allUpcoming() {
+      return upcomingEvents(this.work.orders, new Date(), Infinity)
+    },
+    upcoming() {
+      return this.allUpcoming.slice(0, 4)
+    },
+    upcomingCount() {
+      return this.allUpcoming.length
+    },
+    nextEventHint() {
+      const next = this.allUpcoming[0]
+      return next ? `Next: ${formatDate(next.eventDate)}` : 'Nothing booked yet'
+    },
+    reviewHint() {
+      const count = this.work.shop?.reviewCount || 0
+      if (!count) return 'No reviews yet'
+      return `${count} review${count === 1 ? '' : 's'}`
     },
     recentOrders() {
-      const ordersStore = useOrdersStore()
-      // Sort by date descending
-      return [...ordersStore.allOrders]
+      return [...this.work.orders]
         .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
         .slice(0, 5)
-    },
-    currentDate() {
-      return new Date().toLocaleDateString('en-MY', { 
-        weekday: 'long', 
-        year: 'numeric', 
-        month: 'long', 
-        day: 'numeric' 
-      })
     }
+  },
+  mounted() {
+    // The layout loads on first visit; coming back to the dashboard refreshes the numbers.
+    if (this.work.loaded) this.work.refresh()
   },
   methods: {
-    formatDate(dateString) {
-      if (!dateString) return '-'
-      const date = new Date(dateString)
-      return date.toLocaleDateString('en-MY', { 
-        month: 'short', 
-        day: 'numeric'
-      })
+    formatDate,
+    formatRM,
+    providerOrderStatus,
+    customerOf(order) {
+      return order.customerName || order.userId?.username || 'Customer'
+    },
+    dayOf(value) {
+      const date = new Date(value)
+      return Number.isNaN(date.getTime()) ? '—' : date.getDate()
+    },
+    monthOf(value) {
+      const date = new Date(value)
+      return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('en-GB', { month: 'short' })
     }
-  },
-  async mounted() {
-    const ordersStore = useOrdersStore()
-    const menuStore = useMenuStore()
-    /* ...existing code... */
-    await ordersStore.fetchAllOrders()
-    await menuStore.fetchPackages()
-    await menuStore.fetchFoods()
   }
 }
 </script>
 
 <style scoped>
-.admin-container {
-  display: flex;
-  min-height: 100vh;
-  background-color: #f8fafc;
-  font-family: 'Inter', sans-serif;
+.dash__grid {
+  margin-top: 20px;
 }
 
-.admin-content {
-  flex: 1;
-  margin-left: 260px; /* Sidebar width */
-  padding: 32px;
-  width: calc(100% - 260px);
-}
-
-/* Hero Section */
-.dashboard-hero {
-  background: white;
-  border-radius: 16px;
-  padding: 32px;
-  margin-bottom: 32px;
-  position: relative;
-  overflow: hidden;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  border: 1px solid #e2e8f0;
-}
-
-.hero-bg {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 300px;
-  height: 100%;
-  background: radial-gradient(circle at top right, rgba(6, 182, 212, 0.1), transparent 70%);
-  pointer-events: none;
-}
-
-.hero-content {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-}
-
-.hero-text h2 {
-  font-size: 28px;
-  font-weight: 800;
-  color: #0f172a;
-  margin-bottom: 8px;
-  letter-spacing: -0.02em;
-}
-
-.hero-text p {
-  color: #64748b;
-  font-size: 16px;
-}
-
-.current-date {
-  font-size: 14px;
-  font-weight: 600;
-  color: #64748b;
-  background: #f1f5f9;
-  padding: 8px 16px;
-  border-radius: 20px;
-}
-
-/* Stats Grid */
-.stats-grid {
+.dash__col {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 24px;
-  margin-bottom: 40px;
-}
-
-.stat-card {
-  background: white;
-  padding: 24px;
-  border-radius: 16px;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.02);
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  transition: transform 0.2s;
-}
-
-.stat-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05);
-}
-
-.stat-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.stat-icon svg {
-  width: 24px;
-  height: 24px;
-}
-
-.stat-icon.blue { background: #eff6ff; color: #3b82f6; }
-.stat-icon.yellow { background: #fefce8; color: #eab308; }
-.stat-icon.green { background: #f0fdf4; color: #22c55e; }
-.stat-icon.purple { background: #faf5ff; color: #a855f7; }
-
-.stat-info h3 {
-  font-size: 24px;
-  font-weight: 700;
-  color: #0f172a;
-  line-height: 1.2;
-}
-
-.stat-info p {
-  font-size: 14px;
-  color: #64748b;
-  margin-top: 4px;
-}
-
-/* Section Common */
-.dashboard-section {
-  margin-bottom: 40px;
-}
-
-.section-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
-}
-
-.section-header h3 {
-  font-size: 18px;
-  font-weight: 700;
-  color: #0f172a;
-}
-
-.view-all-link {
-  color: #06b6d4;
-  font-size: 14px;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.view-all-link:hover {
-  text-decoration: underline;
-}
-
-/* Quick Actions */
-.actions-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
   gap: 20px;
 }
 
-.action-card {
-  background: white;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  padding: 24px;
+.dash__card-head {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dash__link {
+  color: var(--cf-green-700);
+  font-size: var(--cf-text-sm);
+  font-weight: 600;
   text-decoration: none;
-  transition: all 0.2s;
-  cursor: pointer;
 }
 
-.action-card:hover {
-  border-color: #06b6d4;
-  transform: translateY(-2px);
-  box-shadow: 0 4px 6px -1px rgba(6, 182, 212, 0.1);
+.dash__link:hover {
+  text-decoration: underline;
 }
 
-.action-icon-wrapper {
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 16px;
-  transition: transform 0.2s;
+.dash__todo {
+  display: grid;
+  gap: 10px;
+  list-style: none;
 }
 
-.action-card:hover .action-icon-wrapper {
-  transform: scale(1.1);
+.dash__none {
+  padding: 8px 0;
 }
 
-.action-icon-wrapper.blue-bg { background: #eff6ff; color: #3b82f6; }
-.action-icon-wrapper.orange-bg { background: #fff7ed; color: #f97316; }
-.action-icon-wrapper.purple-bg { background: #faf5ff; color: #a855f7; }
-.action-icon-wrapper.green-bg { background: #f0fdf4; color: #22c55e; }
-
-.action-card span {
-  font-weight: 600;
-  color: #334155;
-  font-size: 14px;
-}
-
-/* Recent Orders Table */
-.recent-orders-card {
-  background: white;
-  border-radius: 16px;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.02);
-  overflow: hidden;
-}
-
-.table-responsive {
-  overflow-x: auto;
-}
-
-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-th {
-  text-align: left;
-  padding: 16px 24px;
-  background: #f8fafc;
-  color: #64748b;
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  border-bottom: 1px solid #e2e8f0;
-}
-
-td {
-  padding: 16px 24px;
-  border-bottom: 1px solid #f1f5f9;
-  color: #334155;
-  font-size: 14px;
-}
-
-tr:last-child td {
-  border-bottom: none;
-}
-
-.customer-name {
+.todo {
   display: flex;
   align-items: center;
   gap: 12px;
-  font-weight: 500;
-  color: #0f172a;
+  padding: 12px 14px;
+  border: 1px solid var(--cf-border);
+  border-radius: var(--cf-radius);
+  color: var(--cf-ink);
+  font-size: var(--cf-text-sm);
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.15s var(--cf-ease), background 0.15s var(--cf-ease);
 }
 
-.avatar-placeholder {
-  width: 32px;
-  height: 32px;
-  background: #e2e8f0;
+.todo:hover {
+  border-color: var(--cf-green-600);
+  background: var(--cf-green-50);
+}
+
+.todo:focus-visible {
+  outline: none;
+  box-shadow: var(--cf-focus);
+}
+
+.todo__icon {
+  display: grid;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: var(--cf-radius-sm);
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.todo--events .todo__icon {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.todo__label {
+  flex: 1;
+}
+
+.todo__arrow {
+  color: var(--cf-muted);
+}
+
+.dash__clear {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 0;
+}
+
+.dash__clear-icon {
+  display: grid;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  place-items: center;
   border-radius: 50%;
+  background: var(--cf-green-100);
+  color: var(--cf-green-700);
+}
+
+.dash__clear-title {
+  color: var(--cf-ink);
+  font-weight: 700;
+}
+
+.recent {
+  list-style: none;
+}
+
+.recent__row {
   display: flex;
   align-items: center;
-  justify-content: center;
-  font-size: 14px;
-  font-weight: 600;
-  color: #64748b;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--cf-border-soft);
 }
 
-.order-id {
-  font-family: monospace;
-  font-weight: 600;
-  color: #64748b;
+.recent__row:first-child {
+  border-top: 0;
 }
 
-.amount {
-  font-weight: 600;
-  color: #0f172a;
+.recent__main {
+  min-width: 0;
 }
 
-/* Status Badges */
-.status-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 12px;
-  border-radius: 99px;
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: capitalize;
+.recent__number {
+  color: var(--cf-ink);
+  font-size: var(--cf-text-sm);
+  font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
-.status-badge.pending { background: #fffbeb; color: #b45309; }
-.status-badge.confirmed { background: #eff6ff; color: #1d4ed8; }
-.status-badge.completed { background: #f0fdf4; color: #15803d; }
-.status-badge.cancelled { background: #fef2f2; color: #b91c1c; }
+.recent__side {
+  display: grid;
+  flex: none;
+  justify-items: end;
+  gap: 4px;
+}
 
-.btn-icon-view {
-  width: 32px;
-  height: 32px;
+.recent__total {
+  color: var(--cf-ink);
+  font-size: var(--cf-text-sm);
+  font-weight: 700;
+}
+
+.events {
+  display: grid;
+  gap: 12px;
+  list-style: none;
+}
+
+.event {
   display: flex;
   align-items: center;
-  justify-content: center;
-  border-radius: 8px;
-  color: #64748b;
-  transition: all 0.2s;
+  gap: 12px;
 }
 
-.btn-icon-view:hover {
-  background: #f1f5f9;
-  color: #0f172a;
+.event__date {
+  display: grid;
+  flex: none;
+  width: 48px;
+  padding: 6px 0;
+  border-radius: var(--cf-radius-sm);
+  background: var(--cf-green-50);
+  color: var(--cf-green-700);
+  text-align: center;
 }
 
-/* Responsive */
-@media (max-width: 1024px) {
-  .stats-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-  .actions-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
+.event__day {
+  font-size: var(--cf-text-lg);
+  font-weight: 800;
+  line-height: 1.1;
 }
 
-@media (max-width: 768px) {
-  .admin-content {
-    margin-left: 0;
-    width: 100%;
-    padding: 20px;
-    padding-bottom: 80px; /* Space for mobile nav */
-  }
-  
-  .hero-content {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 16px;
-  }
-  
-  .stats-grid, .actions-grid {
-    grid-template-columns: 1fr;
-  }
+.event__month {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.event__text {
+  min-width: 0;
+}
+
+.event__title {
+  overflow: hidden;
+  color: var(--cf-ink);
+  font-size: var(--cf-text-sm);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shortcuts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.shortcut {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--cf-border);
+  border-radius: var(--cf-radius);
+  color: var(--cf-ink);
+  font-size: var(--cf-text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.shortcut .ui-icon {
+  color: var(--cf-green-700);
+}
+
+.shortcut:hover {
+  border-color: var(--cf-green-600);
+  background: var(--cf-green-50);
+}
+
+.shortcut:focus-visible {
+  outline: none;
+  box-shadow: var(--cf-focus);
 }
 </style>

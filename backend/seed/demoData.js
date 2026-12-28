@@ -102,7 +102,22 @@ export const DEMO_CATERERS = [
       { rating: 5, comment: 'Booked the Majlis Nikah set. Everything felt homely, like family cooking. Highly recommend.' },
       { rating: 4, comment: 'Good office lunch option. Teh tarik a bit sweet for my taste, but colleagues loved it.' },
       { rating: 5, comment: 'Second time using them. Consistent quality, friendly workers, clean up done properly.' }
-    ]
+    ],
+    // Work still in progress, so the seller portal has something to act on in a demo.
+    // `inDays` = event date from today; `bookedDaysAgo` = when the order or request came in.
+    liveWork: {
+      quotations: [
+        { customer: 'aisyah', package: 'Kenduri Klasik', inDays: 24, bookedDaysAgo: 1, guests: 450, eventType: 'Wedding', eventTime: '12:00', location: 'Dewan Seri Cempaka, Shah Alam', foods: ['Nasi Minyak', 'Rendang Daging', 'Ayam Masak Merah', 'Dalca Sayur', 'Acar Buah'], drinks: ['Sirap Bandung'], cakes: ['Puding Roti'], notes: 'Bride\'s side is vegetarian-friendly, please add one more sayur dish. Serving from 12pm to 4pm.' },
+        { customer: 'hafiz', package: 'Jamuan Pejabat', inDays: 15, bookedDaysAgo: 0, guests: 80, eventType: 'Corporate lunch', eventTime: '13:00', location: 'Menara KLK, Petaling Jaya', foods: ['Nasi Beriani', 'Ayam Masak Merah', 'Dalca Sayur'], drinks: ['Teh Tarik'], cakes: [], notes: 'Need it set up by 12:30 in the level 12 pantry.' },
+        { customer: 'priya', package: 'Kenduri Klasik', inDays: 30, bookedDaysAgo: 3, guests: 150, eventType: 'Engagement', eventTime: '19:00', location: 'Taman Tun Dr Ismail, Kuala Lumpur', foods: ['Nasi Minyak', 'Rendang Daging', 'Udang Sambal Petai'], drinks: ['Sirap Bandung'], cakes: ['Kuih Muih Tradisional'], notes: '', status: 'quoted', quotedAmount: 2850, message: 'Thank you for considering Dapur Mak Long. This covers food, serving staff and setup for 150 guests.' }
+      ],
+      orders: [
+        { customer: 'daniel', package: 'Jamuan Pejabat', inDays: 10, bookedDaysAgo: 0, guests: 50, status: 'pending', paymentStatus: 'pending', notes: 'Less spicy please, some colleagues are not used to chilli.' },
+        { customer: 'aisyah', package: 'Majlis Nikah Set', inDays: 18, bookedDaysAgo: 2, status: 'confirmed', paymentStatus: 'pending_verification', notes: 'Bank transfer made from Maybank, reference AISYAH-NIKAH.' },
+        { customer: 'hafiz', package: 'Kenduri Klasik', inDays: 3, bookedDaysAgo: 0, guests: 300, status: 'confirmed', paymentStatus: 'paid', notes: 'Kenduri for my parents\' 40th anniversary.' },
+        { customer: 'priya', package: 'Jamuan Pejabat', inDays: 6, bookedDaysAgo: 4, guests: 60, status: 'preparing', paymentStatus: 'paid', deliveryStatus: 'preparing', notes: '' }
+      ]
+    }
   },
   {
     user: {

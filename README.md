@@ -144,6 +144,31 @@ admins use their dashboards under `/provider/*` and `/superadmin/*`.
 5. The provider manages the order and delivery status and, for bank transfers, marks it as paid.
 6. Once the order is completed, the customer can leave a 1–5 star review from **My orders**; it appears on the caterer's profile.
 
+## Provider portal
+
+Caterers sign in and land on a seller portal at `/provider/*`: a light sidebar (with badges for work
+waiting) on desktop and a menu button on phones. Every page works at phone width, and actions use
+in-page dialogs and messages instead of browser pop-ups.
+
+| Page | Route | What it's for |
+|---|---|---|
+| Dashboard | `/provider/dashboard` | To-do list (new quote requests, orders to confirm, transfers to verify, events in the next 7 days), revenue this month, upcoming events |
+| Orders | `/provider/orders` | Tabs by stage (new, active, payment to verify, completed, cancelled); the next step on each row: confirm, start preparing, mark paid, complete |
+| Quotations | `/provider/quotations` | Price a request on a full-page editor with a PDF preview, edit a sent quote |
+| Reviews | `/provider/reviews` | Average rating and every review from completed orders |
+| Packages & dishes | `/provider/menu` | Packages (per guest or lump sum) and the dishes customers can pick in each |
+| Events | `/provider/events` | Month calendar and a "coming up" list of confirmed events |
+| Inventory | `/provider/inventory` | Ingredients and equipment, stock adjustments, low-stock and expiry alerts |
+| Logistics | `/provider/logistics` | Pack lists per event: check equipment out, check it back in with damage or loss |
+| Reports | `/provider/reports` | Booked and paid value for a period, orders by status, top packages, CSV and PDF export |
+| Messages | `/provider/chat` | Chat with customers |
+| Shop profile | `/provider/profile` | Cover photo, logo, gallery, order rules, opening hours, documents, banking, password |
+
+To try it with full demo data, sign in as a demo caterer, e.g. **maklong@demo.caterflow.local** /
+`demo12345` (Dapur Mak Long). Its seed includes open quote requests, an order to confirm, a bank
+transfer to verify and events in the next few days, so the dashboard has work to act on. Badges refresh
+every minute while the portal is open. `provider@catering.com` shows the portal for a caterer with no orders yet.
+
 ## More documentation
 
 - [System documentation](SYSTEM_DOCUMENTATION.md)
