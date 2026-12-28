@@ -112,3 +112,18 @@ const ORDER_TABS = {
 }
 
 export const matchesOrderTab = (order, tab) => Boolean(ORDER_TABS[tab]?.(order))
+
+const QUOTATION_TABS = {
+  all: () => true,
+  new: quotation => quotation.status === 'pending' || quotation.status === 'reviewed',
+  sent: quotation => quotation.status === 'quoted' || quotation.status === 'quotedEdited',
+  accepted: quotation => quotation.status === 'accepted',
+  declined: quotation => quotation.status === 'rejected'
+}
+
+export const matchesQuotationTab = (quotation, tab) => Boolean(QUOTATION_TABS[tab]?.(quotation))
+
+// Sending a quote appends the extra-items list and validity date to the message (and older quotes also
+// appended internal notes). Strip those before the caterer edits it, so a resend doesn't repeat them.
+const GENERATED_QUOTE_PARTS = /\n*(\[Additional Items \/ Quantity Changes\]|Quote Valid Until:|\[Internal Notes\])[\s\S]*$/
+export const quoteMessageForEditing = message => String(message || '').replace(GENERATED_QUOTE_PARTS, '').trim()

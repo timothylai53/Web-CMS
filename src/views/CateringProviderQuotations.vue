@@ -1,514 +1,313 @@
 <template>
-  <div class="admin-container">
+  <div class="pp-page">
+    <template v-if="!isQuoteEditor">
+      <header class="pp-head">
+        <div>
+          <h1 class="pp-title">Quotations</h1>
+          <p class="pp-sub">Price new requests, follow up on quotes you sent and see which ones customers accepted.</p>
+        </div>
+      </header>
 
-    <div class="admin-content">
-      <template v-if="!isQuoteEditor">
-        <!-- Modern Hero -->
-        <div class="dashboard-hero">
-          <div class="hero-bg"></div>
-          <div class="hero-content">
-            <div class="hero-text">
-              <h2>Quotation Management</h2>
-              <p>Review requests, send quotes, and manage customer inquiries.</p>
-            </div>
-            <div class="stats-summary">
-              <div class="stat-pill blue">
-                <span class="label">Total</span>
-                <span class="value">{{ allQuotations.length }}</span>
+      <UiTabs v-model="tab" :tabs="tabs" label="Quotation status" />
+
+      <div class="pp-toolbar">
+        <label class="pp-search">
+          <span class="cf-sr-only">Search quotations</span>
+          <UiIcon name="search" :size="16" />
+          <input v-model.trim="search" type="search" placeholder="Search requests" />
+        </label>
+        <span class="pp-muted">{{ filteredQuotations.length }} {{ filteredQuotations.length === 1 ? 'request' : 'requests' }}</span>
+      </div>
+
+      <UiEmptyState
+        v-if="loadError && !loaded"
+        icon="alert"
+        tone="error"
+        title="We couldn't load your quotations"
+        :message="loadError"
+      >
+        <UiButton :loading="quotationsStore.loading" @click="reload">Retry</UiButton>
+      </UiEmptyState>
+
+      <div v-else-if="!loaded" class="pp-table-card quotes__loading">
+        <UiSkeleton v-for="n in 4" :key="n" height="56px" />
+      </div>
+
+      <UiEmptyState
+        v-else-if="!filteredQuotations.length"
+        icon="file-text"
+        :title="search ? 'No requests match your search' : emptyText.title"
+        :message="search ? 'Try a customer name, a package or a request number.' : emptyText.message"
+      />
+
+      <div v-else class="pp-table-card">
+        <table class="pp-table">
+          <thead>
+            <tr>
+              <th scope="col">Request</th>
+              <th scope="col">Customer</th>
+              <th scope="col">Event</th>
+              <th scope="col" class="pp-num">Quote</th>
+              <th scope="col">Status</th>
+              <th scope="col"><span class="cf-sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="quotation in filteredQuotations" :key="quotation._id">
+              <td data-label="Request">
+                <div>
+                  <p class="pp-strong pp-nowrap">
+                    {{ requestNo(quotation) }}
+                    <UiBadge v-if="isNewQuotation(quotation.createdAt, quotation.status)" tone="green">New</UiBadge>
+                  </p>
+                  <p class="pp-muted quotes__package">{{ getPackageName(quotation) }}</p>
+                  <p class="pp-muted pp-nowrap">Sent {{ formatDate(quotation.createdAt) }}</p>
+                </div>
+              </td>
+              <td data-label="Customer">
+                <div>
+                  <p class="pp-strong">{{ quotation.customerName || 'Customer' }}</p>
+                  <p class="pp-muted pp-nowrap">{{ getCustomerPhone(quotation) }}</p>
+                </div>
+              </td>
+              <td data-label="Event">
+                <div>
+                  <p>{{ formatDate(quotation.eventDate) }}</p>
+                  <p class="pp-muted">{{ quotation.numberOfGuests || '—' }} guests · {{ quotation.eventType || 'Event' }}</p>
+                  <p class="pp-muted quotes__loc">{{ getEventLocation(quotation) }}</p>
+                </div>
+              </td>
+              <td data-label="Quote" class="pp-num">
+                <span v-if="hasQuote(quotation)" class="pp-strong">{{ formatRM(quotation.quotedAmount) }}</span>
+                <span v-else class="pp-muted">Not quoted yet</span>
+              </td>
+              <td data-label="Status">
+                <UiBadge :tone="providerQuotationStatus(quotation.status).tone">{{ providerQuotationStatus(quotation.status).label }}</UiBadge>
+              </td>
+              <td data-label="">
+                <div class="pp-row-actions">
+                  <UiButton v-if="needsQuote(quotation)" size="sm" @click="openQuoteModal(quotation)">Price this request</UiButton>
+                  <UiButton v-else-if="canEditQuotedQuotation(quotation)" size="sm" variant="secondary" @click="openQuoteModal(quotation)">Edit quote</UiButton>
+                  <UiButton size="sm" variant="ghost" @click="viewQuotation(quotation)">Details</UiButton>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </template>
+
+    <template v-else>
+      <nav class="quotes__crumbs" aria-label="Breadcrumb">
+        <button type="button" class="quotes__back" @click="closeQuoteModal">Quotations</button>
+        <span aria-hidden="true">›</span>
+        <span aria-current="page">{{ requestNo(selectedQuotation) }}</span>
+      </nav>
+      <header class="pp-head">
+        <div>
+          <h1 class="pp-title">{{ isEditingQuoted ? 'Update your quote' : 'Price this request' }}</h1>
+          <p class="pp-sub">For {{ selectedQuotation.customerName || 'the customer' }} · {{ getPackageName(selectedQuotation) }}</p>
+        </div>
+      </header>
+
+      <div class="pp-grid-main">
+        <UiCard>
+          <form id="quoteForm" class="qe" novalidate @submit.prevent="sendQuotation">
+            <div class="qe__reference">
+              <div>
+                <p class="pp-muted">Package list price</p>
+                <p class="pp-strong">{{ getPackagePriceReference(selectedQuotation) }}</p>
               </div>
-              <div class="stat-pill yellow">
-                <span class="label">Pending</span>
-                <span class="value">{{ pendingCount }}</span>
+              <div>
+                <p class="pp-muted">Per guest</p>
+                <p class="pp-strong">{{ formatRM(getPerPaxReference(selectedQuotation)) }}</p>
+              </div>
+              <div>
+                <p class="pp-muted">Guests</p>
+                <p class="pp-strong">{{ selectedQuotation.numberOfGuests || '—' }}</p>
               </div>
             </div>
-          </div>
-        </div>
 
-        <!-- Filters -->
-        <div class="dashboard-section">
-          <div class="filters-bar">
-            <button @click="filterStatus = 'all'" :class="['filter-btn', { active: filterStatus === 'all' }]">
-              All Requests
-            </button>
-            <button @click="filterStatus = 'pending'" :class="['filter-btn', { active: filterStatus === 'pending' }]">
-              Pending <span v-if="pendingCount" class="badge-count">{{ pendingCount }}</span>
-            </button>
-            <button @click="filterStatus = 'quoted'" :class="['filter-btn', { active: filterStatus === 'quoted' }]">
-              Quoted <span v-if="quotedCount" class="badge-count">{{ quotedCount }}</span>
-            </button>
-            <button @click="filterStatus = 'accepted'" :class="['filter-btn', { active: filterStatus === 'accepted' }]">
-              Accepted <span v-if="acceptedCount" class="badge-count">{{ acceptedCount }}</span>
-            </button>
-            <button @click="filterStatus = 'rejected'" :class="['filter-btn', { active: filterStatus === 'rejected' }]">
-              Rejected <span v-if="rejectedCount" class="badge-count">{{ rejectedCount }}</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Quotations Table -->
-        <div class="dashboard-section">
-          <div class="recent-orders-card">
-            <div class="table-responsive">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Quotation ID</th>
-                    <th>Customer Details</th>
-                    <th>Event Info</th>
-                    <th>Package</th>
-                    <th>Quoted Amount</th>
-                    <th>Status</th>
-                    <th>Submitted</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-if="filteredQuotations.length === 0">
-                    <td colspan="8" class="empty-cell">
-                      <div class="empty-state">
-                        <div class="empty-icon">
-                          <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none"
-                            stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z">
-                            </path>
-                          </svg>
-                        </div>
-                        <p>No quotations found matching your filter.</p>
-                      </div>
-                    </td>
-                  </tr>
-                  <tr v-for="quotation in filteredQuotations" :key="quotation._id">
-                    <td class="order-id">
-  #{{ (quotation.quotationNumber || quotation._id || '').slice(-6).toUpperCase() }}
-  <span v-if="isNewQuotation(quotation.createdAt, quotation.status)" class="badge-new">NEW</span>
-</td>
-                    <td>
-                      <div class="customer-info">
-                        <div class="avatar-placeholder">{{ (quotation.customerName || 'U').charAt(0) }}</div>
-                        <div>
-                          <div class="customer-name">{{ quotation.customerName || 'Unknown' }}</div>
-                          <div class="customer-contact">{{ getCustomerEmail(quotation) }}</div>
-                          <div class="customer-contact">{{ getCustomerPhone(quotation) }}</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td class="event-info-cell">
-                      <div class="event-info">
-                        <div class="event-row event-date">
-                          <svg class="event-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14"
-                            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                            stroke-linecap="round" stroke-linejoin="round">
-                            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                            <line x1="16" y1="2" x2="16" y2="6"></line>
-                            <line x1="8" y1="2" x2="8" y2="6"></line>
-                            <line x1="3" y1="10" x2="21" y2="10"></line>
-                          </svg>
-                          <span class="event-text">{{ formatDate(quotation.eventDate) }}</span>
-                        </div>
-                        <div class="event-row event-guests">
-                          <svg class="event-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14"
-                            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                            stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                            <circle cx="9" cy="7" r="4"></circle>
-                            <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-                            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-                          </svg>
-                          <span class="event-text">{{ quotation.numberOfGuests }} Guests</span>
-                        </div>
-                        <div class="event-row event-guests">
-                          <svg class="event-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14"
-                            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                            stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M12 20V10"></path>
-                            <path d="m18 20-6-6-6 6"></path>
-                            <path d="M12 4v2"></path>
-                          </svg>
-                          <span class="event-text">{{ quotation.eventType || 'General Event' }}</span>
-                        </div>
-                        <div class="event-row event-location">
-                          <svg class="event-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14"
-                            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                            stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
-                            <circle cx="12" cy="10" r="3"></circle>
-                          </svg>
-                          <span class="event-text">{{ getEventLocation(quotation) }}</span>
-                        </div>
-                      </div>
-                    </td>
-                    <td class="package-name">{{ getPackageName(quotation) }}</td>
-                    <td>
-                      <span v-if="quotation.quotedAmount !== null && quotation.quotedAmount !== undefined"
-                        class="quote-amount-cell">RM {{ Number(quotation.quotedAmount).toFixed(2) }}</span>
-                      <span v-else class="quote-amount-cell pending">Not quoted</span>
-                    </td>
-                    <td>
-                      <span :class="['status-badge', quotation.status]">
-                        {{ formatQuotationStatus(quotation.status) }}
-                      </span>
-                    </td>
-                    <td class="timestamp">{{ formatDate(quotation.createdAt) }}</td>
-                    <td>
-                      <button v-if="quotation.status === 'pending'" @click="openQuoteModal(quotation)"
-                        class="btn-primary-action">
-                        Send Quote
-                      </button>
-                      <button v-else-if="canEditQuotedQuotation(quotation)" @click="openQuoteModal(quotation)"
-                        class="btn-edit-quote">
-                        Edit Quote
-                      </button>
-                      <button v-else @click="viewQuotation(quotation)" class="btn-view-details">
-                        Details
-                      </button>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+            <div class="cf-field">
+              <label class="cf-field__label" for="qe-price">Total price for the customer</label>
+              <div class="qe__money">
+                <span class="qe__prefix" aria-hidden="true">RM</span>
+                <input
+                  id="qe-price"
+                  v-model.number="quoteForm.price"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  class="cf-field__control qe__money-input"
+                  :aria-invalid="formError && formErrorField === 'price' ? 'true' : undefined"
+                  @input="markPriceAsManual"
+                  @blur="normalizeManualPrice"
+                />
+              </div>
+              <p class="qe__auto">
+                Suggested: <strong>{{ formatRM(autoCalculatedTotal) }}</strong> (package + extra items)
+                <button type="button" class="qe__link" @click="applyAutoCalculatedTotal(true)">Use suggested price</button>
+              </p>
             </div>
-          </div>
-        </div>
 
+            <UiTextarea
+              v-model="quoteForm.message"
+              label="Message to the customer"
+              :rows="5"
+              :hint="`${(quoteForm.message || '').trim().length} characters · at least 20. The customer sees this with your PDF.`"
+            />
+
+            <fieldset class="qe__items">
+              <legend class="cf-field__label">Extra items or quantity changes</legend>
+              <p class="pp-muted">Shown to the customer and added to the suggested price.</p>
+              <div class="qe__items-head" aria-hidden="true">
+                <span>Item</span><span>Category</span><span>Qty</span><span>Total (RM)</span><span></span>
+              </div>
+              <div v-for="(item, index) in quoteForm.additionalItems" :key="`additional-item-${index}`" class="qe__item">
+                <label class="qe__cell">
+                  <span class="qe__cell-label">Item</span>
+                  <input
+                    v-if="item.__customName"
+                    v-model="item.name"
+                    type="text"
+                    class="cf-field__control"
+                    placeholder="Item name"
+                    @blur="handleCustomItemNameBlur(item)"
+                  />
+                  <select v-else class="cf-field__control" :value="item.name" @change="handleAdditionalItemNameChange(item, $event.target.value)">
+                    <option value="">Choose an item…</option>
+                    <option v-for="option in additionalItemNameOptions" :key="option" :value="option">{{ option }}</option>
+                    <option value="__other__">Other…</option>
+                  </select>
+                </label>
+                <label class="qe__cell">
+                  <span class="qe__cell-label">Category</span>
+                  <input
+                    v-if="item.__customCategory"
+                    v-model="item.category"
+                    type="text"
+                    class="cf-field__control"
+                    placeholder="Category"
+                    @blur="handleCustomItemCategoryBlur(item)"
+                  />
+                  <select v-else class="cf-field__control" :value="item.category" @change="handleAdditionalItemCategoryChange(item, $event.target.value)">
+                    <option value="">Category…</option>
+                    <option v-for="option in additionalItemCategoryOptions" :key="option" :value="option">{{ option }}</option>
+                    <option value="__other__">Other…</option>
+                  </select>
+                </label>
+                <label class="qe__cell">
+                  <span class="qe__cell-label">Qty</span>
+                  <input v-model.number="item.quantity" type="number" min="1" class="cf-field__control" />
+                </label>
+                <label class="qe__cell">
+                  <span class="qe__cell-label">Total (RM)</span>
+                  <input v-model.number="item.total" type="number" min="0" step="0.01" class="cf-field__control" />
+                </label>
+                <button type="button" class="qe__remove" :aria-label="`Remove item ${index + 1}`" @click="removeAdditionalItem(index)">
+                  <UiIcon name="trash" :size="16" />
+                </button>
+              </div>
+              <div class="qe__items-foot">
+                <UiButton size="sm" variant="secondary" @click="addAdditionalItem"><UiIcon name="plus" :size="14" /> Add item</UiButton>
+                <span class="pp-muted">Extras total: <strong>{{ formatRM(additionalItemsTotal) }}</strong></span>
+              </div>
+            </fieldset>
+
+            <UiInput v-model.number="quoteForm.validUntilDays" type="number" min="1" label="Quote valid for (days)" :hint="`Valid until ${quoteValidUntilDate}`" />
+
+          </form>
+        </UiCard>
+
+        <div class="qe__side">
+          <UiCard>
+            <h2 class="pp-section-title">Quote summary</h2>
+            <dl class="pp-details">
+              <div><dt>Package (list price)</dt><dd>{{ getPackagePriceReference(selectedQuotation) }}</dd></div>
+              <div><dt>Package after discounts</dt><dd>{{ formatRM(packagePricingBreakdown.discountedPackageSubtotal) }}</dd></div>
+              <div><dt>Waiter service</dt><dd>{{ formatRM(packagePricingBreakdown.waiterServiceSubtotal) }}</dd></div>
+              <div><dt>Venue service</dt><dd>{{ formatRM(packagePricingBreakdown.venueServiceSubtotal) }}</dd></div>
+              <div><dt>Package subtotal</dt><dd>{{ formatRM(packageBaseSubtotal) }}</dd></div>
+              <div><dt>Extra items</dt><dd>{{ formatRM(additionalItemsTotal) }}</dd></div>
+              <div class="qe__total"><dt>Your quote</dt><dd>{{ formatRM(quoteForm.price || 0) }}</dd></div>
+              <div><dt>Per guest</dt><dd>{{ formatRM(quotedPerPax) }}</dd></div>
+            </dl>
+            <p v-if="formError" class="cf-alert cf-alert--error qe__error" role="alert">{{ formError }}</p>
+            <div class="qe__actions">
+              <UiButton type="submit" form="quoteForm" size="lg" block :loading="sending">
+                {{ isEditingQuoted ? 'Send updated quote' : 'Send quote' }}
+              </UiButton>
+              <UiButton variant="secondary" block :loading="previewing" :disabled="sending" @click="previewQuotationPdf">
+                <UiIcon name="file-text" :size="16" /> Preview PDF
+              </UiButton>
+            </div>
+            <p class="pp-muted qe__note">We'll make the PDF, attach it to the quote and let the customer know.</p>
+          </UiCard>
+
+          <UiCard>
+            <h2 class="pp-section-title">The request</h2>
+            <dl class="pp-details">
+              <div><dt>Customer</dt><dd>{{ selectedQuotation.customerName || '—' }}</dd></div>
+              <div><dt>Email</dt><dd>{{ getCustomerEmail(selectedQuotation) }}</dd></div>
+              <div><dt>Phone</dt><dd>{{ getCustomerPhone(selectedQuotation) }}</dd></div>
+              <div><dt>Event date</dt><dd>{{ formatDate(selectedQuotation.eventDate) }}</dd></div>
+              <div><dt>Time</dt><dd>{{ selectedQuotation.eventTime || 'Not given' }}</dd></div>
+              <div><dt>Guests</dt><dd>{{ selectedQuotation.numberOfGuests || '—' }}</dd></div>
+              <div><dt>Location</dt><dd>{{ getEventLocation(selectedQuotation) }}</dd></div>
+              <div><dt>Dishes chosen</dt><dd>{{ getSelectedItemsCount(selectedQuotation) }}</dd></div>
+            </dl>
+            <h3 class="qe__sub">Requirements</h3>
+            <RequirementGroups :groups="requirementBlocks(selectedQuotation)" />
+          </UiCard>
+        </div>
+      </div>
+    </template>
+
+    <UiModal :open="showDetailsModal && Boolean(selectedQuotation)" :title="selectedQuotation ? `Request ${requestNo(selectedQuotation)}` : ''" width="720px" @close="closeDetailsModal">
+      <template v-if="selectedQuotation">
+        <div class="quotes__status">
+          <UiBadge :tone="providerQuotationStatus(selectedQuotation.status).tone">{{ providerQuotationStatus(selectedQuotation.status).label }}</UiBadge>
+          <span class="pp-muted">Sent {{ formatDate(selectedQuotation.createdAt) }}</span>
+        </div>
+        <div class="quotes__grid">
+          <section class="quotes__box">
+            <h3 class="quotes__heading">Customer and event</h3>
+            <dl class="pp-details">
+              <div><dt>Name</dt><dd>{{ selectedQuotation.customerName || '—' }}</dd></div>
+              <div><dt>Phone</dt><dd>{{ getCustomerPhone(selectedQuotation) }}</dd></div>
+              <div><dt>Email</dt><dd>{{ getCustomerEmail(selectedQuotation) }}</dd></div>
+              <div><dt>Date</dt><dd>{{ formatDate(selectedQuotation.eventDate) }}</dd></div>
+              <div><dt>Time</dt><dd>{{ selectedQuotation.eventTime || 'Not given' }}</dd></div>
+              <div><dt>Guests</dt><dd>{{ selectedQuotation.numberOfGuests || '—' }}</dd></div>
+              <div><dt>Type</dt><dd>{{ selectedQuotation.eventType || 'Event' }}</dd></div>
+              <div><dt>Location</dt><dd>{{ getEventLocation(selectedQuotation) }}</dd></div>
+              <div><dt>Package</dt><dd>{{ getPackageName(selectedQuotation) }}</dd></div>
+            </dl>
+          </section>
+          <section class="quotes__box">
+            <h3 class="quotes__heading">Your quote</h3>
+            <template v-if="hasQuote(selectedQuotation)">
+              <p class="quotes__amount">{{ formatRM(selectedQuotation.quotedAmount) }}</p>
+              <p class="pp-muted">{{ formatRM(getQuotedPerPax(selectedQuotation)) }} per guest · updated {{ formatDate(selectedQuotation.updatedAt) }}</p>
+              <p class="quotes__message">{{ selectedQuotation.adminNotes || 'No message.' }}</p>
+              <a v-if="selectedQuotation.quotationPdfUrl" :href="resolveUploadUrl(selectedQuotation.quotationPdfUrl)" target="_blank" rel="noopener" class="quotes__pdf">
+                <UiIcon name="download" :size="16" /> Open quote PDF
+              </a>
+            </template>
+            <p v-else class="pp-muted">You haven't priced this request yet.</p>
+          </section>
+        </div>
+        <section class="quotes__box quotes__reqs">
+          <h3 class="quotes__heading">Requirements</h3>
+          <RequirementGroups :groups="requirementBlocks(selectedQuotation)" />
+        </section>
       </template>
-
-      <div v-else class="quote-editor-page">
-        <div class="quote-editor-header">
-          <button class="btn-back" @click="closeQuoteModal">
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
-              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="19" y1="12" x2="5" y2="12"></line>
-              <polyline points="12 19 5 12 12 5"></polyline>
-            </svg>
-            Back to Manage Quotations
-          </button>
-          <div class="quote-editor-title">
-            <h3>{{ isEditingQuoted ? 'Edit & Resubmit Quotation' : 'Publish Quotation' }}</h3>
-            <p v-if="selectedQuotation" class="order-date">For Request #{{ (selectedQuotation.quotationNumber ||
-              selectedQuotation._id || '').slice(-6).toUpperCase() }}</p>
-          </div>
-        </div>
-
-        <div class="quote-editor-content">
-          <div class="modal-grid">
-            <div class="info-card">
-              <h4>Request Summary</h4>
-              <div class="info-row">
-                <span class="label">Customer</span>
-                <span class="value">{{ selectedQuotation.customerName }}</span>
-              </div>
-              <div class="info-row">
-                <span class="label">Email</span>
-                <span class="value">{{ getCustomerEmail(selectedQuotation) }}</span>
-              </div>
-              <div class="info-row">
-                <span class="label">Phone</span>
-                <span class="value">{{ getCustomerPhone(selectedQuotation) }}</span>
-              </div>
-              <div class="info-row">
-                <span class="label">Event Date</span>
-                <span class="value">{{ formatDate(selectedQuotation.eventDate) }}</span>
-              </div>
-              <div class="info-row">
-                <span class="label">Event Time</span>
-                <span class="value">{{ selectedQuotation.eventTime || 'Not specified' }}</span>
-              </div>
-              <div class="info-row">
-                <span class="label">Guests</span>
-                <span class="value">{{ selectedQuotation.numberOfGuests }} Pax</span>
-              </div>
-              <div class="info-row">
-                <span class="label">Package</span>
-                <span class="value">{{ getPackageName(selectedQuotation) }}</span>
-              </div>
-              <div class="info-row">
-                <span class="label">Location</span>
-                <span class="value">{{ getEventLocation(selectedQuotation) }}</span>
-              </div>
-              <div class="info-row">
-                <span class="label">Selected Items</span>
-                <span class="value">{{ getSelectedItemsCount(selectedQuotation) }} selections</span>
-              </div>
-
-              <div class="requirements-clean-block">
-                <h4>Requirements (Grouped)</h4>
-                <div v-if="getCategorizedRequirements(selectedQuotation).length === 0" class="requirements-empty">
-                  No special requirements submitted.
-                </div>
-                <div v-else class="requirements-grouped">
-                  <div v-for="(group, groupIndex) in getCategorizedRequirements(selectedQuotation)"
-                    :key="`${selectedQuotation._id || 'quotation'}-group-${groupIndex}`" class="req-category">
-                    <div class="req-cat-title">{{ group.name }}</div>
-                    <p v-if="isSingleLineRequirementCategory(group.name)" class="req-single-line">
-                      {{ getSingleLineRequirement(group) }}
-                    </p>
-                    <ol v-else-if="shouldUseNumberedRequirements(group.name)" class="req-list numbered">
-                      <li v-for="(item, itemIndex) in group.items"
-                        :key="`${selectedQuotation._id || 'quotation'}-group-${groupIndex}-item-${itemIndex}`">
-                        {{ item }}
-                      </li>
-                    </ol>
-                    <ul v-else class="req-list normal">
-                      <li v-for="(item, itemIndex) in group.items"
-                        :key="`${selectedQuotation._id || 'quotation'}-group-${groupIndex}-item-${itemIndex}`">
-                        {{ item }}
-                      </li>
-                    </ul>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="form-card">
-              <h4>Your Offer</h4>
-              <div class="price-guidance-box">
-                <div class="guidance-row">
-                  <span>Package Reference</span>
-                  <strong>{{ getPackagePriceReference(selectedQuotation) }}</strong>
-                </div>
-                <div class="guidance-row">
-                  <span>Per Pax (Reference)</span>
-                  <strong>RM {{ getPerPaxReference(selectedQuotation).toFixed(2) }}</strong>
-                </div>
-              </div>
-              <form @submit.prevent="sendQuotation" id="quoteForm">
-                <div class="form-group">
-                  <label>Total Price (RM) *</label>
-                  <div class="input-wrapper">
-                    <span class="currency-prefix">RM</span>
-                    <input type="number" v-model.number="quoteForm.price" @input="markPriceAsManual"
-                      @blur="normalizeManualPrice" step="0.01" required class="form-input" placeholder="0.00">
-                  </div>
-                  <div class="price-auto-helper">
-                    <span>Auto Total (Subtotal + Additional Items): <strong>RM {{ autoCalculatedTotal.toFixed(2)
-                        }}</strong></span>
-                    <button type="button" class="btn-use-auto" @click="applyAutoCalculatedTotal(true)">Use Auto
-                      Total</button>
-                  </div>
-                </div>
-
-                <div class="form-group">
-                  <label>Quotation Message to Customer *</label>
-                  <textarea v-model="quoteForm.message" rows="4" required class="form-textarea"
-                    placeholder="Describe your offer, menus included, and terms..."></textarea>
-                </div>
-
-                <div class="form-group">
-                  <label>Additional Items / Quantity Changes (Customer Visible)</label>
-                  <div class="additional-items-wrapper">
-                    <div class="additional-items-header-row">
-                      <span>Item Name</span>
-                      <span>Category</span>
-                      <span>Quantity</span>
-                      <span>Total (RM)</span>
-                      <span>Action</span>
-                    </div>
-
-                    <div v-for="(item, index) in quoteForm.additionalItems" :key="`additional-item-${index}`"
-                      class="additional-item-row">
-                      <input v-if="item.__customName" v-model="item.name" type="text" class="form-input"
-                        placeholder="Type custom item name" @blur="handleCustomItemNameBlur(item)">
-                      <select v-else class="form-input" :value="item.name"
-                        @change="handleAdditionalItemNameChange(item, $event.target.value)">
-                        <option value="">Choose default item...</option>
-                        <option v-for="option in additionalItemNameOptions" :key="`name-pick-${option}`"
-                          :value="option">
-                          {{ option }}
-                        </option>
-                        <option value="__other__">Other...</option>
-                      </select>
-
-                      <input v-if="item.__customCategory" v-model="item.category" type="text" class="form-input"
-                        placeholder="Type custom category" @blur="handleCustomItemCategoryBlur(item)">
-                      <select v-else class="form-input" :value="item.category"
-                        @change="handleAdditionalItemCategoryChange(item, $event.target.value)">
-                        <option value="">Choose default category...</option>
-                        <option v-for="option in additionalItemCategoryOptions" :key="`category-pick-${option}`"
-                          :value="option">
-                          {{ option }}
-                        </option>
-                        <option value="__other__">Other...</option>
-                      </select>
-                      <input v-model.number="item.quantity" type="number" min="1" class="form-input" placeholder="1">
-                      <input v-model.number="item.total" type="number" min="0" step="0.01" class="form-input"
-                        placeholder="0.00">
-                      <button type="button" class="btn-remove-item" @click="removeAdditionalItem(index)">Remove</button>
-                    </div>
-
-                    <div class="additional-items-actions">
-                      <button type="button" class="btn-add-item" @click="addAdditionalItem">+ Add Item</button>
-                      <div class="additional-items-total">Additional Items Total: <strong>RM {{
-                        additionalItemsTotal.toFixed(2) }}</strong></div>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="form-group">
-                  <label>Validity (Days) *</label>
-                  <input type="number" v-model.number="quoteForm.validUntilDays" min="1" class="form-input" required>
-                </div>
-
-                <div class="form-group">
-                  <label>Internal Notes (Optional)</label>
-                  <textarea v-model="quoteForm.notes" rows="2" class="form-textarea"
-                    placeholder="Notes for your team..."></textarea>
-                </div>
-
-                <div class="quote-preview-box">
-                  <div class="preview-row">
-                    <span>Original Package Price</span>
-                    <strong>{{ getPackagePriceReference(selectedQuotation) }}</strong>
-                  </div>
-                  <div class="preview-row"><span>Discounted Package Price</span><strong>RM {{
-                    packagePricingBreakdown.discountedPackageSubtotal.toFixed(2) }}</strong></div>
-                  <div class="preview-row"><span>Waiter Service</span><strong>RM {{
-                    packagePricingBreakdown.waiterServiceSubtotal.toFixed(2) }}</strong></div>
-                  <div class="preview-row"><span>Venue Service</span><strong>RM {{
-                    packagePricingBreakdown.venueServiceSubtotal.toFixed(2) }}</strong></div>
-                  <div class="preview-row"><span>Package Subtotal</span><strong>RM {{ packageBaseSubtotal.toFixed(2)
-                      }}</strong></div>
-                  <div class="preview-row"><span>Additional Items</span><strong>RM {{ additionalItemsTotal.toFixed(2)
-                      }}</strong></div>
-                  <div class="preview-row"><span>Quoted Total</span><strong>RM {{ Number(quoteForm.price ||
-                    0).toFixed(2)
-                      }}</strong></div>
-                  <div class="preview-row"><span>Per Pax</span><strong>RM {{ quotedPerPax.toFixed(2) }}</strong></div>
-                  <div class="preview-row"><span>Valid Until</span><strong>{{ quoteValidUntilDate }}</strong></div>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
-
-        <div class="quote-editor-footer">
-          <button @click="closeQuoteModal" class="btn-close">Back</button>
-          <button type="button" @click="previewQuotationPdf" class="btn-preview">Preview PDF</button>
-          <button type="submit" form="quoteForm" class="btn-submit">Submit Quotation</button>
-        </div>
-      </div>
-
-      <!-- View Details Modal -->
-      <div v-if="showDetailsModal" class="modal-overlay" @click="closeDetailsModal">
-        <div class="modal-card" @click.stop>
-          <div class="modal-header">
-            <div>
-              <h3>Quotation Details</h3>
-              <p class="order-date">#{{ (selectedQuotation.quotationNumber || selectedQuotation._id ||
-                '').slice(-6).toUpperCase() }}</p>
-            </div>
-            <button class="modal-close-btn" @click="closeDetailsModal">
-              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
-                stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="18" y1="6" x2="6" y2="18"></line>
-                <line x1="6" y1="6" x2="18" y2="18"></line>
-              </svg>
-            </button>
-          </div>
-
-          <div class="modal-content-scroll">
-            <div class="modal-grid">
-              <!-- Customer & Event Card -->
-              <div class="info-card">
-                <h4>Customer & Event</h4>
-                <div class="info-row">
-                  <span class="label">Name</span>
-                  <span class="value">{{ selectedQuotation.customerName || 'N/A' }}</span>
-                </div>
-                <div class="info-row">
-                  <span class="label">Contact</span>
-                  <span class="value">{{ getCustomerPhone(selectedQuotation) }}</span>
-                </div>
-                <div class="info-row">
-                  <span class="label">Email</span>
-                  <span class="value">{{ getCustomerEmail(selectedQuotation) }}</span>
-                </div>
-                <div class="divider"></div>
-                <div class="info-row">
-                  <span class="label">Date</span>
-                  <span class="value">{{ formatDate(selectedQuotation.eventDate) }}</span>
-                </div>
-                <div class="info-row">
-                  <span class="label">Time</span>
-                  <span class="value">{{ selectedQuotation.eventTime || 'Not Set' }}</span>
-                </div>
-                <div class="info-row">
-                  <span class="label">Guests</span>
-                  <span class="value">{{ selectedQuotation.numberOfGuests }} Pax</span>
-                </div>
-                <div class="info-row">
-                  <span class="label">Type</span>
-                  <span class="value">{{ selectedQuotation.eventType || 'General Event' }}</span>
-                </div>
-                <div class="info-row">
-                  <span class="label">Location</span>
-                  <span class="value">{{ getEventLocation(selectedQuotation) }}</span>
-                </div>
-                <div class="info-row">
-                  <span class="label">Package</span>
-                  <span class="value">{{ getPackageName(selectedQuotation) }}</span>
-                </div>
-              </div>
-
-              <!-- Status & Response Card -->
-              <div class="info-card">
-                <h4>Quotation Status</h4>
-                <div class="info-row">
-                  <span class="label">Current Status</span>
-                  <span :class="['status-badge', selectedQuotation.status]">{{
-                    formatQuotationStatus(selectedQuotation.status)
-                  }}</span>
-                </div>
-                <div class="info-row">
-                  <span class="label">Submitted On</span>
-                  <span class="value">{{ formatDate(selectedQuotation.createdAt) }}</span>
-                </div>
-
-                <div v-if="selectedQuotation.status !== 'pending'" class="quote-result-box">
-                  <div class="quote-price-large">RM {{ Number(selectedQuotation.quotedAmount || 0).toFixed(2) }}</div>
-                  <div class="quote-date">Quoted on {{ formatDate(selectedQuotation.updatedAt) }}</div>
-                  <div class="quote-date">Per Pax RM {{ getQuotedPerPax(selectedQuotation).toFixed(2) }}</div>
-                  <div class="divider"></div>
-                  <p class="quote-message">{{ selectedQuotation.adminNotes || 'No additional message from provider.' }}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div class="notes-section">
-              <h4>Special Requirements (Grouped)</h4>
-              <div v-if="getCategorizedRequirements(selectedQuotation).length === 0" class="requirements-empty">
-                No special requirements submitted.
-              </div>
-              <div v-else class="requirements-grouped">
-                <div v-for="(group, groupIndex) in getCategorizedRequirements(selectedQuotation)"
-                  :key="`${selectedQuotation._id || 'quotation'}-details-group-${groupIndex}`" class="req-category">
-                  <div class="req-cat-title">{{ group.name }}</div>
-                  <p v-if="isSingleLineRequirementCategory(group.name)" class="req-single-line">
-                    {{ getSingleLineRequirement(group) }}
-                  </p>
-                  <ol v-else-if="shouldUseNumberedRequirements(group.name)" class="req-list numbered">
-                    <li v-for="(item, itemIndex) in group.items"
-                      :key="`${selectedQuotation._id || 'quotation'}-details-group-${groupIndex}-item-${itemIndex}`">
-                      {{ item }}
-                    </li>
-                  </ol>
-                  <ul v-else class="req-list normal">
-                    <li v-for="(item, itemIndex) in group.items"
-                      :key="`${selectedQuotation._id || 'quotation'}-details-group-${groupIndex}-item-${itemIndex}`">
-                      {{ item }}
-                    </li>
-                  </ul>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="modal-footer">
-            <button @click="closeDetailsModal" class="btn-close">Close</button>
-          </div>
-        </div>
-      </div>
-
-    </div>
+      <template #footer>
+        <UiButton variant="secondary" @click="closeDetailsModal">Close</UiButton>
+        <UiButton v-if="selectedQuotation && needsQuote(selectedQuotation)" @click="startQuoteFromDetails">Price this request</UiButton>
+        <UiButton v-else-if="selectedQuotation && canEditQuotedQuotation(selectedQuotation)" @click="startQuoteFromDetails">Edit quote</UiButton>
+      </template>
+    </UiModal>
   </div>
 </template>
 
@@ -518,12 +317,52 @@ import { useAuthStore } from '@/stores/auth'
 import { quotationAPI } from '@/services/api'
 import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
+import { useToastStore } from '@/stores/toast'
+import { useProviderWorkStore } from '@/stores/providerWork'
+import { matchesQuotationTab, providerQuotationStatus, quoteMessageForEditing } from '@/utils/providerWork.js'
+import { formatDate, formatRM } from '@/utils/format.js'
+import RequirementGroups from '@/components/portal/RequirementGroups.vue'
+import UiBadge from '@/components/ui/UiBadge.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiEmptyState from '@/components/ui/UiEmptyState.vue'
+import UiIcon from '@/components/ui/UiIcon.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+import UiModal from '@/components/ui/UiModal.vue'
+import UiSkeleton from '@/components/ui/UiSkeleton.vue'
+import UiTabs from '@/components/ui/UiTabs.vue'
+import UiTextarea from '@/components/ui/UiTextarea.vue'
+
+const TABS = [
+  { value: 'new', label: 'Needs a quote' },
+  { value: 'sent', label: 'Quote sent' },
+  { value: 'accepted', label: 'Accepted' },
+  { value: 'declined', label: 'Declined' },
+  { value: 'all', label: 'All' }
+]
+
+const EMPTY = {
+  new: { title: 'No requests waiting', message: 'New quote requests from customers appear here.' },
+  sent: { title: 'No quotes waiting on customers', message: 'Quotes you send stay here until the customer answers.' },
+  accepted: { title: 'No accepted quotes yet', message: 'Quotes customers accept move here and become orders.' },
+  declined: { title: 'No declined quotes', message: 'Quotes customers turn down are kept here.' },
+  all: { title: 'No quote requests yet', message: 'Customers request quotes from your shop page. They appear here.' }
+}
 
 export default {
-  components: {},
+  name: 'CateringProviderQuotations',
+  components: { RequirementGroups, UiBadge, UiButton, UiCard, UiEmptyState, UiIcon, UiInput, UiModal, UiSkeleton, UiTabs, UiTextarea },
+  setup() {
+    return { toast: useToastStore(), work: useProviderWorkStore() }
+  },
   data() {
     return {
-      filterStatus: 'all',
+      search: '',
+      loaded: false,
+      sending: false,
+      previewing: false,
+      formError: '',
+      formErrorField: '',
       isQuoteEditor: false,
       showDetailsModal: false,
       selectedQuotation: null,
@@ -578,32 +417,39 @@ export default {
     allQuotations() {
       return this.quotationsStore.allQuotations
     },
-    filteredQuotations() {
-      let quotes = this.allQuotations
-      if (this.filterStatus !== 'all') {
-        if (this.filterStatus === 'quoted') {
-          quotes = this.allQuotations.filter(q => this.isQuotedLikeStatus(q.status))
-        } else {
-          quotes = this.allQuotations.filter(q => q.status === this.filterStatus)
-        }
+    loadError() {
+      return this.quotationsStore.error
+    },
+    tab: {
+      get() {
+        const requested = this.$route.query.tab
+        return TABS.some(tab => tab.value === requested) ? requested : this.defaultTab
+      },
+      set(value) {
+        this.$router.replace({ query: { ...this.$route.query, tab: value } })
       }
-      // Sort newest first
-      return [...quotes].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
     },
-    pendingCount() {
-      return this.allQuotations.filter(q => q.status === 'pending').length
+    defaultTab() {
+      if (this.allQuotations.some(q => matchesQuotationTab(q, 'new'))) return 'new'
+      if (this.allQuotations.some(q => matchesQuotationTab(q, 'sent'))) return 'sent'
+      return 'all'
     },
-    quotedCount() {
-      return this.allQuotations.filter(q => this.isQuotedLikeStatus(q.status)).length
+    tabs() {
+      return TABS.map(tab => ({ ...tab, count: this.allQuotations.filter(q => matchesQuotationTab(q, tab.value)).length }))
+    },
+    filteredQuotations() {
+      const term = this.search.toLowerCase()
+      return this.allQuotations
+        .filter(q => matchesQuotationTab(q, this.tab))
+        .filter(q => !term || [this.requestNo(q), q._id, q.customerName, this.getCustomerPhone(q), this.getPackageName(q)]
+          .some(value => String(value || '').toLowerCase().includes(term)))
+        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+    },
+    emptyText() {
+      return EMPTY[this.tab]
     },
     isEditingQuoted() {
       return this.isQuotedLikeStatus(this.selectedQuotation?.status)
-    },
-    acceptedCount() {
-      return this.allQuotations.filter(q => q.status === 'accepted').length
-    },
-    rejectedCount() {
-      return this.allQuotations.filter(q => q.status === 'rejected').length
     },
     quotedPerPax() {
       const guests = Number(this.selectedQuotation?.numberOfGuests || 0)
@@ -846,14 +692,40 @@ isNewQuotation(createdAt, status) {
       lines.push(`Total Additional Items: RM ${this.toMoney(items.reduce((sum, item) => sum + item.total, 0)).toFixed(2)}`)
       return lines.join('\n')
     },
-    formatDate(dateString) {
-      if (!dateString) return '-'
-      const date = new Date(dateString)
-      return date.toLocaleDateString('en-MY', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric'
+    formatDate,
+    formatRM,
+    providerQuotationStatus,
+    requestNo(quotation) {
+      if (!quotation) return ''
+      return quotation.quotationId || `#${String(quotation._id || '').slice(-6).toUpperCase()}`
+    },
+    hasQuote(quotation) {
+      return Number(quotation?.quotedAmount) > 0
+    },
+    // 'Reviewed' is an old in-between status that still has no price, so it gets priced like a new request.
+    needsQuote(quotation) {
+      return quotation?.status === 'pending' || quotation?.status === 'reviewed'
+    },
+    requirementBlocks(quotation) {
+      return this.getCategorizedRequirements(quotation).map(group => {
+        if (this.isSingleLineRequirementCategory(group.name)) {
+          return { name: group.name, mode: 'line', text: this.getSingleLineRequirement(group), items: [] }
+        }
+        return { name: group.name, mode: this.shouldUseNumberedRequirements(group.name) ? 'numbered' : 'list', items: group.items }
       })
+    },
+    async reload() {
+      await this.quotationsStore.loadFromStorage()
+      if (!this.quotationsStore.error) this.loaded = true
+    },
+    startQuoteFromDetails() {
+      const quotation = this.selectedQuotation
+      this.closeDetailsModal()
+      this.openQuoteModal(quotation)
+    },
+    showFormError(message, field = '') {
+      this.formError = message
+      this.formErrorField = field
     },
     isQuotedLikeStatus(status) {
       return status === 'quoted' || status === 'quotedEdited'
@@ -1108,6 +980,9 @@ isNewQuotation(createdAt, status) {
     openQuoteModal(quotation) {
       this.selectedQuotation = quotation;
       this.isQuoteEditor = true;
+      this.formError = '';
+      this.formErrorField = '';
+      window.scrollTo({ top: 0 });
 
       // STEP 1: Reset the manual edit flag immediately to prevent old logic from blocking
       this.isPriceManuallyEdited = false;
@@ -1146,13 +1021,15 @@ isNewQuotation(createdAt, status) {
 
       // Set the default message
       this.quoteForm.message = this.isQuotedLikeStatus(quotation?.status)
-        ? (quotation?.adminNotes || `Dear ${quotation.customerName},\n\nPlease find our revised quotation for your review.`)
+        ? (quoteMessageForEditing(quotation?.adminNotes) || `Dear ${quotation.customerName},\n\nPlease find our revised quotation for your review.`)
         : `Dear ${quotation.customerName},\n\nThank you for your inquiry. We are pleased to offer our ${this.getPackageName(quotation)} package for your event.\n\nThis quote includes menu preparation, event service coordination, and cleanup support.\n\nPlease review and confirm before the validity date.`;
 
       this.quoteForm.notes = '';
     },
     closeQuoteModal() {
       this.isQuoteEditor = false
+      this.formError = ''
+      this.formErrorField = ''
       this.selectedQuotation = null
       this.baseQuoteAmount = 0
       this.isPriceManuallyEdited = false
@@ -1503,15 +1380,18 @@ isNewQuotation(createdAt, status) {
       return doc.output('blob')
     },
     async sendQuotation() {
+      if (this.sending) return
       const normalizedPrice = this.toMoney(this.quoteForm.price)
       if (!normalizedPrice || normalizedPrice <= 0) {
-        alert('Please enter a valid quotation amount greater than RM 0.')
+        this.showFormError('Enter a total price above RM 0.', 'price')
         return
       }
       if (!this.quoteForm.message || this.quoteForm.message.trim().length < 20) {
-        alert('Please provide a more detailed quotation message (at least 20 characters).')
+        this.showFormError('Write the customer a short message, at least 20 characters.', 'message')
         return
       }
+      this.showFormError('')
+      this.sending = true
 
       const validityDays = Math.max(1, Number(this.quoteForm.validUntilDays) || 1)
       const validUntil = new Date()
@@ -1522,13 +1402,12 @@ isNewQuotation(createdAt, status) {
         year: 'numeric'
       })
 
-      const internalNotes = this.quoteForm.notes ? `\n\n[Internal Notes]\n${this.quoteForm.notes}` : ''
       const additionalItemsText = this.getAdditionalItemsTextForMessage()
       const adjustmentsText = additionalItemsText
         ? `\n\n[Additional Items / Quantity Changes]\n${additionalItemsText}`
         : ''
 
-      const finalMessage = `${this.quoteForm.message}${adjustmentsText}\n\nQuote Valid Until: ${validUntilText}${internalNotes}`
+      const finalMessage = `${this.quoteForm.message}${adjustmentsText}\n\nQuote Valid Until: ${validUntilText}`
 
       try {
         const pdfBlob = await this.generateQuotationPdf(this.selectedQuotation, validUntilText)
@@ -1551,20 +1430,20 @@ isNewQuotation(createdAt, status) {
             quotationPdfName: uploadedPdf.quotationPdfName
           }
         )
-        // Store notes if separate API field exists, otherwise append or ignore
-
-        // No alert needed, UI update is enough usually, but let's keep it clean
+        const customer = this.selectedQuotation.customerName || 'the customer'
+        this.toast.show(`Quote sent to ${customer}.`, 'success')
         this.closeQuoteModal()
+        this.work.refresh()
       } catch (error) {
         console.error(error)
-        alert('Failed to send quotation. Please try again.')
+        this.showFormError(error.response?.data?.message || "We couldn't send the quote. Check your connection and try again.")
+      } finally {
+        this.sending = false
       }
     },
     async previewQuotationPdf() {
-      if (!this.selectedQuotation) {
-        alert('No quotation selected to preview.')
-        return
-      }
+      if (!this.selectedQuotation || this.previewing) return
+      this.previewing = true
 
       const validityDays = Math.max(1, Number(this.quoteForm.validUntilDays) || 1)
       const validUntil = new Date()
@@ -1582,7 +1461,9 @@ isNewQuotation(createdAt, status) {
         setTimeout(() => URL.revokeObjectURL(previewUrl), 30000)
       } catch (error) {
         console.error(error)
-        alert('Failed to generate preview PDF. Please try again.')
+        this.toast.show("We couldn't make the preview PDF. Try again.", 'error')
+      } finally {
+        this.previewing = false
       }
     },
     viewQuotation(quotation) {
@@ -1594,927 +1475,331 @@ isNewQuotation(createdAt, status) {
       this.selectedQuotation = null
     }
   },
-  mounted() {
-    this.quotationsStore.loadFromStorage()
+  async mounted() {
+    await this.reload()
+    if (this.loaded && !this.$route.query.tab) this.$router.replace({ query: { ...this.$route.query, tab: this.defaultTab } })
   }
 }
 </script>
 
 <style scoped>
-.admin-container {
-  display: flex;
-  min-height: 100vh;
-  background-color: #f8fafc;
-  font-family: 'Inter', sans-serif;
+.quotes__loading {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
 }
 
-.admin-content {
-  flex: 1;
-  margin-left: 260px;
-  padding: 32px;
-  width: calc(100% - 260px);
+.quotes__package,
+.quotes__loc {
+  max-width: 220px;
 }
 
-/* Hero */
-.dashboard-hero {
-  background: white;
-  border-radius: 16px;
-  padding: 32px;
-  margin-bottom: 32px;
-  position: relative;
-  overflow: hidden;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+.quotes__crumbs {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  border: 1px solid #e2e8f0;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: var(--cf-muted);
+  font-size: var(--cf-text-sm);
 }
 
-.hero-bg {
+.quotes__back {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cf-green-700);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.quotes__back:hover {
+  text-decoration: underline;
+}
+
+.quotes__back:focus-visible,
+.qe__link:focus-visible,
+.qe__remove:focus-visible,
+.quotes__pdf:focus-visible {
+  outline: none;
+  border-radius: var(--cf-radius-sm);
+  box-shadow: var(--cf-focus);
+}
+
+.quotes__status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.quotes__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.quotes__box {
+  padding: 16px;
+  border: 1px solid var(--cf-border-soft);
+  border-radius: var(--cf-radius);
+}
+
+.quotes__reqs {
+  margin-top: 16px;
+}
+
+.quotes__heading {
+  margin-bottom: 12px;
+  color: var(--cf-ink);
+  font-size: var(--cf-text-sm);
+  font-weight: 700;
+}
+
+.quotes__amount {
+  color: var(--cf-ink);
+  font-size: var(--cf-text-2xl);
+  font-weight: 800;
+}
+
+.quotes__message {
+  margin-top: 12px;
+  color: var(--cf-text);
+  font-size: var(--cf-text-sm);
+  line-height: 1.6;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.quotes__pdf {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  color: var(--cf-green-700);
+  font-size: var(--cf-text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.quotes__pdf:hover {
+  text-decoration: underline;
+}
+
+/* Quote editor */
+.qe {
+  display: grid;
+  gap: 20px;
+}
+
+.qe__reference {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--cf-radius-sm);
+  background: var(--cf-surface);
+  font-size: var(--cf-text-sm);
+}
+
+.qe__money {
+  position: relative;
+}
+
+.qe__prefix {
   position: absolute;
-  top: 0;
-  right: 0;
-  width: 40%;
-  height: 100%;
-  background: radial-gradient(circle at top right, rgba(16, 185, 129, 0.1), transparent 70%);
+  top: 50%;
+  left: 14px;
+  color: var(--cf-muted);
+  font-weight: 600;
+  transform: translateY(-50%);
   pointer-events: none;
 }
 
-.hero-content {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.hero-text h2 {
-  font-size: 28px;
-  font-weight: 800;
-  color: #0f172a;
-  margin-bottom: 8px;
-  letter-spacing: -0.02em;
-}
-
-.hero-text p {
-  color: #64748b;
-  font-size: 16px;
-}
-
-.stats-summary {
-  display: flex;
-  gap: 16px;
-}
-
-.stat-pill {
-  display: flex;
-  flex-direction: column;
-  padding: 8px 16px;
-  border-radius: 12px;
-  min-width: 100px;
-  text-align: center;
-}
-
-.stat-pill.blue {
-  background: #eff6ff;
-  border: 1px solid #dbeafe;
-}
-
-.stat-pill.yellow {
-  background: #fefce8;
-  border: 1px solid #fef9c3;
-}
-
-.stat-pill .label {
-  font-size: 12px;
-  color: #64748b;
-  font-weight: 600;
-  text-transform: uppercase;
-}
-
-.stat-pill .value {
-  font-size: 20px;
-  font-weight: 800;
-  color: #0f172a;
-}
-
-/* Filters */
-.dashboard-section {
-  margin-bottom: 24px;
-}
-
-.filters-bar {
-  display: flex;
-  gap: 12px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-}
-
-.filter-btn {
-  background: white;
-  border: 1px solid #e2e8f0;
-  padding: 10px 20px;
-  border-radius: 100px;
-  font-size: 14px;
-  font-weight: 600;
-  color: #64748b;
-  cursor: pointer;
-  transition: all 0.2s;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.filter-btn:hover {
-  background: #f8fafc;
-  border-color: #cbd5e1;
-}
-
-.filter-btn.active {
-  background: #0f172a;
-  color: white;
-  border-color: #0f172a;
-}
-
-.badge-count {
-  background: rgba(255, 255, 255, 0.2);
-  padding: 2px 8px;
-  border-radius: 20px;
-  font-size: 11px;
-}
-
-.filter-btn:not(.active) .badge-count {
-  background: #e2e8f0;
-  color: #475569;
-}
-
-/* Table */
-.recent-orders-card {
-  background: white;
-  border-radius: 16px;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02);
-  overflow: hidden;
-}
-
-.table-responsive {
-  overflow-x: auto;
-}
-
-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-th {
-  text-align: left;
-  padding: 16px 24px;
-  background: #f8fafc;
-  color: #64748b;
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  border-bottom: 1px solid #e2e8f0;
-}
-
-td {
-  padding: 16px 24px;
-  border-bottom: 1px solid #f1f5f9;
-  color: #334155;
-  font-size: 14px;
-  vertical-align: middle;
-}
-
-.order-id {
-  font-family: monospace;
-  font-weight: 600;
-  color: #3b82f6;
-}
-
-.customer-info {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.avatar-placeholder {
-  width: 36px;
-  height: 36px;
-  background: #f1f5f9;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.qe__money-input {
+  padding-left: 48px;
+  font-size: var(--cf-text-lg);
   font-weight: 700;
-  color: #64748b;
 }
 
-.customer-name {
-  font-weight: 600;
-  color: #0f172a;
-}
-
-.customer-contact {
-  font-size: 12px;
-  color: #64748b;
-}
-
-.event-info {
+.qe__auto {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.event-info-cell {
-  min-width: 230px;
-}
-
-.event-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  font-size: 13px;
-  color: #475569;
-}
-
-.event-text {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-  line-height: 1.35;
-}
-
-.event-icon {
-  color: #64748b;
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.status-badge {
-  padding: 2px 10px;
-  border-radius: 20px;
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: capitalize;
-  display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
+  gap: 4px 10px;
+  margin-top: 8px;
+  color: var(--cf-muted);
+  font-size: var(--cf-text-sm);
+}
+
+.qe__auto strong {
+  color: var(--cf-ink);
+}
+
+.qe__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cf-green-700);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.qe__link:hover {
+  text-decoration: underline;
+}
+
+.qe__items {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.qe__items > .pp-muted {
+  margin-top: -6px;
+  font-size: var(--cf-text-sm);
+}
+
+.qe__items-head,
+.qe__item {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) 72px 110px 40px;
+  gap: 8px;
+  align-items: center;
+}
+
+.qe__items-head {
+  color: var(--cf-muted);
+  font-size: var(--cf-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.qe__cell {
+  min-width: 0;
+}
+
+.qe__cell-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
   white-space: nowrap;
 }
 
-.status-badge.pending {
-  background: #fffbeb;
-  color: #b45309;
-}
-
-.status-badge.quoted {
-  background: #eff6ff;
-  color: #1d4ed8;
-}
-
-.status-badge.quotedEdited {
-  background: #dbeafe;
-  color: #1e3a8a;
-}
-
-.status-badge.accepted {
-  background: #f0fdf4;
-  color: #15803d;
-}
-
-.status-badge.rejected {
-  background: #fef2f2;
-  color: #b91c1c;
-}
-
-.quote-amount-cell {
-  font-size: 13px;
-  font-weight: 700;
-  color: #0f172a;
-}
-
-.quote-amount-cell.pending {
-  color: #64748b;
-  font-weight: 500;
-}
-
-.btn-primary-action,
-.btn-submit {
-  background: #0f172a;
-  color: white;
-  border: none;
-  padding: 8px 16px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.btn-edit-quote {
-  background: #1d4ed8;
-  color: white;
-  border: none;
-  padding: 8px 16px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.btn-edit-quote:hover {
-  background: #1e40af;
-}
-
-.btn-preview {
-  background: #1d4ed8;
-  color: white;
-  border: none;
-  padding: 8px 16px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.btn-preview:hover {
-  background: #1e40af;
-}
-
-.btn-view-details,
-.btn-close {
-  background: white;
-  border: 1px solid #e2e8f0;
-  padding: 8px 16px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #0f172a;
-  cursor: pointer;
-}
-
-.btn-view-details:hover {
-  background: #f8fafc;
-}
-
-.empty-state {
-  text-align: center;
-  padding: 40px;
-  color: #94a3b8;
-}
-
-.empty-icon {
-  margin-bottom: 10px;
-  color: #94a3b8;
-  display: flex;
-  justify-content: center;
-}
-
-.quote-editor-page {
-  background: white;
-  border-radius: 16px;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02);
-  overflow: hidden;
-}
-
-.quote-editor-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 20px 24px;
-  border-bottom: 1px solid #e2e8f0;
-  background: #f8fafc;
-}
-
-.quote-editor-title h3 {
-  font-size: 20px;
-  font-weight: 800;
-  color: #0f172a;
-  margin-bottom: 4px;
-}
-
-.quote-editor-content {
-  padding: 24px;
-  background: #f8fafc;
-}
-
-.quote-editor-footer {
-  padding: 20px 24px;
-  border-top: 1px solid #e2e8f0;
-  background: #ffffff;
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-}
-
-.btn-back {
-  background: white;
-  border: 1px solid #cbd5e1;
-  color: #0f172a;
-  border-radius: 8px;
-  padding: 8px 14px;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
+.qe__remove {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-}
-
-.btn-back:hover {
-  background: #f1f5f9;
-}
-
-/* Modal */
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
   justify-content: center;
-  z-index: 1000;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--cf-border);
+  border-radius: var(--cf-radius-sm);
+  background: var(--cf-white);
+  color: var(--cf-muted);
+  cursor: pointer;
 }
 
-.modal-card {
-  background: white;
-  width: 90%;
-  max-width: 800px;
-  height: 85vh;
-  border-radius: 20px;
-  display: flex;
-  flex-direction: column;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+.qe__remove:hover {
+  border-color: var(--cf-danger);
+  color: var(--cf-danger);
 }
 
-.modal-header {
-  padding: 24px;
-  border-bottom: 1px solid #e2e8f0;
+.qe__items-foot {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  align-items: flex-start;
+  gap: 10px;
+  font-size: var(--cf-text-sm);
 }
 
-.modal-header h3 {
-  font-size: 20px;
+.qe__side {
+  display: grid;
+  gap: 20px;
+  align-content: start;
+}
+
+.qe__total {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--cf-border);
+  font-size: var(--cf-text-md) !important;
+}
+
+.qe__total dt,
+.qe__total dd {
+  color: var(--cf-ink);
   font-weight: 800;
-  color: #0f172a;
-  margin-bottom: 4px;
 }
 
-.order-date {
-  font-size: 13px;
-  color: #64748b;
-}
-
-.modal-close-btn {
-  background: none;
-  border: none;
-  cursor: pointer;
-  color: #94a3b8;
-  padding: 4px;
-}
-
-.modal-content-scroll {
-  flex: 1;
-  overflow-y: auto;
-  padding: 24px;
-  background: #f8fafc;
-}
-
-.modal-grid {
+.qe__actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 24px;
-  margin-bottom: 24px;
+  gap: 10px;
+  margin-top: 20px;
 }
 
-.info-card,
-.form-card {
-  background: white;
-  padding: 24px;
-  border-radius: 12px;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-}
-
-.info-card h4,
-.form-card h4,
-.notes-section h4 {
-  font-size: 14px;
-  font-weight: 700;
-  color: #94a3b8;
-  text-transform: uppercase;
-  margin-bottom: 16px;
-  letter-spacing: 0.05em;
-}
-
-.info-row {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 12px;
-  font-size: 14px;
-}
-
-.info-row .label {
-  color: #64748b;
-}
-
-.info-row .value {
-  color: #0f172a;
-  font-weight: 500;
-  text-align: right;
-}
-
-.divider {
-  height: 1px;
-  background: #f1f5f9;
-  margin: 12px 0;
-}
-
-.notes-box {
-  background: #fefce8;
-  border: 1px solid #fef9c3;
-  padding: 12px;
-  border-radius: 8px;
-  font-size: 13px;
-  color: #854d0e;
+.qe__error {
   margin-top: 16px;
 }
 
-.requirements-clean-block {
-  margin-top: 16px;
-}
-
-.requirements-grouped {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.req-category {
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  padding: 10px;
-  background: #f8fafc;
-}
-
-.req-cat-title {
-  font-size: 0.86rem;
-  font-weight: 700;
-  color: #0f172a;
-  margin-bottom: 6px;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-}
-
-.req-list {
-  margin: 0;
-  color: #334155;
-  font-size: 0.9rem;
-  line-height: 1.5;
-}
-
-.req-list.numbered {
-  padding-left: 20px;
-  list-style-type: decimal;
-}
-
-.req-list.normal {
-  padding-left: 16px;
-  list-style-type: disc;
-}
-
-.req-list li {
-  margin-bottom: 4px;
-}
-
-.req-list li:last-child {
-  margin-bottom: 0;
-}
-
-.req-single-line {
-  margin: 0;
-  color: #334155;
-  font-size: 0.9rem;
-  line-height: 1.5;
-}
-
-.requirements-empty {
-  text-align: left;
-  color: #64748b;
-  font-size: 0.9rem;
-}
-
-.price-guidance-box {
-  background: #eff6ff;
-  border: 1px solid #dbeafe;
-  border-radius: 10px;
-  padding: 12px;
-  margin-bottom: 14px;
-}
-
-.guidance-row {
-  display: flex;
-  justify-content: space-between;
-  font-size: 13px;
-  color: #1e3a8a;
-  margin-bottom: 6px;
-}
-
-.guidance-row:last-child {
-  margin-bottom: 0;
-}
-
-.price-auto-helper {
-  margin-top: 8px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  font-size: 12px;
-  color: #475569;
-}
-
-.btn-use-auto {
-  border: 1px solid #bfdbfe;
-  background: #eff6ff;
-  color: #1d4ed8;
-  border-radius: 6px;
-  padding: 4px 8px;
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.btn-use-auto:hover {
-  background: #dbeafe;
-}
-
-.quote-preview-box {
-  background: #f8fafc;
-  border: 1px dashed #cbd5e1;
-  border-radius: 10px;
-  padding: 12px;
-}
-
-.preview-row {
-  display: flex;
-  justify-content: space-between;
-  font-size: 13px;
-  color: #334155;
-  margin-bottom: 6px;
-}
-
-.preview-row:last-child {
-  margin-bottom: 0;
-}
-
-/* Forms */
-.form-group {
-  margin-bottom: 20px;
-}
-
-.form-group label {
-  display: block;
-  font-size: 13px;
-  font-weight: 600;
-  color: #475569;
-  margin-bottom: 8px;
-}
-
-.additional-items-wrapper {
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  background: #f8fafc;
-  padding: 12px;
-}
-
-.additional-items-header-row {
-  display: grid;
-  grid-template-columns: 2fr 1.5fr 0.9fr 1fr 0.8fr;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #64748b;
-  margin-bottom: 8px;
-  text-transform: uppercase;
-}
-
-.additional-item-row {
-  display: grid;
-  grid-template-columns: 2fr 1.5fr 0.9fr 1fr 0.8fr;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.additional-items-actions {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+.qe__note {
   margin-top: 10px;
+  font-size: var(--cf-text-xs);
 }
 
-.btn-add-item {
-  border: 1px solid #0f172a;
-  background: white;
-  color: #0f172a;
-  border-radius: 8px;
-  padding: 6px 10px;
-  font-size: 12px;
+.qe__sub {
+  margin: 18px 0 10px;
+  color: var(--cf-ink);
+  font-size: var(--cf-text-sm);
   font-weight: 700;
-  cursor: pointer;
 }
 
-.btn-add-item:hover {
-  background: #f1f5f9;
+@media (min-width: 1024px) {
+  .qe__side {
+    position: sticky;
+    top: 24px;
+  }
 }
 
-.btn-remove-item {
-  border: 1px solid #fecaca;
-  background: #fef2f2;
-  color: #b91c1c;
-  border-radius: 8px;
-  padding: 6px 8px;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.btn-remove-item:hover {
-  background: #fee2e2;
-}
-
-.additional-items-total {
-  font-size: 13px;
-  color: #334155;
-}
-
-.form-input,
-.form-textarea {
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  font-size: 14px;
-  transition: all 0.2s;
-  font-family: inherit;
-}
-
-.form-input:focus,
-.form-textarea:focus {
-  outline: none;
-  border-color: #0f172a;
-  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.1);
-}
-
-.input-wrapper {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.currency-prefix {
-  position: absolute;
-  left: 12px;
-  color: #64748b;
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.input-wrapper input {
-  padding-left: 40px;
-}
-
-.modal-footer {
-  padding: 24px;
-  border-top: 1px solid #e2e8f0;
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-}
-
-/* Quote Results */
-.quote-result-box {
-  background: #f8fafc;
-  padding: 16px;
-  border-radius: 8px;
-  margin-top: 16px;
-  border: 1px solid #e2e8f0;
-}
-
-.quote-price-large {
-  font-size: 24px;
-  font-weight: 800;
-  color: #0f172a;
-}
-
-.quote-date {
-  font-size: 12px;
-  color: #64748b;
-}
-
-.quote-message {
-  font-size: 14px;
-  color: #475569;
-  line-height: 1.5;
-  font-style: italic;
-}
-
-.notes-section {
-  background: white;
-  padding: 24px;
-  border-radius: 12px;
-  border: 1px solid #e2e8f0;
-  margin-top: 24px;
-}
-
-@media (max-width: 768px) {
-  .admin-content {
-    margin-left: 0;
-    width: 100%;
-    padding: 16px;
-    padding-bottom: 80px;
+@media (max-width: 640px) {
+  .qe__reference {
+    grid-template-columns: 1fr 1fr;
   }
 
-  .modal-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .modal-card {
-    width: 100%;
-    height: 100%;
-    border-radius: 0;
-  }
-
-  .quote-editor-header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .quote-editor-content {
-    padding: 16px;
-  }
-
-  .quote-editor-footer {
-    padding: 16px;
-  }
-
-  .additional-items-header-row {
+  .qe__items-head {
     display: none;
   }
 
-  .additional-item-row {
-    grid-template-columns: 1fr;
-    background: white;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    padding: 8px;
+  .qe__item {
+    grid-template-columns: 1fr 1fr;
+    padding: 12px;
+    border: 1px solid var(--cf-border-soft);
+    border-radius: var(--cf-radius-sm);
   }
 
-  .additional-items-actions {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
+  .qe__cell-label {
+    position: static;
+    display: block;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+    margin-bottom: 4px;
+    color: var(--cf-muted);
+    font-size: var(--cf-text-xs);
+    font-weight: 600;
   }
 
-  th,
-  td {
-    padding: 12px 16px;
+  .qe__remove {
+    grid-column: 1 / -1;
+    width: 100%;
   }
-
-  .customer-info {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-  }
-
-  .avatar-placeholder {
-    display: none;
-  }
-}
-.badge-new {
-  background-color: #ef4444; /* 显眼的红色 */
-  color: white;
-  font-size: 10px;
-  font-weight: 800;
-  padding: 2px 6px;
-  border-radius: 6px;
-  margin-left: 8px;
-  vertical-align: middle;
-  /* 加上呼吸灯效果，非常吸引眼球 */
-  animation: pulse-red 2s infinite; 
-}
-
-@keyframes pulse-red {
-  0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
-  70% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
 }
 </style>

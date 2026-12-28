@@ -6,7 +6,9 @@ import {
   providerOrderStatus,
   providerQuotationStatus,
   nextOrderStep,
-  matchesOrderTab
+  matchesOrderTab,
+  matchesQuotationTab,
+  quoteMessageForEditing
 } from '../providerWork.js'
 
 // Wednesday 15 Sep 2027, midday local time
@@ -142,5 +144,38 @@ describe('matchesOrderTab', () => {
   it('shows everything under all and nothing for an unknown tab', () => {
     expect(matchesOrderTab(cancelledTransfer, 'all')).toBe(true)
     expect(matchesOrderTab({ status: 'pending' }, 'nonsense')).toBe(false)
+  })
+})
+
+describe('matchesQuotationTab', () => {
+  it('groups quotations into the provider tabs', () => {
+    expect(matchesQuotationTab({ status: 'pending' }, 'new')).toBe(true)
+    expect(matchesQuotationTab({ status: 'reviewed' }, 'new')).toBe(true)
+    expect(matchesQuotationTab({ status: 'quoted' }, 'sent')).toBe(true)
+    expect(matchesQuotationTab({ status: 'quotedEdited' }, 'sent')).toBe(true)
+    expect(matchesQuotationTab({ status: 'accepted' }, 'accepted')).toBe(true)
+    expect(matchesQuotationTab({ status: 'rejected' }, 'declined')).toBe(true)
+    expect(matchesQuotationTab({ status: 'quoted' }, 'new')).toBe(false)
+  })
+
+  it('shows everything under all and nothing for an unknown tab', () => {
+    expect(matchesQuotationTab({ status: 'rejected' }, 'all')).toBe(true)
+    expect(matchesQuotationTab({ status: 'pending' }, 'nonsense')).toBe(false)
+  })
+})
+
+describe('quoteMessageForEditing', () => {
+  it('drops the extra-items block and validity line the page appended when sending', () => {
+    const sent = 'Dear Aisyah,\n\nHere is our offer.\n\n[Additional Items / Quantity Changes]\n1. Extra Waiter  Qty: 2\n\nQuote Valid Until: 4 Jan 2027'
+    expect(quoteMessageForEditing(sent)).toBe('Dear Aisyah,\n\nHere is our offer.')
+  })
+
+  it('drops old internal notes and a validity line with no extra items', () => {
+    expect(quoteMessageForEditing('Hello there.\n\nQuote Valid Until: Jan 4, 2027\n\n[Internal Notes]\ncall first')).toBe('Hello there.')
+  })
+
+  it('leaves a message without generated parts alone and copes with nothing', () => {
+    expect(quoteMessageForEditing('Just a note.')).toBe('Just a note.')
+    expect(quoteMessageForEditing(undefined)).toBe('')
   })
 })
