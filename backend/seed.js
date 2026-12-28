@@ -2,6 +2,11 @@ import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import User from './models/User.js';
 import { Package, FoodItem } from './models/Menu.js';
+import Quotation from './models/Quotation.js';
+import Order from './models/Order.js';
+import Review, { publicCustomerName } from './models/Review.js';
+import Counter from './models/Counter.js';
+import { DEMO_CATERERS, DEMO_CUSTOMERS, DEMO_PASSWORD, BASE_PROVIDER_EXTRAS } from './seed/demoData.js';
 
 dotenv.config();
 
@@ -15,6 +20,10 @@ const seedData = async () => {
     await User.deleteMany({});
     await Package.deleteMany({});
     await FoodItem.deleteMany({});
+    await Quotation.deleteMany({});
+    await Order.deleteMany({});
+    await Review.deleteMany({});
+    await Counter.deleteMany({});
     console.log('🗑️  Cleared existing data');
 
     // Create super admin user
@@ -63,9 +72,8 @@ const seedData = async () => {
     await customer.save();
     console.log('👤 Customer user created (email: customer@example.com, password: customer123)');
 
-    // Note: Packages and food items should be created by providers through the UI
-    // This ensures they are properly assigned with providerId
-    console.log('📝 Note: Providers can create packages and food items through Menu Management');
+    const demo = await seedDemoData(provider);
+    console.log(`🧪 Demo data for local use: ${demo.caterers} caterers, ${demo.packages} packages, ${demo.reviews} reviews (demo password: ${DEMO_PASSWORD})`);
 
     console.log('\n✨ Database seeded successfully!');
     console.log('\nYou can now login with:');
@@ -78,6 +86,85 @@ const seedData = async () => {
     console.error('❌ Error seeding database:', error);
     process.exit(1);
   }
+};
+
+// Creates a caterer's packages and foods; foods are offered in every package of that caterer
+const createMenu = async (providerId, packages, foods) => {
+  const created = [];
+  for (const pkg of packages) {
+    created.push(await Package.create({ ...pkg, providerId }));
+  }
+  for (const food of foods) {
+    await FoodItem.create({ ...food, providerId, available: true, packageIds: created.map(p => p._id) });
+  }
+  return created;
+};
+
+const DAY = 24 * 60 * 60 * 1000;
+
+const seedDemoData = async (baseProvider) => {
+  const { packages: basePackages, foods: baseFoods, ...baseProfile } = BASE_PROVIDER_EXTRAS;
+  Object.assign(baseProvider, baseProfile);
+  await baseProvider.save();
+  let packageCount = (await createMenu(baseProvider._id, basePackages, baseFoods)).length;
+
+  const customers = [];
+  for (const customer of DEMO_CUSTOMERS) {
+    customers.push(await User.create({ ...customer, password: DEMO_PASSWORD, role: 'customer', address: 'Selangor', isActive: true }));
+  }
+
+  let reviewCount = 0;
+  for (const [index, entry] of DEMO_CATERERS.entries()) {
+    const caterer = await User.create({
+      ...entry.user,
+      password: DEMO_PASSWORD,
+      role: 'cateringProvider',
+      approvalStatus: 'approved',
+      isActive: true,
+      createdAt: new Date(Date.now() - (300 - index * 40) * DAY)
+    });
+    const packages = await createMenu(caterer._id, entry.packages, entry.foods);
+    packageCount += packages.length;
+
+    // Each demo review belongs to a completed, paid order by a demo customer
+    for (const [i, review] of entry.reviews.entries()) {
+      const customer = customers[(index + i) % customers.length];
+      const pkg = packages[i % packages.length];
+      const guests = pkg.isLumpSumPackage ? pkg.minPax : Math.max(pkg.minPax || 1, 80);
+      const eventDate = new Date(Date.now() - (12 + i * 17 + index * 5) * DAY);
+      const order = await Order.create({
+        userId: customer._id,
+        providerId: caterer._id,
+        packageId: pkg._id,
+        packageName: pkg.name,
+        packagePrice: pkg.price,
+        numberOfPax: guests,
+        eventDate,
+        eventTime: '12:00',
+        location: entry.user.address,
+        customerName: customer.fullName,
+        customerPhone: customer.phone,
+        customerEmail: customer.email,
+        totalAmount: pkg.isLumpSumPackage ? pkg.price : pkg.price * guests,
+        status: 'completed',
+        paymentStatus: 'paid',
+        paymentMethod: 'manual_transfer',
+        deliveryStatus: 'delivered'
+      });
+      await Review.create({
+        orderId: order._id,
+        providerId: caterer._id,
+        userId: customer._id,
+        rating: review.rating,
+        comment: review.comment,
+        customerName: publicCustomerName(customer.fullName),
+        createdAt: new Date(eventDate.getTime() + 2 * DAY)
+      });
+      reviewCount++;
+    }
+  }
+
+  return { caterers: DEMO_CATERERS.length, packages: packageCount, reviews: reviewCount };
 };
 
 seedData();

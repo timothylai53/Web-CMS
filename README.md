@@ -43,13 +43,24 @@ npm install
 npm run seed
 ```
 
-`npm run seed` **wipes** the users/packages/foods collections and creates the test accounts:
+`npm run seed` **wipes** the users, packages, foods, quotations, orders and reviews, then creates the test accounts:
 
 | Role | Email | Password |
 |---|---|---|
 | Super Admin | superadmin@catering.com | superadmin123 |
 | Catering Provider | provider@catering.com | provider123 |
 | Customer | customer@example.com | customer123 |
+
+### Demo data (local use only)
+
+The seed also creates **demo data for local use** so the storefront isn't empty:
+5 fictional caterers (Malay, Chinese, Indian, healthy corporate, fusion) with
+packages and menus, 4 demo customers, and 28 completed orders with reviews.
+All demo accounts use the password `demo12345` (emails end in `@demo.caterflow.local`).
+Photos are loaded from Unsplash, so they need an internet connection.
+
+These reviews are **not real**. Remove the demo data (`backend/seed/demoData.js`)
+before any real launch.
 
 ## 3. Run
 
