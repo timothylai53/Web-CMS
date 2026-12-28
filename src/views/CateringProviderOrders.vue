@@ -39,7 +39,7 @@
       :message="search ? 'Try an order number, a customer name or a phone number.' : emptyText.message"
     />
 
-    <div v-else class="pp-table-card">
+    <div v-else v-fit-table class="pp-table-card">
       <table class="pp-table">
         <thead>
           <tr>
@@ -493,14 +493,12 @@ export default {
   font-size: var(--cf-text-xs);
 }
 
-@media (max-width: 767px) {
-  .orders__status {
-    justify-items: end;
-  }
+.pp-table-card--stacked .orders__status {
+  justify-items: end;
+}
 
-  .orders__badges {
-    justify-content: flex-end;
-  }
+.pp-table-card--stacked .orders__badges {
+  justify-content: flex-end;
 }
 
 .orders__select:focus-visible {

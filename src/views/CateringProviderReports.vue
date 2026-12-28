@@ -110,7 +110,7 @@
       >
         <UiButton variant="secondary" @click="applyPreset('all')">Show all time</UiButton>
       </UiEmptyState>
-      <div v-else class="pp-table-card">
+      <div v-else v-fit-table class="pp-table-card">
         <table class="pp-table">
           <thead>
             <tr>

@@ -42,7 +42,7 @@
       :message="search ? 'Try another email address.' : 'Sign-in attempts are recorded here as they happen.'"
     />
 
-    <div v-else class="pp-table-card">
+    <div v-else v-fit-table class="pp-table-card">
       <table class="pp-table">
         <thead>
           <tr>
@@ -166,9 +166,7 @@ export default {
   gap: 4px;
 }
 
-@media (max-width: 767px) {
-  .signins__result {
-    justify-items: end;
-  }
+.pp-table-card--stacked .signins__result {
+  justify-items: end;
 }
 </style>

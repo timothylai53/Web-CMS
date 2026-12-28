@@ -52,7 +52,7 @@
         <UiButton v-if="tab === 'packing' || tab === 'all'" @click="openCreate"><UiIcon name="plus" :size="16" /> New pack list</UiButton>
       </UiEmptyState>
 
-      <div v-else class="pp-table-card">
+      <div v-else v-fit-table class="pp-table-card">
         <table class="pp-table">
           <thead>
             <tr>

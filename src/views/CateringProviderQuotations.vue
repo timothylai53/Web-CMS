@@ -40,7 +40,7 @@
         :message="search ? 'Try a customer name, a package or a request number.' : emptyText.message"
       />
 
-      <div v-else class="pp-table-card">
+      <div v-else v-fit-table class="pp-table-card">
         <table class="pp-table">
           <thead>
             <tr>

@@ -66,7 +66,7 @@
             :title="searchQuery || filterCategory ? 'No ingredients match' : 'No ingredients yet'"
             :message="searchQuery || filterCategory ? 'Try another name or category.' : 'Add what you keep in stock, like rice, oil or chicken, to get low-stock and expiry alerts.'"
           />
-          <div v-else class="pp-table-card">
+          <div v-else v-fit-table class="pp-table-card">
             <table class="pp-table">
               <thead>
                 <tr>
@@ -113,7 +113,7 @@
             :title="searchQuery || filterCategory ? 'No equipment matches' : 'No equipment yet'"
             :message="searchQuery || filterCategory ? 'Try another name or category.' : 'Add chafing dishes, tables, linens and the rest so pack lists can check them out.'"
           />
-          <div v-else class="pp-table-card">
+          <div v-else v-fit-table class="pp-table-card">
             <table class="pp-table">
               <thead>
                 <tr>

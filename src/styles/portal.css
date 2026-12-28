@@ -149,8 +149,10 @@
   }
 }
 
-/* Data tables: a card with a table on wide screens, stacked cards on phones */
+/* Data tables: a card with a table when the columns fit, stacked cards when they don't */
 .pp-table-card {
+  /* keeps the hidden screen-reader headings inside the card's own scroll area */
+  position: relative;
   overflow-x: auto;
   border: 1px solid var(--cf-border);
   border-radius: var(--cf-radius-lg);
@@ -214,80 +216,85 @@
   min-width: 124px;
 }
 
-@media (max-width: 767px) {
-  .pp-table-card {
-    overflow: visible;
-    border: 0;
-    background: transparent;
-  }
+/* Stacked cards: set by v-fit-table on phones and when the columns don't fit */
+.pp-table-card--stacked {
+  overflow: visible;
+  border: 0;
+  background: transparent;
+}
 
-  .pp-table thead {
-    display: none;
-  }
+.pp-table-card--stacked .pp-table thead {
+  display: none;
+}
 
-  .pp-table,
-  .pp-table tbody,
-  .pp-table tr,
-  .pp-table td {
-    display: block;
-    width: 100%;
-  }
+.pp-table-card--stacked .pp-table,
+.pp-table-card--stacked .pp-table tbody,
+.pp-table-card--stacked .pp-table tr,
+.pp-table-card--stacked .pp-table td {
+  display: block;
+  width: 100%;
+}
 
-  .pp-table tr {
-    margin-bottom: 12px;
-    padding: 6px 0;
-    border: 1px solid var(--cf-border);
-    border-radius: var(--cf-radius-lg);
-    background: var(--cf-white);
-  }
+/* One card per row on phones, side by side when there is room */
+.pp-table-card--stacked .pp-table tbody {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 12px;
+}
 
-  .pp-table td {
-    display: flex;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 8px 16px;
-    border-top: 0;
-    text-align: right;
-    overflow-wrap: anywhere;
-  }
+.pp-table-card--stacked .pp-table tr {
+  padding: 6px 0;
+  border: 1px solid var(--cf-border);
+  border-radius: var(--cf-radius-lg);
+  background: var(--cf-white);
+}
 
-  /* Long names, emails or notes without spaces wrap instead of widening the card */
-  .pp-table td > * {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
+.pp-table-card--stacked .pp-table td {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 16px;
+  border-top: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
 
-  .pp-table td::before {
-    flex: none;
-    color: var(--cf-muted);
-    content: attr(data-label);
-    font-size: var(--cf-text-xs);
-    font-weight: 700;
-    text-align: left;
-    text-transform: uppercase;
-  }
+/* Long names, emails or notes without spaces wrap instead of widening the card */
+.pp-table-card--stacked .pp-table td > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 
-  .pp-table td[data-label=''],
-  .pp-table td:not([data-label]) {
-    justify-content: flex-end;
-  }
+.pp-table-card--stacked .pp-table td::before {
+  flex: none;
+  color: var(--cf-muted);
+  content: attr(data-label);
+  font-size: var(--cf-text-xs);
+  font-weight: 700;
+  text-align: left;
+  text-transform: uppercase;
+}
 
-  .pp-table td[data-label='']::before,
-  .pp-table td:not([data-label])::before {
-    content: none;
-  }
+.pp-table-card--stacked .pp-table td[data-label=''],
+.pp-table-card--stacked .pp-table td:not([data-label]) {
+  justify-content: flex-end;
+}
 
-  .pp-table .pp-num {
-    text-align: right;
-  }
+.pp-table-card--stacked .pp-table td[data-label='']::before,
+.pp-table-card--stacked .pp-table td:not([data-label])::before {
+  content: none;
+}
 
-  .pp-row-actions {
-    flex-direction: row;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    width: 100%;
-    min-width: 0;
-  }
+.pp-table-card--stacked .pp-table .pp-num {
+  text-align: right;
+}
+
+.pp-table-card--stacked .pp-row-actions {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  width: 100%;
+  min-width: 0;
 }
 
 /* Detail lists inside modals */

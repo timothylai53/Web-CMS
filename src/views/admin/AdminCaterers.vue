@@ -40,7 +40,7 @@
       :message="search ? 'Try a business name, an owner or an email.' : 'Caterers appear here once you approve their application.'"
     />
 
-    <div v-else class="pp-table-card">
+    <div v-else v-fit-table class="pp-table-card">
       <table class="pp-table">
         <thead>
           <tr>
@@ -248,18 +248,18 @@ export default {
   white-space: nowrap;
 }
 
+.pp-table-card--stacked .cat__status {
+  justify-items: end;
+}
+
+.pp-table-card--stacked .cat__address {
+  max-width: none;
+  white-space: normal;
+}
+
 @media (max-width: 767px) {
   .cat__sort {
     width: 100%;
-  }
-
-  .cat__status {
-    justify-items: end;
-  }
-
-  .cat__address {
-    max-width: none;
-    white-space: normal;
   }
 }
 </style>
