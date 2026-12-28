@@ -40,6 +40,7 @@ import BrandLogo from '@/components/storefront/BrandLogo.vue'
 import UiIcon from '@/components/ui/UiIcon.vue'
 import UiToast from '@/components/ui/UiToast.vue'
 import UiConfirmHost from '@/components/ui/UiConfirmHost.vue'
+import { lockScroll, unlockScroll } from '@/utils/scrollLock.js'
 
 export default {
   name: 'ProviderLayout',
@@ -61,7 +62,8 @@ export default {
       this.navOpen = false
     },
     navOpen(isOpen) {
-      document.body.style.overflow = isOpen ? 'hidden' : ''
+      if (isOpen) lockScroll()
+      else unlockScroll()
     }
   },
   mounted() {
@@ -72,7 +74,7 @@ export default {
   },
   beforeUnmount() {
     window.removeEventListener('keydown', this.onKeydown)
-    document.body.style.overflow = ''
+    if (this.navOpen) unlockScroll()
     this.chatStore.stopPolling()
   },
   methods: {

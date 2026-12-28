@@ -99,3 +99,16 @@ const NEXT_STEP = {
 }
 
 export const nextOrderStep = order => NEXT_STEP[order?.status] || null
+
+// Order list tabs. Tabs are filters, not partitions: an unconfirmed order with a bank transfer
+// to check shows under both "new" and "payment".
+const ORDER_TABS = {
+  all: () => true,
+  new: order => order.status === 'pending',
+  active: order => order.status === 'confirmed' || order.status === 'preparing',
+  payment: order => order.paymentStatus === 'pending_verification' && order.status !== 'cancelled',
+  completed: order => order.status === 'completed',
+  cancelled: order => order.status === 'cancelled'
+}
+
+export const matchesOrderTab = (order, tab) => Boolean(ORDER_TABS[tab]?.(order))

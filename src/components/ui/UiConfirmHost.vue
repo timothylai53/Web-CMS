@@ -2,7 +2,7 @@
   <UiModal :open="confirm.open" :title="confirm.title" width="440px" @close="confirm.answer(false)">
     <p v-if="confirm.message" class="ui-confirm__message">{{ confirm.message }}</p>
     <template #footer>
-      <UiButton variant="secondary" @click="confirm.answer(false)">Cancel</UiButton>
+      <UiButton variant="secondary" @click="confirm.answer(false)">{{ confirm.cancelLabel }}</UiButton>
       <UiButton :variant="confirm.tone === 'danger' ? 'danger' : 'primary'" @click="confirm.answer(true)">
         {{ confirm.confirmLabel }}
       </UiButton>

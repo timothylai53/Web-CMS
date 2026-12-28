@@ -22,7 +22,16 @@ describe('confirm store', () => {
     const store = useConfirmStore()
     store.ask({ title: 'Continue?' })
     expect(store.confirmLabel).toBe('Confirm')
+    expect(store.cancelLabel).toBe('Cancel')
     expect(store.tone).toBe('primary')
+  })
+
+  it('lets the question name the way out', () => {
+    const store = useConfirmStore()
+    store.ask({ title: 'Cancel order?', confirmLabel: 'Cancel order', cancelLabel: 'Keep order' })
+    expect(store.cancelLabel).toBe('Keep order')
+    store.ask({ title: 'Next?' })
+    expect(store.cancelLabel).toBe('Cancel')
   })
 
   it('answers no to an earlier question when a new one is asked', async () => {

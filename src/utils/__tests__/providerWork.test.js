@@ -5,7 +5,8 @@ import {
   upcomingEvents,
   providerOrderStatus,
   providerQuotationStatus,
-  nextOrderStep
+  nextOrderStep,
+  matchesOrderTab
 } from '../providerWork.js'
 
 // Wednesday 15 Sep 2027, midday local time
@@ -115,5 +116,31 @@ describe('nextOrderStep', () => {
   it('has no next step for finished orders', () => {
     expect(nextOrderStep({ status: 'completed' })).toBeNull()
     expect(nextOrderStep({ status: 'cancelled' })).toBeNull()
+  })
+})
+
+describe('matchesOrderTab', () => {
+  const pendingTransfer = { status: 'pending', paymentStatus: 'pending_verification' }
+  const cancelledTransfer = { status: 'cancelled', paymentStatus: 'pending_verification' }
+
+  it('groups orders into the provider tabs', () => {
+    expect(matchesOrderTab({ status: 'pending' }, 'new')).toBe(true)
+    expect(matchesOrderTab({ status: 'confirmed' }, 'active')).toBe(true)
+    expect(matchesOrderTab({ status: 'preparing' }, 'active')).toBe(true)
+    expect(matchesOrderTab({ status: 'completed' }, 'completed')).toBe(true)
+    expect(matchesOrderTab({ status: 'cancelled' }, 'cancelled')).toBe(true)
+    expect(matchesOrderTab({ status: 'pending' }, 'active')).toBe(false)
+  })
+
+  it('lists open bank transfers under payment as well as their status tab', () => {
+    expect(matchesOrderTab(pendingTransfer, 'payment')).toBe(true)
+    expect(matchesOrderTab(pendingTransfer, 'new')).toBe(true)
+    expect(matchesOrderTab(cancelledTransfer, 'payment')).toBe(false)
+    expect(matchesOrderTab({ status: 'confirmed', paymentStatus: 'paid' }, 'payment')).toBe(false)
+  })
+
+  it('shows everything under all and nothing for an unknown tab', () => {
+    expect(matchesOrderTab(cancelledTransfer, 'all')).toBe(true)
+    expect(matchesOrderTab({ status: 'pending' }, 'nonsense')).toBe(false)
   })
 })

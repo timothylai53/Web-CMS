@@ -151,7 +151,7 @@
 
 /* Data tables: a card with a table on wide screens, stacked cards on phones */
 .pp-table-card {
-  overflow: hidden;
+  overflow-x: auto;
   border: 1px solid var(--cf-border);
   border-radius: var(--cf-radius-lg);
   background: var(--cf-white);
@@ -180,7 +180,11 @@
   border-top: 1px solid var(--cf-border-soft);
   color: var(--cf-text);
   vertical-align: middle;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+}
+
+.pp-nowrap {
+  white-space: nowrap;
 }
 
 .pp-table tbody tr:hover {
@@ -204,9 +208,10 @@
 
 .pp-row-actions {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 124px;
 }
 
 @media (max-width: 767px) {
@@ -270,7 +275,11 @@
   }
 
   .pp-row-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     width: 100%;
+    min-width: 0;
   }
 }
 

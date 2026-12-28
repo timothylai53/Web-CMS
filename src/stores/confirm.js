@@ -10,12 +10,13 @@ export const useConfirmStore = defineStore('confirm', {
     title: '',
     message: '',
     confirmLabel: 'Confirm',
+    cancelLabel: 'Cancel',
     tone: 'primary'
   }),
   actions: {
-    ask({ title, message = '', confirmLabel = 'Confirm', tone = 'primary' } = {}) {
+    ask({ title, message = '', confirmLabel = 'Confirm', cancelLabel = 'Cancel', tone = 'primary' } = {}) {
       if (resolver) resolver(false)
-      Object.assign(this, { open: true, title, message, confirmLabel, tone })
+      Object.assign(this, { open: true, title, message, confirmLabel, cancelLabel, tone })
       return new Promise(resolve => {
         resolver = resolve
       })
