@@ -198,11 +198,15 @@
                 <div class="divider"></div>
                 <div class="info-row">
                   <span class="label">Method</span>
-                  <span class="value">{{ selectedOrder.paymentMethod || 'Online' }}</span>
+                  <span class="value">{{ formatPaymentMethod(selectedOrder.paymentMethod) }}</span>
                 </div>
                 <div class="info-row">
                   <span class="label">Payment</span>
-                  <span :class="['status-badge', selectedOrder.paymentStatus]">{{ selectedOrder.paymentStatus || 'Pending' }}</span>
+                  <span :class="['status-badge', selectedOrder.paymentStatus]">{{ formatPaymentStatus(selectedOrder.paymentStatus) }}</span>
+                </div>
+                <div v-if="selectedOrder.paymentStatus === 'pending_verification'" class="info-row">
+                  <span class="label">Bank transfer</span>
+                  <button type="button" class="btn-mark-paid" @click="markAsPaid(selectedOrder)">Mark as Paid</button>
                 </div>
               </div>
             </div>
@@ -310,6 +314,14 @@ export default {
     }
   },
   methods: {
+    formatPaymentMethod(method) {
+      const labels = { card: 'Card', fpx: 'FPX Online Banking', grabpay: 'GrabPay', manual_transfer: 'Manual Bank Transfer' }
+      return labels[method] || 'Card'
+    },
+    formatPaymentStatus(status) {
+      const labels = { pending: 'Pending', pending_verification: 'Awaiting Verification', paid: 'Paid', refunded: 'Refunded' }
+      return labels[status] || 'Pending'
+    },
     async updateStatus(orderId, status) {
       try {
         const ordersStore = useOrdersStore()
@@ -327,6 +339,17 @@ export default {
       } catch (error) {
         console.error('Error updating delivery status:', error)
         alert('Failed to update delivery status.')
+      }
+    },
+    async markAsPaid(order) {
+      if (!confirm('Confirm you have received the bank transfer for this order?')) return
+      try {
+        const ordersStore = useOrdersStore()
+        await ordersStore.updatePaymentStatus(order._id, 'paid')
+        this.selectedOrder = ordersStore.allOrders.find(o => o._id === order._id) || null
+      } catch (error) {
+        console.error('Error updating payment status:', error)
+        alert('Failed to update payment status.')
       }
     },
     viewOrder(order) {
@@ -756,6 +779,19 @@ td {
 .status-badge.pending { background: #fffbeb; color: #b45309; }
 .status-badge.confirmed, .status-badge.paid { background: #f0fdf4; color: #15803d; }
 .status-badge.cancelled { background: #fef2f2; color: #b91c1c; }
+.status-badge.pending_verification { background: #eff6ff; color: #1d4ed8; }
+
+.btn-mark-paid {
+  padding: 4px 12px;
+  border: none;
+  border-radius: 8px;
+  background: #15803d;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn-mark-paid:hover { background: #166534; }
 
 /* Menu Card Styles */
 .package-header-row {

@@ -1,7 +1,7 @@
 <template>
   <div class="admin-container">
     <Navbar />
-    
+
     <div class="main-content">
       <header class="page-header">
         <div class="header-content">
@@ -13,21 +13,28 @@
       <!-- Tabs -->
       <div class="tabs-container">
         <div class="tabs-list">
-          <button 
-            :class="['tab-btn', { active: activeTab === 'pending' }]" 
+          <button
+            :class="['tab-btn', { active: activeTab === 'pending' }]"
             @click="activeTab = 'pending'"
           >
             Pending Review
             <span class="count-badge" v-if="pendingProviders.length">{{ pendingProviders.length }}</span>
           </button>
-          <button 
-            :class="['tab-btn', { active: activeTab === 'approved' }]" 
+          <button
+            :class="['tab-btn', { active: activeTab === 'approved' }]"
             @click="activeTab = 'approved'"
           >
             Approved
           </button>
-          <button 
-            :class="['tab-btn', { active: activeTab === 'rejected' }]" 
+          <button
+            :class="['tab-btn', { active: activeTab === 'changes' }]"
+            @click="activeTab = 'changes'"
+          >
+            Change Requests
+            <span class="count-badge" v-if="changeRequests.length">{{ changeRequests.length }}</span>
+          </button>
+          <button
+            :class="['tab-btn', { active: activeTab === 'rejected' }]"
             @click="activeTab = 'rejected'"
           >
             Rejected
@@ -44,7 +51,7 @@
             <h3>All Caught Up</h3>
             <p>There are no pending applications to review at the moment.</p>
           </div>
-          
+
           <div v-else class="cards-grid">
             <div v-for="provider in pendingProviders" :key="provider._id" class="provider-card">
               <div class="card-header">
@@ -57,7 +64,7 @@
                 </div>
                 <span class="status-chip pending">Pending</span>
               </div>
-              
+
               <div class="card-body">
                 <div class="info-group">
                   <label>Contact Person</label>
@@ -129,6 +136,58 @@
           </div>
         </div>
 
+        <!-- Change Requests (sensitive profile changes awaiting review) -->
+        <div v-if="activeTab === 'changes'">
+          <div v-if="changeRequests.length === 0" class="empty-state">
+            <div class="empty-icon">✅</div>
+            <h3>No Change Requests</h3>
+            <p>Providers have no pending business name, bank or document changes.</p>
+          </div>
+
+          <div v-else class="cards-grid">
+            <div v-for="provider in changeRequests" :key="provider._id" class="provider-card">
+              <div class="card-header">
+                <div class="provider-identity">
+                  <div class="avatar">{{ (provider.businessName || provider.username || 'U').charAt(0).toUpperCase() }}</div>
+                  <div>
+                    <h3>{{ provider.businessName || 'Business Name Missing' }}</h3>
+                    <span class="timestamp">{{ provider.email }}</span>
+                  </div>
+                </div>
+                <span class="status-chip pending">{{ pendingChangesOf(provider).length }} pending</span>
+              </div>
+
+              <div class="change-list">
+                <div v-for="change in pendingChangesOf(provider)" :key="change.field" class="change-row">
+                  <div class="change-info">
+                    <label>{{ change.label }}</label>
+                    <template v-if="change.isDocument">
+                      <button v-if="change.requested" class="doc-chip" @click="openDocument(change.requested, change.label + ' (new)')">View new document</button>
+                      <span v-else class="no-docs">No file attached</span>
+                    </template>
+                    <template v-else>
+                      <p class="change-values">
+                        <span class="old-value">{{ change.current || '(empty)' }}</span>
+                        <span class="arrow">→</span>
+                        <strong>{{ change.requested || '(empty)' }}</strong>
+                      </p>
+                    </template>
+                  </div>
+                  <div class="change-actions">
+                    <button class="btn-mini reject" :disabled="reviewing" @click="reviewChanges(provider, false, [change.field])">Reject</button>
+                    <button class="btn-mini approve" :disabled="reviewing" @click="reviewChanges(provider, true, [change.field])">Approve</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card-actions">
+                <button @click="reviewChanges(provider, false)" class="btn-reject" :disabled="reviewing">Reject All</button>
+                <button @click="reviewChanges(provider, true)" class="btn-approve" :disabled="reviewing">Approve All</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
          <!-- Rejected State -->
         <div v-if="activeTab === 'rejected'">
           <div class="cards-grid">
@@ -163,8 +222,8 @@
           <button class="close-btn" @click="showLicenseModal = false">×</button>
         </div>
         <div class="document-viewer">
-          <iframe v-if="currentLicense && currentLicense.includes('application/pdf')" :src="currentLicense" class="pdf-viewer"></iframe>
-          <img v-else-if="currentLicense" :src="currentLicense" class="img-viewer" alt="Document">
+          <iframe v-if="currentLicense && currentLicense.startsWith('data:application/pdf')" :src="currentLicense" class="pdf-viewer"></iframe>
+          <img v-else-if="currentLicense && currentLicense.startsWith('data:image/')" :src="currentLicense" class="img-viewer" alt="Document">
           <p v-else class="no-preview">Document format not supported for preview</p>
         </div>
       </div>
@@ -178,8 +237,8 @@
         </div>
         <div class="modal-body">
           <p>Please provide a reason for rejecting <strong>{{ selectedProvider?.businessName }}</strong>.</p>
-          <textarea 
-            v-model="rejectionReason" 
+          <textarea
+            v-model="rejectionReason"
             placeholder="e.g. Invalid SSM certificate, blurry documents..."
             rows="4"
           ></textarea>
@@ -198,6 +257,16 @@
 import api from '@/services/api'
 import Navbar from '@/components/Navbar.vue'
 
+// Sensitive provider changes that wait for super admin review
+const PENDING_CHANGES = [
+  { field: 'businessName', flag: 'businessNamePending', pending: 'pendingBusinessName', label: 'Business Name' },
+  { field: 'bankAccount', flag: 'bankAccountPending', pending: 'pendingBankAccount', label: 'Bank Account' },
+  { field: 'businessRegistration', flag: 'businessRegistrationPending', pending: 'pendingBusinessRegistration', label: 'Business Registration / SSM', isDocument: true },
+  { field: 'foodLicense', flag: 'foodLicensePending', pending: 'pendingFoodLicense', label: 'Food License', isDocument: true },
+  { field: 'bankStatement', flag: 'bankStatementPending', pending: 'pendingBankStatement', label: 'Bank Statement', isDocument: true },
+  { field: 'halalCertificate', flag: 'halalCertificatePending', pending: 'pendingHalalCertificate', label: 'Halal Certificate', isDocument: true }
+]
+
 export default {
   name: 'SuperAdminProviderApproval',
   components: {
@@ -209,15 +278,22 @@ export default {
       pendingProviders: [],
       approvedProviders: [],
       rejectedProviders: [],
+      allProviders: [],
+      reviewing: false,
       
       // Modals
       showLicenseModal: false,
       currentLicense: '',
       currentDocumentType: '',
-      
+
       showReject: false,
       selectedProvider: null,
       rejectionReason: ''
+    }
+  },
+  computed: {
+    changeRequests() {
+      return this.allProviders.filter(provider => PENDING_CHANGES.some(change => provider[change.flag]))
     }
   },
   async mounted() {
@@ -231,6 +307,7 @@ export default {
         // Or if your API is segregated, you might need to adjust logic
         // As per previous file, it fetched all providers
         const providers = response.data
+        this.allProviders = providers
 
         this.pendingProviders = providers.filter(p => !p.approvalStatus || p.approvalStatus === 'pending')
         this.approvedProviders = providers.filter(p => p.approvalStatus === 'approved')
@@ -267,16 +344,45 @@ export default {
         await api.put(`/admin/providers/${this.selectedProvider._id}/reject`, {
           reason: this.rejectionReason
         })
-        
+
         // Optimistic update
         const provider = this.selectedProvider
         this.pendingProviders = this.pendingProviders.filter(p => p._id !== provider._id)
         this.rejectedProviders.push({ ...provider, approvalStatus: 'rejected', rejectionReason: this.rejectionReason })
-        
+
         this.showReject = false
       } catch (error) {
         console.error('Error rejecting provider:', error)
         alert('Failed to reject provider')
+      }
+    },
+    pendingChangesOf(provider) {
+      return PENDING_CHANGES
+        .filter(change => provider[change.flag])
+        .map(change => ({
+          ...change,
+          current: provider[change.field],
+          requested: provider[change.pending]
+        }))
+    },
+    openDocument(source, label) {
+      this.currentLicense = source
+      this.currentDocumentType = label
+      this.showLicenseModal = true
+    },
+    async reviewChanges(provider, approve, fields) {
+      const what = fields ? PENDING_CHANGES.find(c => c.field === fields[0])?.label : 'all pending changes'
+      if (!confirm(`${approve ? 'Approve' : 'Reject'} ${what} for ${provider.businessName}?`)) return
+
+      this.reviewing = true
+      try {
+        await api.put(`/admin/providers/${provider._id}/pending-changes/${approve ? 'approve' : 'reject'}`, fields ? { fields } : {})
+        await this.loadProviders()
+      } catch (error) {
+        console.error('Error reviewing changes:', error)
+        alert(error.response?.data?.message || 'Failed to update pending changes')
+      } finally {
+        this.reviewing = false
       }
     },
     viewDocument(provider, docType) {
@@ -304,6 +410,81 @@ export default {
 </script>
 
 <style scoped>
+.change-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 24px 16px;
+}
+
+.change-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.change-info label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+.change-values {
+  margin: 0;
+  font-size: 14px;
+  color: #0f172a;
+  word-break: break-word;
+}
+
+.change-values .old-value {
+  color: #94a3b8;
+  text-decoration: line-through;
+}
+
+.change-values .arrow {
+  margin: 0 6px;
+  color: #64748b;
+}
+
+.change-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.btn-mini {
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.btn-mini.approve {
+  background: #16a34a;
+  color: #fff;
+}
+
+.btn-mini.reject {
+  background: #fff;
+  color: #dc2626;
+  border-color: #fecaca;
+}
+
+.btn-mini:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 /* Layout */
 .admin-container {
   display: flex;

@@ -1,38 +1,24 @@
 <template>
-  <div class="reset-page">
-    <div class="reset-card">
-      <h1>Set New Password</h1>
-      <p class="subtitle">Enter your new password below.</p>
-
-      <div v-if="error" class="error-alert">{{ error }}</div>
-      <div v-if="success" class="success-alert">{{ success }}</div>
-
-      <form @submit.prevent="submitReset" v-if="!success">
-        <div class="input-group">
-          <label>New Password</label>
-          <input v-model="password" type="password" placeholder="At least 6 characters" required />
-        </div>
-
-        <div class="input-group">
-          <label>Confirm Password</label>
-          <input v-model="confirmPassword" type="password" placeholder="Repeat password" required />
-        </div>
-
-        <button class="submit-btn" type="submit" :disabled="loading">
-          <span v-if="loading">Updating...</span>
-          <span v-else>Update Password</span>
-        </button>
-      </form>
-
-      <button class="link-btn" @click="goLogin">Back to Sign In</button>
-    </div>
-  </div>
+  <AuthShell title="Set a new password" subtitle="Choose a password with at least 6 characters.">
+    <p v-if="success" class="cf-alert cf-alert--success" role="status">{{ success }}</p>
+    <form v-else class="auth-form" novalidate @submit.prevent="submitReset">
+      <p v-if="error" class="cf-alert cf-alert--error" role="alert">{{ error }}</p>
+      <UiInput v-model="password" label="New password" type="password" autocomplete="new-password" placeholder="At least 6 characters" required />
+      <UiInput v-model="confirmPassword" label="Confirm password" type="password" autocomplete="new-password" placeholder="Repeat password" required />
+      <UiButton type="submit" size="lg" block :loading="loading">Update password</UiButton>
+    </form>
+    <router-link to="/login" class="auth-back">{{ success ? 'Sign in now →' : '← Back to sign in' }}</router-link>
+  </AuthShell>
 </template>
 
 <script>
 import { authAPI } from '@/services/api'
+import AuthShell from '@/components/storefront/AuthShell.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiInput from '@/components/ui/UiInput.vue'
 
 export default {
+  components: { AuthShell, UiButton, UiInput },
   data() {
     return {
       password: '',
@@ -53,9 +39,6 @@ export default {
     }
   },
   methods: {
-    goLogin() {
-      this.$router.push('/')
-    },
     async submitReset() {
       this.error = ''
       this.success = ''
@@ -92,108 +75,27 @@ export default {
 </script>
 
 <style scoped>
-.reset-page {
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(180deg, #f8fafc 0%, #eef2ff 100%);
-  padding: 20px;
+.auth-form {
+  display: grid;
+  gap: 18px;
 }
 
-.reset-card {
-  width: 100%;
-  max-width: 440px;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 16px;
-  padding: 28px;
-  box-shadow: 0 20px 40px -20px rgba(15, 23, 42, 0.35);
-}
-
-h1 {
-  margin: 0;
-  font-size: 26px;
-  font-weight: 700;
-  color: #0f172a;
-}
-
-.subtitle {
-  margin: 8px 0 20px;
-  color: #64748b;
-  font-size: 14px;
-}
-
-.input-group {
-  margin-bottom: 16px;
-}
-
-label {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 13px;
+.auth-back {
+  display: inline-flex;
+  margin-top: 24px;
+  color: var(--cf-green-700);
+  font-size: var(--cf-text-sm);
   font-weight: 600;
-  color: #334155;
+  text-decoration: none;
 }
 
-input {
-  width: 100%;
-  padding: 12px 14px;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  font-size: 14px;
+.auth-back:hover {
+  text-decoration: underline;
 }
 
-input:focus {
+.auth-back:focus-visible {
   outline: none;
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
-}
-
-.submit-btn {
-  width: 100%;
-  margin-top: 6px;
-  border: none;
-  border-radius: 10px;
-  background: #0f172a;
-  color: white;
-  padding: 12px 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.submit-btn:disabled {
-  background: #94a3b8;
-  cursor: not-allowed;
-}
-
-.link-btn {
-  margin-top: 12px;
-  border: none;
-  background: transparent;
-  color: #2563eb;
-  font-weight: 600;
-  cursor: pointer;
-  padding: 0;
-}
-
-.error-alert {
-  margin-bottom: 14px;
-  background: #fef2f2;
-  border: 1px solid #fee2e2;
-  color: #b91c1c;
-  border-radius: 10px;
-  padding: 10px 12px;
-  font-size: 14px;
-}
-
-.success-alert {
-  margin-bottom: 14px;
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
-  color: #065f46;
-  border-radius: 10px;
-  padding: 10px 12px;
-  font-size: 14px;
+  border-radius: 4px;
+  box-shadow: var(--cf-focus);
 }
 </style>

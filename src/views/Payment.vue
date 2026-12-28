@@ -1,348 +1,165 @@
 <template>
-  <div class="payment-page">
-    <Navbar />
+  <div class="cf-container cf-page">
+    <nav class="crumbs" aria-label="Breadcrumb">
+      <router-link to="/quotations">My quotations</router-link>
+      <span aria-hidden="true">›</span>
+      <span aria-current="page">Payment</span>
+    </nav>
+    <h1 class="pay__title">Confirm and pay</h1>
+    <p class="pay__sub">Pay for your accepted quote to confirm the booking with your caterer.</p>
 
-    <div class="payment-container">
-      <!-- Hero Section -->
-      <div class="hero-section">
-        <div class="hero-bg"></div>
-        <div class="hero-content">
-          <h1>Secure Payment</h1>
-          <p class="hero-subtitle">Complete your transaction to confirm your catering booking.</p>
-        </div>
-      </div>
-
-      <div class="payment-content">
-        <div class="payment-grid">
-
-          <!-- Left: Payment Form -->
-          <div class="payment-form">
-
-            <!-- Payment Method Selection -->
-            <div class="form-card">
-              <h3>
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
-                  stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect>
-                  <line x1="1" y1="10" x2="23" y2="10"></line>
+    <div class="pay">
+      <section class="pay__methods" aria-labelledby="pay-method-title">
+        <UiCard>
+          <h2 id="pay-method-title" class="pay__heading">Payment method</h2>
+          <fieldset class="methods">
+            <legend class="cf-sr-only">Choose how to pay</legend>
+            <label
+              v-for="method in methods"
+              :key="method.value"
+              :class="['method', { 'is-selected': paymentMethod === method.value, 'is-disabled': method.online && !stripe }]"
+            >
+              <input v-model="paymentMethod" type="radio" :value="method.value" :disabled="method.online && !stripe" class="cf-sr-only" />
+              <span class="method__icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path v-for="(d, i) in method.icon" :key="i" :d="d" />
                 </svg>
-                Select Payment Method
-              </h3>
+              </span>
+              <span class="method__text">
+                <span class="method__name">{{ method.label }}</span>
+                <span class="method__desc">{{ method.online && !stripe ? 'Unavailable right now' : method.desc }}</span>
+              </span>
+              <span class="method__check" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+              </span>
+            </label>
+          </fieldset>
 
-              <div class="payment-methods">
-                <label class="payment-method" :class="{ selected: paymentMethod === 'card' }">
-                  <input type="radio" v-model="paymentMethod" value="card" />
-                  <div class="method-icon-wrapper">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
-                      stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect>
-                      <line x1="1" y1="10" x2="23" y2="10"></line>
-                    </svg>
-                  </div>
-                  <div class="method-info">
-                    <span class="method-title">Credit/Debit Card</span>
-                    <span class="method-desc">Pay securely with Visa or Mastercard</span>
-                  </div>
-                  <div class="check-icon">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
-                      stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-                      <polyline points="20 6 9 17 4 12"></polyline>
-                    </svg>
-                  </div>
-                </label>
-
-                <label class="payment-method" :class="{ selected: paymentMethod === 'fpx' }">
-                  <input type="radio" v-model="paymentMethod" value="fpx" />
-                  <div class="method-icon-wrapper">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
-                      stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
-                      <polyline points="2 17 12 22 22 17"></polyline>
-                      <polyline points="2 12 12 17 22 12"></polyline>
-                    </svg>
-                  </div>
-                  <div class="method-info">
-                    <span class="method-title">Online Banking (FPX)</span>
-                    <span class="method-desc">Maybank2u, CIMB Clicks, etc.</span>
-                  </div>
-                  <div class="check-icon">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
-                      stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-                      <polyline points="20 6 9 17 4 12"></polyline>
-                    </svg>
-                  </div>
-                </label>
-
-                <label class="payment-method" :class="{ selected: paymentMethod === 'ewallet' }">
-                  <input type="radio" v-model="paymentMethod" value="ewallet" />
-                  <div class="method-icon-wrapper">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
-                      stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
-                      <line x1="12" y1="18" x2="12.01" y2="18"></line>
-                    </svg>
-                  </div>
-                  <div class="method-info">
-                    <span class="method-title">E-Wallet</span>
-                    <span class="method-desc">Touch 'n Go, GrabPay, Boost</span>
-                  </div>
-                  <div class="check-icon">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
-                      stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-                      <polyline points="20 6 9 17 4 12"></polyline>
-                    </svg>
-                  </div>
-                </label>
-              </div>
-            </div>
-
-            <label class="payment-method" :class="{ selected: paymentMethod === 'qr' }">
-                  <input type="radio" v-model="paymentMethod" value="qr" />
-                  <div class="method-icon-wrapper">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-                      <rect x="7" y="7" width="3" height="3"></rect>
-                      <rect x="14" y="7" width="3" height="3"></rect>
-                      <rect x="7" y="14" width="3" height="3"></rect>
-                      <rect x="14" y="14" width="3" height="3"></rect>
-                    </svg>
-                  </div>
-                  <div class="method-info">
-                    <span class="method-title">Direct Bank Transfer / QR</span>
-                    <span class="method-desc">Scan provider's QR or transfer manually</span>
-                  </div>
-                  <div class="check-icon">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-                      <polyline points="20 6 9 17 4 12"></polyline>
-                    </svg>
-                  </div>
-                </label>
-
-            <!-- Card Details Form -->
-            <transition name="fade" mode="out-in">
-              <div v-if="paymentMethod === 'card'" class="form-card details-card">
-                <h3>Card Details</h3>
-
-                <div class="form-group">
-                  <label>Cardholder Name *</label>
-                  <div class="input-with-icon">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
-                      stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                      <circle cx="12" cy="7" r="4"></circle>
-                    </svg>
-                    <input type="text" v-model="cardDetails.name" placeholder="Name on card" required />
-                  </div>
-                </div>
-
-                <div class="form-group">
-                  <label>Credit / Debit Card *</label>
-                  <div id="card-element" class="form-input"
-                    style="padding: 14px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px;"></div>
-                  <div id="card-errors" role="alert" style="color: #ef4444; font-size: 13px; margin-top: 8px;"></div>
-                </div>
-              </div>
-
-              <!-- FPX Form -->
-              <div v-else-if="paymentMethod === 'fpx'" class="form-card details-card">
-                <h3>Select Your Bank</h3>
-                <div class="form-group">
-                  <select v-model="fpxBank" required class="full-select">
-                    <option value="">-- Choose Bank --</option>
-                    <option value="maybank2u">Maybank</option>
-                    <option value="cimb">CIMB Bank</option>
-                    <option value="public_bank">Public Bank</option>
-                    <option value="rhb">RHB Bank</option>
-                    <option value="hong_leong_bank">Hong Leong Bank</option>
-                    <option value="ambank">AmBank</option>
-                    <option value="bsn">Bank Simpanan Nasional</option>
-                  </select>
-                </div>
-                <div class="info-alert">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="10"></circle>
-                    <line x1="12" y1="16" x2="12" y2="12"></line>
-                    <line x1="12" y1="8" x2="12.01" y2="8"></line>
-                  </svg>
-                  <p>You will be redirected to your bank's secure login page to complete the transaction.</p>
-                </div>
-              </div>
-
-              <!-- E-Wallet Form -->
-              <div v-else-if="paymentMethod === 'ewallet'" class="form-card details-card">
-                <h3>Select E-Wallet</h3>
-                <div class="form-group">
-                  <label>E-Wallet Provider *</label>
-                  <select v-model="ewalletProvider" required class="full-select">
-                    <option value="">-- Choose E-Wallet --</option>
-                    <option value="tng">Touch 'n Go eWallet</option>
-                    <option value="grabpay">GrabPay</option>
-                    <option value="boost">Boost</option>
-                    <option value="shopeepay">ShopeePay</option>
-                  </select>
-                </div>
-                <div class="info-alert">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M5 12.55a11 11 0 0 1 14.08 0"></path>
-                    <path d="M1.42 9a16 16 0 0 1 21.16 0"></path>
-                    <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
-                    <line x1="12" y1="20" x2="12.01" y2="20"></line>
-                  </svg>
-                  <p>Open your e-wallet app to scan the QR code on the next screen.</p>
-                </div>
-              </div>
-
-
-              <!-- QR Payment Form -->
-              <div v-else-if="paymentMethod === 'qr'" class="form-card details-card">
-                <h3>Scan QR or Transfer</h3>
-
-                <div v-if="isLoadingProvider" style="text-align: center; padding: 20px; color: #64748b;">
-                  Loading provider bank details...
-                </div>
-
-                <div v-else-if="providerDetails" class="qr-transfer-container">
-                  <div class="qr-display" v-if="providerDetails.bankQr && !isBankQrPdf">
-                    <img :src="providerDetails.bankQr" alt="Provider Bank QR Code" />
-                  </div>
-                  <div class="qr-display" v-else-if="providerDetails.bankQr && isBankQrPdf">
-                    <a :href="providerDetails.bankQr" target="_blank" rel="noopener">
-                      Open QR PDF
-                    </a>
-                  </div>
-                  <div v-else class="no-qr-msg">
-                    This provider has not uploaded a QR code. Please use the bank details below.
-                  </div>
-
-                  <div class="bank-details-box">
-                    <div class="detail-row">
-                      <span>Bank Name:</span>
-                      <strong>{{ providerDetails.bankName || 'N/A' }}</strong>
-                    </div>
-                    <div class="detail-row">
-                      <span>Account Name:</span>
-                      <strong>{{ providerDetails.accountHolderName || 'N/A' }}</strong>
-                    </div>
-                    <div class="detail-row">
-                      <span>Account No:</span>
-                      <strong>{{ providerDetails.bankAccount || 'N/A' }}</strong>
-                    </div>
-                  </div>
-
-                  <div class="info-alert" style="margin-top: 20px;">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <circle cx="12" cy="12" r="10"></circle>
-                      <line x1="12" y1="16" x2="12" y2="12"></line>
-                      <line x1="12" y1="8" x2="12.01" y2="8"></line>
-                    </svg>
-                    <p>Please transfer exactly <strong>RM {{ orderData.total?.toFixed(2) }}</strong>. Click 'Pay' below to confirm you have transferred the funds. The provider will manually verify your payment.</p>
-                  </div>
-                </div>
-              </div>
-            </transition>
-            
-
-            <div class="security-note">
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
-                stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-              </svg>
-              <span>Your payment information is encrypted and secure.</span>
+          <div v-if="paymentMethod === 'card'" class="method-detail">
+            <UiInput v-model="cardDetails.name" label="Name on card" autocomplete="cc-name" placeholder="As printed on the card" />
+            <div class="cf-field">
+              <span class="cf-field__label">Card details</span>
+              <div id="card-element" class="card-element"></div>
+              <p v-if="cardError" class="cf-field__error" role="alert">{{ cardError }}</p>
             </div>
           </div>
 
-          
-
-          <!-- Right: Order Summary -->
-          <div class="summary-wrapper">
-            <div class="summary-card">
-              <h3>Order Summary</h3>
-
-              <div class="pricing-breakdown">
-                <div class="price-row">
-                  <span>Subtotal</span>
-                  <span>RM {{ orderData.subtotal?.toFixed(2) }}</span>
-                </div>
-                <div class="price-row">
-                  <span>Service Fee (5%)</span>
-                  <span>RM {{ orderData.serviceFee?.toFixed(2) }}</span>
-                </div>
-                <div class="price-row">
-                  <span>Delivery Fee</span>
-                  <span>RM {{ orderData.deliveryFee?.toFixed(2) }}</span>
-                </div>
-                <div class="divider"></div>
-                <div class="price-row total">
-                  <span>Total Due</span>
-                  <span>RM {{ orderData.total?.toFixed(2) }}</span>
-                </div>
-              </div>
-
-              <div class="event-details-preview">
-                <h4>Event Details</h4>
-                <div class="preview-row">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                    <line x1="16" y1="2" x2="16" y2="6"></line>
-                    <line x1="8" y1="2" x2="8" y2="6"></line>
-                    <line x1="3" y1="10" x2="21" y2="10"></line>
-                  </svg>
-                  <span>{{ orderData.eventDate }} at {{ orderData.eventTime }}</span>
-                </div>
-                <div class="preview-row">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
-                    <circle cx="12" cy="10" r="3"></circle>
-                  </svg>
-                  <span class="truncate">{{ orderData.eventLocation }}</span>
-                </div>
-                <div class="preview-row">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                    <circle cx="9" cy="7" r="4"></circle>
-                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-                    <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-                  </svg>
-                  <span>{{ orderData.numberOfGuests }} Guests</span>
-                </div>
-              </div>
-
-              <button @click="processPayment" class="btn-submit" :disabled="!canPay || isProcessing">
-                <span v-if="!isProcessing">Pay RM {{ orderData.total?.toFixed(2) }}</span>
-                <span v-else>Processing...</span>
-                <svg v-if="!isProcessing" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24"
-                  fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect>
-                  <line x1="1" y1="10" x2="23" y2="10"></line>
-                </svg>
-              </button>
-            </div>
+          <div v-else-if="paymentMethod === 'fpx'" class="method-detail">
+            <UiSelect v-model="fpxBank" label="Your bank">
+              <option value="">Choose your bank</option>
+              <option value="maybank2u">Maybank</option>
+              <option value="cimb">CIMB Bank</option>
+              <option value="public_bank">Public Bank</option>
+              <option value="rhb">RHB Bank</option>
+              <option value="hong_leong_bank">Hong Leong Bank</option>
+              <option value="ambank">AmBank</option>
+              <option value="bsn">Bank Simpanan Nasional</option>
+            </UiSelect>
+            <p class="cf-alert cf-alert--info">You'll be taken to your bank's secure page to approve the payment, then brought back here.</p>
           </div>
 
-        </div>
-      </div>
+          <div v-else-if="paymentMethod === 'ewallet'" class="method-detail">
+            <p class="cf-alert cf-alert--info">You'll be taken to GrabPay to approve the payment, then brought back here.</p>
+          </div>
+
+          <div v-else-if="paymentMethod === 'qr'" class="method-detail">
+            <div v-if="isLoadingProvider" class="bank">
+              <UiSkeleton height="14px" width="40%" />
+              <UiSkeleton height="14px" width="70%" style="margin-top:10px" />
+              <UiSkeleton height="14px" width="60%" style="margin-top:10px" />
+            </div>
+            <template v-else-if="hasBankDetails">
+              <div class="bank">
+                <div v-if="providerDetails.bankQr && !isBankQrPdf" class="bank__qr">
+                  <img :src="providerDetails.bankQr" :alt="`Bank QR code for ${catererName}`" width="180" height="180" />
+                </div>
+                <a v-else-if="providerDetails.bankQr && isBankQrPdf" :href="providerDetails.bankQr" target="_blank" rel="noopener" class="bank__link">
+                  Open the caterer's QR code (PDF)
+                </a>
+                <dl class="bank__rows">
+                  <div><dt>Bank</dt><dd>{{ providerDetails.bankName || 'Not provided' }}</dd></div>
+                  <div><dt>Account name</dt><dd>{{ providerDetails.accountHolderName || 'Not provided' }}</dd></div>
+                  <div><dt>Account number</dt><dd>{{ providerDetails.bankAccount || 'Not provided' }}</dd></div>
+                </dl>
+              </div>
+              <p class="cf-alert cf-alert--info">
+                Transfer exactly <strong>{{ formatRM(orderData.total) }}</strong>, then press Pay to tell the caterer.
+                They'll confirm once the money arrives.
+              </p>
+            </template>
+            <p v-else class="cf-alert cf-alert--warning">
+              {{ providerDetails ? "This caterer hasn't added bank details yet." : "We couldn't load the caterer's bank details." }}
+              Message them from the <router-link to="/chat">chat page</router-link> before transferring, then press Pay to place your order.
+            </p>
+          </div>
+        </UiCard>
+
+        <p class="trust">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
+          Secure payment · Powered by Stripe
+        </p>
+      </section>
+
+      <aside class="pay__summary" aria-labelledby="pay-summary-title">
+        <UiCard>
+          <h2 id="pay-summary-title" class="pay__heading">Order summary</h2>
+          <p class="summary__caterer">{{ catererName }}</p>
+          <p class="summary__package">{{ orderData.packageName || 'Custom quotation' }}</p>
+          <ul class="summary__facts">
+            <li><UiIcon name="calendar" :size="16" /> {{ formatDate(orderData.eventDate) }}{{ orderData.eventTime ? ` · ${orderData.eventTime}` : '' }}</li>
+            <li><UiIcon name="users" :size="16" /> {{ orderData.numberOfGuests }} guests</li>
+            <li v-if="orderData.eventLocation"><UiIcon name="map-pin" :size="16" /> <span class="summary__loc">{{ orderData.eventLocation }}</span></li>
+          </ul>
+          <dl class="summary__prices">
+            <div><dt>Quoted amount</dt><dd>{{ formatRM(orderData.subtotal) }}</dd></div>
+            <div><dt>Service fee (5%)</dt><dd>{{ formatRM(orderData.serviceFee) }}</dd></div>
+            <div><dt>Delivery</dt><dd>{{ formatRM(orderData.deliveryFee) }}</dd></div>
+            <div class="summary__total"><dt>Total</dt><dd>{{ formatRM(orderData.total) }}</dd></div>
+          </dl>
+
+          <p v-if="paymentError" class="cf-alert cf-alert--error summary__error" role="alert">{{ paymentError }}</p>
+
+          <UiButton size="lg" block :loading="isProcessing" :disabled="!canPay" @click="processPayment">
+            Pay {{ formatRM(orderData.total) }}
+          </UiButton>
+          <p class="summary__note">{{ orderData.quotationNumber ? `Quote ${orderData.quotationNumber}` : '' }}</p>
+        </UiCard>
+      </aside>
     </div>
   </div>
 </template>
 
 <script>
-import { useCartStore } from '@/stores/cart'
 import { useOrdersStore } from '@/stores/orders'
 import { useAuthStore } from '@/stores/auth'
-import Navbar from '@/components/Navbar.vue'
-import api from '@/services/api'
+import api, { paymentAPI } from '@/services/api'
+import { formatDate, formatRM } from '@/utils/format.js'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiIcon from '@/components/ui/UiIcon.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
+import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 
 import { loadStripe } from '@stripe/stripe-js'
-import axios from 'axios'
+
+// Stripe publishable (test) key; override with VITE_STRIPE_PUBLISHABLE_KEY in .env
+const STRIPE_PUBLISHABLE_KEY = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY ||
+  'pk_test_51TQrGhB8ZaIWMBPR0ob61zDhxXT0PWc8JIMAKwJryEdjj9GDmYncICh1MOSY3iLfo1l3zfoQxFGLYyqZBPofULC000edU8MPfx'
+
+const METHODS = [
+  { value: 'card', label: 'Credit or debit card', desc: 'Visa, Mastercard', online: true,
+    icon: ['M3 5h18a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z', 'M1 10h22'] },
+  { value: 'fpx', label: 'Online banking (FPX)', desc: 'Maybank2u, CIMB Clicks and more', online: true,
+    icon: ['M3 10l9-6 9 6', 'M5 10v8', 'M10 10v8', 'M14 10v8', 'M19 10v8', 'M3 20h18'] },
+  { value: 'ewallet', label: 'GrabPay', desc: 'Pay with your GrabPay wallet', online: true,
+    icon: ['M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z', 'M12 18h.01'] },
+  { value: 'qr', label: 'Bank transfer', desc: "Transfer to the caterer's account or scan their QR", online: false,
+    icon: ['M3 3h7v7H3z', 'M14 3h7v7h-7z', 'M3 14h7v7H3z', 'M14 14h3v3h-3z', 'M20 20h1v1h-1z'] }
+]
 
 export default {
-  components: { Navbar },
+  components: { UiButton, UiCard, UiIcon, UiInput, UiSelect, UiSkeleton },
   data() {
     return {
       paymentMethod: 'card',
@@ -350,8 +167,10 @@ export default {
         name: '',
       },
       fpxBank: '',
-      ewalletProvider: '',
+      methods: METHODS,
       orderData: {},
+      paymentError: '',
+      cardError: '',
       isProcessing: false,
       stripe: null,
       cardElement: null,
@@ -366,16 +185,26 @@ export default {
       } else if (this.paymentMethod === 'fpx') {
         return this.fpxBank !== ''
       } else if (this.paymentMethod === 'ewallet') {
-        return this.ewalletProvider !== ''
+        return Boolean(this.stripe)
       } if (this.paymentMethod === 'qr') return true
       return false
+    },
+    catererName() {
+      return this.orderData.providerName || this.providerDetails?.businessName || 'Your caterer'
+    },
+    hasBankDetails() {
+      const d = this.providerDetails
+      return Boolean(d && (d.bankQr || d.bankAccount || d.bankName))
     },
     isBankQrPdf() {
       return Boolean(this.providerDetails?.bankQr?.startsWith('data:application/pdf'))
     }
   },
   watch: {
-    paymentMethod(newVal) {
+    paymentMethod(newVal, oldVal) {
+      this.paymentError = ''
+      // The card field's container is removed when another method is picked, so detach it first.
+      if (oldVal === 'card' && this.cardElement) this.cardElement.unmount()
       if (newVal === 'card') {
         this.$nextTick(() => {
           if (this.cardElement) {
@@ -386,6 +215,8 @@ export default {
     }
   },
   methods: {
+    formatDate,
+    formatRM,
 
     async fetchProviderDetails() {
       this.isLoadingProvider = true;
@@ -407,27 +238,25 @@ export default {
 
     async processPayment() {
       this.isProcessing = true;
+      this.paymentError = '';
 
       try {
         const ordersStore = useOrdersStore();
-        const cartStore = useCartStore();
         const authStore = useAuthStore();
 
         if (!this.orderData.providerId) throw new Error('Provider ID missing.');
+        if (!this.orderData.quotationId) throw new Error('Quotation reference missing. Please accept a quotation first.');
 
         // Validation checks
         if (this.paymentMethod === 'card' && !this.cardDetails.name) throw new Error("Please enter cardholder name.");
         if (this.paymentMethod === 'fpx' && !this.fpxBank) throw new Error("Please select a bank.");
-        if (this.paymentMethod === 'ewallet' && !this.ewalletProvider) throw new Error("Please select an E-Wallet.");
 
-        // 1. Prepare the Order Payload for MongoDB
+        // 1. Prepare the order payload. The server works out the price, pax and
+        //    payment status itself from the accepted quotation and Stripe.
         const orderPayload = {
+          quotationId: this.orderData.quotationId,
           packageId: this.orderData.packageId,
-          providerId: this.orderData.providerId,
           packageName: this.orderData.packageName,
-          packagePrice: this.orderData.packagePrice,
-          numberOfPax: this.orderData.numberOfGuests,
-          totalAmount: this.orderData.total,
           eventDate: this.orderData.eventDate,
           eventTime: this.orderData.eventTime,
           location: this.orderData.eventLocation,
@@ -437,27 +266,33 @@ export default {
           selectedFoods: this.orderData.selectedFoods || [],
           selectedDrinks: this.orderData.selectedDrinks || [],
           selectedCakes: this.orderData.selectedCakes || [],
-          specialRequests: this.orderData.notes || '',
-          paymentStatus: 'pending' // Default to pending for now!
+          specialRequests: this.orderData.notes || ''
         };
 
-        if (this.orderData.quotationId) {
-          orderPayload.quotationId = this.orderData.quotationId;
-          orderPayload.isQuotationOrder = true;
+        const finishOrder = () => {
+          sessionStorage.removeItem('quotationOrder');
+        };
+
+        // --- PATH 1: MANUAL QR / BANK TRANSFER (no Stripe involved) ---
+        if (this.paymentMethod === 'qr') {
+          orderPayload.paymentMethod = 'manual_transfer';
+          const order = await ordersStore.createOrder(orderPayload);
+          finishOrder();
+
+          this.isProcessing = false;
+          this.$router.push({ name: 'PaymentSuccess', params: { orderId: order._id || order.id } });
+          return;
         }
 
-        // 2. Request client secret from your Node.js backend
-        const amountInCents = Math.round(this.orderData.total * 100);
-        const userToken = authStore.token || localStorage.getItem('token');
+        // 2. Online payments: ask the backend for a PaymentIntent for this quotation
+        if (!this.stripe) throw new Error('Online payment is unavailable right now. Please use bank transfer.');
 
-        const response = await axios.post('http://localhost:5000/api/payment/create-payment-intent',
-          { amount: amountInCents },
-          { headers: { Authorization: `Bearer ${userToken}` } }
-        );
+        const { data: intent } = await paymentAPI.createPaymentIntent(this.orderData.quotationId, this.paymentMethod);
+        orderPayload.paymentIntentId = intent.paymentIntentId;
 
-        // --- PATH 1: CARD PAYMENT (Instant) ---
+        // --- PATH 2: CARD PAYMENT (Instant) ---
         if (this.paymentMethod === 'card') {
-          const result = await this.stripe.confirmCardPayment(response.data.clientSecret, {
+          const result = await this.stripe.confirmCardPayment(intent.clientSecret, {
             payment_method: {
               card: this.cardElement,
               billing_details: { name: this.cardDetails.name, email: orderPayload.customerEmail }
@@ -466,71 +301,39 @@ export default {
 
           if (result.error) throw new Error(result.error.message);
 
-          // Card success! Save order as Paid.
-          orderPayload.paymentStatus = 'paid';
+          // The server re-checks the PaymentIntent with Stripe before marking it paid
+          orderPayload.paymentMethod = 'card';
           const order = await ordersStore.createOrder(orderPayload);
-          cartStore.clearCart();
-          sessionStorage.removeItem('quotationOrder');
+          finishOrder();
 
           this.isProcessing = false;
           this.$router.push({ name: 'PaymentSuccess', params: { orderId: order._id || order.id } });
+          return;
         }
 
-        // --- PATH 2: FPX REDIRECT FLOW ---
-        else if (this.paymentMethod === 'fpx') {
-          // Save order to DB first as 'pending'
-          const order = await ordersStore.createOrder(orderPayload);
-          cartStore.clearCart();
-          sessionStorage.removeItem('quotationOrder');
+        // --- PATH 3 & 4: FPX / GRABPAY REDIRECT FLOWS ---
+        // Save the order first as 'pending'; PaymentSuccess verifies it with the server on return.
+        orderPayload.paymentMethod = this.paymentMethod === 'fpx' ? 'fpx' : 'grabpay';
+        const order = await ordersStore.createOrder(orderPayload);
+        finishOrder();
 
-          // Construct the exact URL to send them back to after Maybank
-          const routeInfo = this.$router.resolve({ name: 'PaymentSuccess', params: { orderId: order._id || order.id } });
-          const returnUrl = `${window.location.origin}${routeInfo.href}`;
+        const routeInfo = this.$router.resolve({ name: 'PaymentSuccess', params: { orderId: order._id || order.id } });
+        const returnUrl = `${window.location.origin}${routeInfo.href}`;
 
-          // Tell Stripe to redirect them
-          const { error } = await this.stripe.confirmFpxPayment(response.data.clientSecret, {
-            payment_method: {
-              fpx: { bank: this.fpxBank }
-            },
-            return_url: returnUrl
-          });
+        const { error } = this.paymentMethod === 'fpx'
+          ? await this.stripe.confirmFpxPayment(intent.clientSecret, {
+              payment_method: { fpx: { bank: this.fpxBank } },
+              return_url: returnUrl
+            })
+          : await this.stripe.confirmGrabPayPayment(intent.clientSecret, {
+              return_url: returnUrl
+            });
 
-          if (error) throw new Error(error.message);
-        }
-
-        // --- PATH 3: GRABPAY REDIRECT FLOW ---
-        else if (this.paymentMethod === 'ewallet') {
-          const order = await ordersStore.createOrder(orderPayload);
-          cartStore.clearCart();
-          sessionStorage.removeItem('quotationOrder');
-
-          const returnUrl = `${window.location.origin}/payment-success/${order._id || order.id}`;
-
-          const { error } = await this.stripe.confirmGrabPayPayment(response.data.clientSecret, {
-            return_url: returnUrl
-          });
-
-          if (error) throw new Error(error.message);
-        }
-
-        // --- PATH 4: MANUAL QR PAYMENT (NEW) ---
-        if (this.paymentMethod === 'qr') {
-          orderPayload.paymentStatus = 'pending_verification'; // Mark as pending manual check
-          orderPayload.paymentMethod = 'manual_transfer';
-          
-          // Save order directly to DB without calling Stripe
-          const order = await ordersStore.createOrder(orderPayload);
-          cartStore.clearCart();
-          sessionStorage.removeItem('quotationOrder');
-
-          this.isProcessing = false;
-          this.$router.push({ name: 'PaymentSuccess', params: { orderId: order._id || order.id } });
-          return; // Exit function so it doesn't run Stripe code below
-        }
+        if (error) throw new Error(error.message);
 
       } catch (error) {
         console.error('Payment error:', error);
-        alert(error.message || 'Payment failed. Please try again.');
+        this.paymentError = error.response?.data?.message || error.message || 'Payment failed. Please try again.';
         this.isProcessing = false;
       }
     }
@@ -542,11 +345,21 @@ export default {
       this.orderData = JSON.parse(checkoutData)
       this.fetchProviderDetails()
     } else {
-      this.$router.push('/menu')
+      this.$router.push('/quotations')
       return;
     }
 
-    this.stripe = await loadStripe('pk_test_51TQrGhB8ZaIWMBPR0ob61zDhxXT0PWc8JIMAKwJryEdjj9GDmYncICh1MOSY3iLfo1l3zfoQxFGLYyqZBPofULC000edU8MPfx');
+    try {
+      this.stripe = await loadStripe(STRIPE_PUBLISHABLE_KEY);
+    } catch (error) {
+      // e.g. offline: Stripe.js could not be loaded. Bank transfer / QR still works.
+      console.error('Failed to load Stripe:', error);
+      this.stripe = null;
+    }
+    if (!this.stripe) {
+      this.paymentMethod = 'qr';
+      return;
+    }
     const elements = this.stripe.elements();
 
     this.cardElement = elements.create('card', {
@@ -554,24 +367,19 @@ export default {
         base: {
           fontSize: '15px',
           color: '#0f172a',
-          fontFamily: 'Inter, sans-serif',
+          fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif',
           '::placeholder': { color: '#94a3b8' },
         },
       },
     });
 
+    this.cardElement.on('change', (event) => {
+      this.cardError = event.error ? event.error.message : '';
+    });
+
     this.$nextTick(() => {
       if (this.paymentMethod === 'card') {
         this.cardElement.mount('#card-element');
-
-        this.cardElement.on('change', (event) => {
-          const displayError = document.getElementById('card-errors');
-          if (event.error) {
-            displayError.textContent = event.error.message;
-          } else {
-            displayError.textContent = '';
-          }
-        });
       }
     });
   }
@@ -579,478 +387,290 @@ export default {
 </script>
 
 <style scoped>
-.payment-page {
-  min-height: 100vh;
-  background-color: #f8fafc;
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  color: #0f172a;
+.crumbs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: var(--cf-muted);
+  font-size: var(--cf-text-sm);
 }
 
-.payment-container {
-  margin-left: 260px;
-  min-height: 100vh;
-  transition: margin-left 0.3s ease;
-  padding-bottom: 50px;
+.crumbs a {
+  color: var(--cf-muted);
+  text-decoration: none;
 }
 
-/* Hero Section */
-.hero-section {
-  position: relative;
-  background: white;
-  padding: 40px 50px;
-  overflow: hidden;
-  border-bottom: 1px solid #e2e8f0;
+.crumbs a:hover {
+  color: var(--cf-green-700);
 }
 
-.hero-bg {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 100%;
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.05) 0%, rgba(59, 130, 246, 0.05) 100%);
-  z-index: 1;
+.pay__title {
+  font-size: var(--cf-text-2xl);
 }
 
-.hero-content {
-  position: relative;
-  z-index: 2;
-  max-width: 1200px;
-  margin: 0 auto;
+.pay__sub {
+  margin-top: 4px;
+  color: var(--cf-muted);
 }
 
-.hero-content h1 {
-  font-size: 32px;
-  font-weight: 800;
-  color: #0f172a;
-  margin: 0 0 10px 0;
-  letter-spacing: -0.5px;
-}
-
-.hero-subtitle {
-  color: #64748b;
-  font-size: 16px;
-  max-width: 600px;
-  line-height: 1.5;
-  margin: 0;
-}
-
-/* Payment Content */
-.payment-content {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 30px 50px;
-}
-
-.payment-grid {
+.pay {
   display: grid;
-  grid-template-columns: 1fr 380px;
-  gap: 30px;
-  align-items: start;
-}
-
-/* Form Sections */
-.form-card {
-  background: white;
-  border-radius: 16px;
-  padding: 30px;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-  border: 1px solid #e2e8f0;
-  margin-bottom: 25px;
-}
-
-.form-card h3 {
-  font-size: 18px;
-  font-weight: 700;
-  color: #0f172a;
-  margin: 0 0 25px 0;
-  padding-bottom: 15px;
-  border-bottom: 1px solid #f1f5f9;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-/* Payment Methods */
-.payment-methods {
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
-}
-
-.payment-method {
-  display: flex;
-  align-items: center;
-  padding: 20px;
-  border: 2px solid #e2e8f0;
-  border-radius: 12px;
-  cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  background: white;
-  position: relative;
-}
-
-.payment-method:hover {
-  border-color: #cbd5e1;
-  background: #f8fafc;
-}
-
-.payment-method.selected {
-  border-color: #10b981;
-  background: #f0fdf4;
-  box-shadow: 0 0 0 1px #10b981;
-}
-
-.payment-method input[type="radio"] {
-  display: none;
-}
-
-.method-icon-wrapper {
-  color: #64748b;
-  margin-right: 15px;
-}
-
-.payment-method.selected .method-icon-wrapper {
-  color: #10b981;
-}
-
-.method-info {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-}
-
-.method-title {
-  font-weight: 600;
-  color: #0f172a;
-  font-size: 15px;
-}
-
-.method-desc {
-  font-size: 13px;
-  color: #64748b;
-  margin-top: 2px;
-}
-
-.check-icon {
-  color: #10b981;
-  opacity: 0;
-  transform: scale(0.5);
-  transition: all 0.2s;
-}
-
-.payment-method.selected .check-icon {
-  opacity: 1;
-  transform: scale(1);
-}
-
-/* Form Groups */
-.form-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
   gap: 20px;
-  margin-bottom: 20px;
+  margin-top: 24px;
 }
 
-.form-group {
-  margin-bottom: 20px;
+.pay__heading {
+  margin-bottom: 14px;
+  font-size: var(--cf-text-md);
 }
 
-.form-group:last-child {
-  margin-bottom: 0;
+.methods {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
-.form-group label {
+.method {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1.5px solid var(--cf-border);
+  border-radius: var(--cf-radius);
+  cursor: pointer;
+  transition: border-color 0.15s var(--cf-ease), background 0.15s var(--cf-ease);
+}
+
+.method:hover {
+  border-color: var(--cf-green-600);
+}
+
+.method:focus-within {
+  box-shadow: var(--cf-focus);
+}
+
+.method.is-selected {
+  border-color: var(--cf-green-600);
+  background: var(--cf-green-50);
+}
+
+.method.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.method.is-disabled:hover {
+  border-color: var(--cf-border);
+}
+
+.method__icon {
+  display: grid;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: var(--cf-radius-sm);
+  background: var(--cf-surface);
+  color: var(--cf-text);
+}
+
+.method.is-selected .method__icon {
+  background: var(--cf-white);
+  color: var(--cf-green-700);
+}
+
+.method__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.method__name {
   display: block;
-  font-size: 14px;
+  color: var(--cf-ink);
+  font-size: var(--cf-text-sm);
+  font-weight: 700;
+}
+
+.method__desc {
+  display: block;
+  color: var(--cf-muted);
+  font-size: var(--cf-text-xs);
+}
+
+.method__check {
+  display: grid;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border: 1.5px solid var(--cf-border);
+  border-radius: var(--cf-radius-pill);
+  color: transparent;
+}
+
+.method.is-selected .method__check {
+  border-color: var(--cf-green-600);
+  background: var(--cf-green-600);
+  color: var(--cf-white);
+}
+
+.method-detail {
+  display: grid;
+  gap: 14px;
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--cf-border-soft);
+}
+
+.card-element {
+  padding: 13px 14px;
+  border: 1px solid var(--cf-border);
+  border-radius: var(--cf-radius);
+  background: var(--cf-white);
+}
+
+.bank {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border-radius: var(--cf-radius);
+  background: var(--cf-surface);
+}
+
+.bank__qr {
+  display: flex;
+  justify-content: center;
+}
+
+.bank__qr img {
+  width: 180px;
+  height: 180px;
+  object-fit: contain;
+  border-radius: var(--cf-radius-sm);
+  background: var(--cf-white);
+}
+
+.bank__link {
+  color: var(--cf-green-700);
   font-weight: 600;
-  color: #334155;
-  margin-bottom: 8px;
 }
 
-.input-with-icon {
-  position: relative;
+.bank__rows {
+  display: grid;
+  gap: 6px;
 }
 
-.input-with-icon svg {
-  position: absolute;
-  left: 14px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: #94a3b8;
-  pointer-events: none;
+.bank__rows > div,
+.summary__prices > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: var(--cf-text-sm);
 }
 
-.form-group input,
-.form-group select {
-  width: 100%;
-  padding: 12px 15px;
-  border: 1px solid #cbd5e1;
-  border-radius: 10px;
-  font-size: 15px;
-  color: #0f172a;
-  transition: all 0.2s;
-  background: #f8fafc;
+.bank__rows dt,
+.summary__prices dt {
+  color: var(--cf-muted);
 }
 
-.input-with-icon input {
-  padding-left: 45px;
+.bank__rows dd,
+.summary__prices dd {
+  margin: 0;
+  color: var(--cf-ink);
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 
-.form-group input:focus,
-.form-group select:focus {
-  outline: none;
-  border-color: #3b82f6;
-  background: white;
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+.trust {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 12px;
+  color: var(--cf-muted);
+  font-size: var(--cf-text-xs);
 }
 
-.full-select {
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
-  background-position: right 0.5rem center;
-  background-repeat: no-repeat;
-  background-size: 1.5em 1.5em;
-  padding-right: 2.5rem;
+.summary__caterer {
+  color: var(--cf-ink);
+  font-weight: 700;
 }
 
-.info-alert {
-  background: #eff6ff;
-  border: 1px solid #dbeafe;
-  color: #1e40af;
-  padding: 15px;
-  border-radius: 10px;
+.summary__package {
+  color: var(--cf-text);
+  font-size: var(--cf-text-sm);
+}
+
+.summary__facts {
+  display: grid;
+  gap: 6px;
+  margin: 14px 0;
+  list-style: none;
+  color: var(--cf-text);
+  font-size: var(--cf-text-sm);
+}
+
+.summary__facts li {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  font-size: 14px;
-  line-height: 1.5;
-}
-
-.security-note {
-  display: flex;
-  align-items: center;
-  justify-content: center;
   gap: 8px;
-  margin-top: 20px;
-  color: #64748b;
-  font-size: 13px;
-  font-weight: 500;
 }
 
-/* Order Summary */
-.summary-card {
-  background: white;
-  border-radius: 16px;
-  padding: 25px;
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05);
-  border: 1px solid #e2e8f0;
-  position: sticky;
-  top: 20px;
+.summary__facts .ui-icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--cf-muted);
 }
 
-.summary-card h3 {
-  font-size: 18px;
-  font-weight: 700;
-  color: #0f172a;
-  margin: 0 0 20px 0;
-  padding-bottom: 15px;
-  border-bottom: 1px solid #f1f5f9;
+.summary__loc {
+  overflow-wrap: anywhere;
 }
 
-.pricing-breakdown {
-  background: #f8fafc;
-  border-radius: 12px;
-  padding: 20px;
-  margin-bottom: 25px;
+.summary__prices {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--cf-border-soft);
 }
 
-.price-row {
-  display: flex;
-  justify-content: space-between;
-  font-size: 14px;
-  color: #64748b;
-  margin-bottom: 10px;
+.summary__prices .summary__total {
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--cf-border);
+  font-size: var(--cf-text-md);
 }
 
-.price-row.total {
-  margin-top: 15px;
-  padding-top: 15px;
-  border-top: 1px dashed #cbd5e1;
-  color: #0f172a;
-  font-weight: 700;
-  font-size: 18px;
-  margin-bottom: 0;
+.summary__total dt,
+.summary__total dd {
+  color: var(--cf-ink) !important;
+  font-weight: 800 !important;
 }
 
-.event-details-preview {
-  margin-bottom: 25px;
-  padding: 0 5px;
-}
-
-.event-details-preview h4 {
-  font-size: 13px;
-  text-transform: uppercase;
-  color: #94a3b8;
-  font-weight: 700;
+.summary__error {
   margin-bottom: 12px;
-  letter-spacing: 0.5px;
 }
 
-.preview-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 14px;
-  color: #334155;
-  margin-bottom: 10px;
-}
-
-.preview-row svg {
-  color: #64748b;
-  flex-shrink: 0;
-}
-
-.truncate {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.btn-submit {
-  width: 100%;
-  background: #10b981;
-  color: white;
-  padding: 16px;
-  border-radius: 12px;
-  font-weight: 600;
-  font-size: 16px;
-  border: none;
-  cursor: pointer;
-  transition: all 0.2s;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  box-shadow: 0 4px 6px -1px rgba(16, 185, 129, 0.2);
-}
-
-.btn-submit:hover:not(:disabled) {
-  background: #059669;
-  transform: translateY(-2px);
-  box-shadow: 0 10px 15px -3px rgba(16, 185, 129, 0.3);
-}
-
-.btn-submit:disabled {
-  opacity: 0.7;
-  cursor: not-allowed;
-  background: #94a3b8;
-  box-shadow: none;
-}
-
-/* Animations */
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.2s ease;
-}
-
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
-
-/* Tablet adjustments */
-@media (max-width: 1024px) {
-  .payment-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .summary-card {
-    position: static;
-    order: -1;
-    margin-bottom: 30px;
-  }
-}
-
-/* Mobile adjustments */
-@media (max-width: 768px) {
-  .payment-container {
-    margin-left: 70px;
-  }
-
-  .payment-content {
-    padding: 20px;
-  }
-
-  .hero-section {
-    padding: 30px 20px;
-  }
-
-  .form-row {
-    grid-template-columns: 1fr;
-    gap: 0;
-  }
-
-  /* Manual QR & Bank Transfer Styles */
-.qr-transfer-container {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.qr-display {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 20px;
-  background: #f8fafc;
-  border: 1px dashed #cbd5e1;
-  border-radius: 12px;
-}
-
-.qr-display img {
-  max-width: 250px;
-  height: auto;
-  border-radius: 8px;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-}
-
-.no-qr-msg {
-  background: #fffbeb;
-  color: #b45309;
-  padding: 15px;
-  border-radius: 8px;
+.summary__note {
+  margin-top: 10px;
+  color: var(--cf-muted);
+  font-size: var(--cf-text-xs);
   text-align: center;
-  font-size: 14px;
-  border: 1px solid #fde68a;
 }
 
-.bank-details-box {
-  background: #f1f5f9;
-  padding: 20px;
-  border-radius: 12px;
-  border: 1px solid #e2e8f0;
-}
+@media (min-width: 1024px) {
+  .pay {
+    grid-template-columns: minmax(0, 1fr) 380px;
+    align-items: start;
+    gap: 28px;
+  }
 
-.detail-row {
-  display: flex;
-  justify-content: space-between;
-  padding: 8px 0;
-  border-bottom: 1px solid #e2e8f0;
-  font-size: 14px;
-}
-
-.detail-row:last-child {
-  border-bottom: none;
-  padding-bottom: 0;
-}
-
-.detail-row span {
-  color: #64748b;
-}
-
-.detail-row strong {
-  color: #0f172a;
-}
+  .pay__summary {
+    position: sticky;
+    top: 88px;
+  }
 }
 </style>

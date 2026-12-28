@@ -1,4 +1,6 @@
 import axios from 'axios'
+import { resolveAssetUrl } from '@/utils/assets.js'
+import { isSessionExpired, SESSION_EXPIRED_EVENT } from '@/utils/session.js'
 
 const resolveApiUrl = () => {
   const envApiUrl = String(import.meta.env.VITE_API_URL || '').trim()
@@ -18,6 +20,9 @@ const resolveApiUrl = () => {
 }
 
 const API_URL = resolveApiUrl()
+
+// Image paths saved by the backend → loadable URLs
+export const assetUrl = (path) => resolveAssetUrl(path, API_URL)
 
 // Create axios instance
 const api = axios.create({
@@ -41,6 +46,17 @@ api.interceptors.request.use(
   }
 )
 
+// A rejected token ends the session once; App.vue signs the user out
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (isSessionExpired(error) && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT))
+    }
+    return Promise.reject(error)
+  }
+)
+
 // Auth API
 export const authAPI = {
   register: (userData) => api.post('/auth/register', userData),
@@ -48,6 +64,20 @@ export const authAPI = {
   verify: () => api.get('/auth/verify'),
   forgotPassword: (email) => api.post('/auth/forgot-password', { email }),
   resetPassword: (token, password) => api.post('/auth/reset-password', { token, password })
+}
+
+// Public storefront API (no sign-in needed)
+export const catererAPI = {
+  list: () => api.get('/caterers'),
+  stats: () => api.get('/caterers/stats'),
+  get: (id) => api.get(`/caterers/${id}`),
+  reviews: (id, page = 1) => api.get(`/caterers/${id}/reviews`, { params: { page } })
+}
+
+// Reviews API
+export const reviewAPI = {
+  create: (data) => api.post('/reviews', data),
+  mine: () => api.get('/reviews/mine')
 }
 
 // Menu API
@@ -86,10 +116,18 @@ export const orderAPI = {
   getMyOrders: () => api.get('/orders/my-orders'),
   getAllOrders: () => api.get('/orders'),
   getOrderById: (id) => api.get(`/orders/${id}`),
+  verifyPayment: (id) => api.post(`/orders/${id}/verify-payment`),
+  cancelOrder: (id) => api.put(`/orders/${id}/cancel`),
   updateOrderStatus: (id, status) => api.put(`/orders/${id}/status`, { status }),
   updatePaymentStatus: (id, paymentStatus) => api.put(`/orders/${id}/payment`, { paymentStatus }),
   updateDeliveryStatus: (id, deliveryStatus) => api.put(`/orders/${id}/delivery`, { deliveryStatus }),
   deleteOrder: (id) => api.delete(`/orders/${id}`)
+}
+
+// Payment API
+export const paymentAPI = {
+  createPaymentIntent: (quotationId, paymentMethod) =>
+    api.post('/payment/create-payment-intent', { quotationId, paymentMethod })
 }
 
 // Quotation API

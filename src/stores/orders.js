@@ -76,6 +76,19 @@ export const useOrdersStore = defineStore('orders', {
       }
     },
 
+    async cancelOrder(orderId) {
+      try {
+        const response = await orderAPI.cancelOrder(orderId)
+        const index = this.orders.findIndex(o => o._id === orderId)
+        if (index !== -1) {
+          this.orders[index] = response.data.order
+        }
+      } catch (error) {
+        console.error('Error cancelling order:', error)
+        throw error
+      }
+    },
+
     async updatePaymentStatus(orderId, paymentStatus) {
       try {
         const response = await orderAPI.updatePaymentStatus(orderId, paymentStatus)

@@ -20,13 +20,16 @@ const inventoryItemSchema = new mongoose.Schema({
   },
   category: {
     type: String,
-    required: true,
-    enum: [
+    required: [true, 'Category is required'],
+    enum: {
+      message: 'Invalid category',
+      values: [
       // Consumable Categories
       'Dry Goods', 'Chilled', 'Frozen', 'Fresh Produce', 'Spices & Condiments', 'Beverages',
       // Equipment Categories
       'Cooking Equipment', 'Serving Ware', 'Dining Sets', 'Linens', 'Transport Equipment', 'Other Equipment'
     ]
+    }
   },
   description: {
     type: String,
@@ -48,6 +51,12 @@ const inventoryItemSchema = new mongoose.Schema({
     type: Number,
     default: 0,
     min: 0
+  },
+  // Alert when stock (consumables) or available units (equipment) fall to this level
+  lowStockThreshold: {
+    type: Number,
+    min: [0, 'Low stock threshold cannot be negative'],
+    default: null
   },
   reorderQuantity: {
     type: Number,
@@ -140,12 +149,19 @@ inventoryItemSchema.index({ providerId: 1, category: 1 });
 inventoryItemSchema.index({ providerId: 1, status: 1 });
 inventoryItemSchema.index({ expirationDate: 1 });
 
+// Same rule as the low-stock alert: threshold, else reorder point, else 10 (consumable) / 5 (equipment)
+inventoryItemSchema.methods.getLowStockLevel = function() {
+  if (this.lowStockThreshold != null) return this.lowStockThreshold;
+  if (this.reorderPoint) return this.reorderPoint;
+  return this.itemType === 'consumable' ? 10 : 5;
+};
+
 // Virtual for checking if item is low on stock
 inventoryItemSchema.virtual('isLowStock').get(function() {
   if (this.itemType === 'consumable') {
-    return this.quantity <= this.reorderPoint && this.quantity > 0;
+    return this.quantity > 0 && this.quantity <= this.getLowStockLevel();
   }
-  return false;
+  return this.availableQuantity > 0 && this.availableQuantity <= this.getLowStockLevel();
 });
 
 // Virtual for checking if item is expiring soon
@@ -191,9 +207,9 @@ inventoryItemSchema.pre('save', function(next) {
       this.status = 'active';
     }
   } else if (this.itemType === 'equipment') {
-    if (this.totalQuantity === 0) {
+    if (this.totalQuantity === 0 || this.availableQuantity === 0) {
       this.status = 'out-of-stock';
-    } else if (this.availableQuantity === 0 && this.inUseQuantity > 0) {
+    } else if (this.isLowStock) {
       this.status = 'low-stock';
     } else {
       this.status = 'active';

@@ -1,54 +1,72 @@
 <template>
-  <div class="ai-chat-container">
-    <button class="chat-toggle-btn" @click="toggleChat" :class="{ 'is-open': isOpen }">
-      <svg v-if="!isOpen" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
-      <svg v-else xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+  <div v-if="!hiddenOnRoute" class="ai-chat-container">
+    <button
+      type="button"
+      class="chat-toggle-btn"
+      :class="{ 'is-open': isOpen }"
+      :aria-label="isOpen ? 'Close the CaterFlow assistant' : 'Ask the CaterFlow assistant'"
+      :aria-expanded="isOpen ? 'true' : 'false'"
+      aria-controls="ai-chat-window"
+      @click="toggleChat"
+    >
+      <svg v-if="!isOpen" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+      <svg v-else xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
     </button>
 
-    <div class="chat-window" :class="{ 'show': isOpen }">
+    <div id="ai-chat-window" class="chat-window" :class="{ 'show': isOpen }" role="dialog" aria-label="CaterFlow assistant" :aria-hidden="isOpen ? 'false' : 'true'">
       <div class="chat-header">
         <div class="header-info">
-          <span class="ai-avatar">✨</span>
+          <span class="ai-avatar" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /><path d="M19 17l.8 2.2L22 20l-2.2.8L19 23l-.8-2.2L16 20l2.2-.8z" /></svg>
+          </span>
           <div>
-            <h3>CaterFlow AI</h3>
-            <p>Smart Assistant</p>
+            <h3>CaterFlow assistant</h3>
+            <p>Package suggestions in seconds</p>
           </div>
         </div>
       </div>
 
-      <div class="chat-messages" ref="messagesContainer">
+      <div class="chat-messages" ref="messagesContainer" aria-live="polite">
         <div class="message ai-message">
           <div class="msg-bubble">
-            Hello! I'm your CaterFlow AI assistant. Tell me about your event size, budget, or preferred food, and I'll recommend the best packages for you!
+            Hi! Tell me your event size, budget or favourite food and I'll suggest packages that fit.
           </div>
         </div>
 
-        <div 
-          v-for="(msg, index) in messages" 
-          :key="index" 
+        <div
+          v-for="(msg, index) in messages"
+          :key="index"
           class="message"
           :class="msg.role === 'user' ? 'user-message' : 'ai-message'"
         >
-          <div class="msg-bubble" v-html="formatMessage(msg.text)"></div>
+          <div class="msg-bubble">
+            <p v-for="(line, lineIndex) in toRichLines(msg.text)" :key="lineIndex" class="msg-line">
+              <template v-for="(part, partIndex) in line" :key="partIndex">
+                <strong v-if="part.bold">{{ part.text }}</strong>
+                <template v-else>{{ part.text }}</template>
+              </template>
+            </p>
+          </div>
         </div>
 
         <div v-if="isLoading" class="message ai-message">
-          <div class="msg-bubble typing-indicator">
+          <div class="msg-bubble typing-indicator" aria-label="The assistant is typing">
             <span></span><span></span><span></span>
           </div>
         </div>
       </div>
 
       <div class="chat-input-area">
-        <input 
-          v-model="inputText" 
+        <input
+          v-model="inputText"
           @keyup.enter="sendMessage"
-          type="text" 
-          placeholder="e.g. Find me a buffet for 50 pax under RM1500..."
+          type="text"
+          aria-label="Message the assistant"
+          placeholder="e.g. Buffet for 50 guests under RM 1,500"
           :disabled="isLoading"
         />
-        <button @click="sendMessage" :disabled="isLoading || !inputText.trim()" class="send-btn">
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+        <button type="button" @click="sendMessage" :disabled="isLoading || !inputText.trim()" class="send-btn" aria-label="Send">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
         </button>
       </div>
     </div>
@@ -56,8 +74,12 @@
 </template>
 
 <script>
-// 1. 改这里：直接使用你系统中统一的 api 实例 (它配置好了 base URL 和拦截器)
+// Uses the shared api instance (base URL and auth interceptors already configured)
 import api from '@/services/api';
+import { toRichLines } from '@/utils/richText.js';
+
+// Hidden on auth pages, and on /chat where it would cover the message box.
+const HIDDEN_ROUTES = ['/login', '/register', '/forgot-password', '/reset-password', '/chat'];
 
 export default {
   name: 'AIChatWidget',
@@ -69,7 +91,13 @@ export default {
       isLoading: false
     }
   },
+  computed: {
+    hiddenOnRoute() {
+      return HIDDEN_ROUTES.includes(this.$route?.path);
+    }
+  },
   methods: {
+    toRichLines,
     toggleChat() {
       this.isOpen = !this.isOpen;
       if (this.isOpen) {
@@ -86,26 +114,17 @@ export default {
       this.scrollToBottom();
 
       try {
-  const response = await api.post('/ai/chat', { message: userMsg });
-  
-  // 打印整个数据结构，看看 reply 到底在哪里
-  console.log("🔥 真正的后端数据内容:", response.data); 
-
-  // 根据打印结果，调整下面这一行
-  const replyText = response.data.reply; 
-  
-  if (replyText) {
-    this.messages.push({ role: 'ai', text: replyText });
-  } else {
-    // 如果这里显示 undefined，说明后端压根没发字段叫 reply 的东西过来
-    this.messages.push({ role: 'ai', text: '服务器返回的数据里没有 reply 字段！' });
-  }
-
+        const response = await api.post('/ai/chat', { message: userMsg });
+        const replyText = response.data?.reply;
+        this.messages.push({
+          role: 'ai',
+          text: replyText || "Sorry, I didn't get an answer for that. Could you rephrase your question?"
+        });
       } catch (error) {
         console.error('AI Chat Error:', error);
-        this.messages.push({ 
-          role: 'ai', 
-          text: 'Oops! I am having trouble connecting to my brain right now. Please try again later.' 
+        this.messages.push({
+          role: 'ai',
+          text: "I can't reach the assistant right now. Please try again in a moment."
         });
       } finally {
         this.isLoading = false;
@@ -119,82 +138,82 @@ export default {
           container.scrollTop = container.scrollHeight;
         }
       });
-    },
-    formatMessage(text) {
-      if (!text) return '';
-      let formatted = text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-      formatted = formatted.replace(/\n/g, '<br>');
-      return formatted;
     }
   }
 }
 </script>
 
 <style scoped>
-/* 悬浮容器定位 */
 .ai-chat-container {
   position: fixed;
-  bottom: 30px;
-  right: 30px;
-  z-index: 9999;
-  font-family: 'Inter', sans-serif;
+  right: 24px;
+  bottom: 24px;
+  z-index: 900;
+  font-family: var(--cf-font);
 }
 
-/* 触发按钮 */
 .chat-toggle-btn {
-  width: 60px;
-  height: 60px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #0f172a, #334155);
-  color: white;
-  border: none;
-  cursor: pointer;
-  box-shadow: 0 4px 15px rgba(0,0,0,0.2);
   display: flex;
+  width: 56px;
+  height: 56px;
   align-items: center;
   justify-content: center;
-  transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  border: none;
+  border-radius: 50%;
+  background: var(--cf-green-600);
+  box-shadow: var(--cf-shadow-lg);
+  color: var(--cf-white);
+  cursor: pointer;
+  transition: transform 0.2s var(--cf-ease), background 0.2s var(--cf-ease);
 }
 
 .chat-toggle-btn:hover {
+  background: var(--cf-green-700);
   transform: scale(1.05);
 }
 
-.chat-toggle-btn.is-open {
-  background: #ef4444;
+.chat-toggle-btn:focus-visible,
+.send-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--cf-focus);
 }
 
-/* 聊天窗口主体 */
+.chat-toggle-btn.is-open {
+  background: var(--cf-ink);
+}
+
 .chat-window {
   position: absolute;
-  bottom: 80px;
   right: 0;
+  bottom: 72px;
+  display: flex;
   width: 380px;
   height: 500px;
-  background: white;
-  border-radius: 20px;
-  box-shadow: 0 10px 40px rgba(0,0,0,0.15);
-  display: flex;
+  max-height: calc(100vh - 120px);
   flex-direction: column;
   overflow: hidden;
+  border: 1px solid var(--cf-border);
+  border-radius: var(--cf-radius-lg);
+  background: var(--cf-white);
+  box-shadow: var(--cf-shadow-lg);
   opacity: 0;
-  transform: translateY(20px) scale(0.95);
   pointer-events: none;
-  transition: all 0.3s ease;
-  border: 1px solid #e2e8f0;
+  transform: translateY(16px) scale(0.97);
+  transition: opacity 0.2s var(--cf-ease), transform 0.2s var(--cf-ease);
+  visibility: hidden;
 }
 
 .chat-window.show {
   opacity: 1;
-  transform: translateY(0) scale(1);
   pointer-events: auto;
+  transform: translateY(0) scale(1);
+  visibility: visible;
 }
 
-/* 头部 */
 .chat-header {
-  background: #0f172a;
-  color: white;
-  padding: 20px;
+  padding: 16px 18px;
+  background: var(--cf-green-700);
+  color: var(--cf-white);
 }
 
 .header-info {
@@ -204,24 +223,25 @@ export default {
 }
 
 .ai-avatar {
-  font-size: 24px;
-  background: rgba(255,255,255,0.1);
-  padding: 8px;
-  border-radius: 12px;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: var(--cf-radius);
+  background: rgba(255, 255, 255, 0.16);
 }
 
-.header-info h3 { margin: 0; font-size: 16px; font-weight: 700; }
-.header-info p { margin: 2px 0 0 0; font-size: 12px; color: #94a3b8; }
+.header-info h3 { margin: 0; font-size: 15px; font-weight: 700; color: var(--cf-white); }
+.header-info p { margin: 2px 0 0 0; font-size: 12px; color: #dcfce7; }
 
-/* 消息区域 */
 .chat-messages {
-  flex: 1;
-  padding: 20px;
-  overflow-y: auto;
   display: flex;
+  flex: 1;
   flex-direction: column;
-  gap: 16px;
-  background: #f8fafc;
+  gap: 14px;
+  padding: 18px;
+  overflow-y: auto;
+  background: var(--cf-surface);
 }
 
 .message {
@@ -238,76 +258,83 @@ export default {
 }
 
 .msg-bubble {
-  padding: 12px 16px;
+  padding: 10px 14px;
   border-radius: 16px;
   font-size: 14px;
   line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.msg-line {
+  margin: 0;
+  min-height: 0.6em;
 }
 
 .user-message .msg-bubble {
-  background: #0f172a;
-  color: white;
   border-bottom-right-radius: 4px;
+  background: var(--cf-green-700);
+  color: var(--cf-white);
 }
 
 .ai-message .msg-bubble {
-  background: white;
-  color: #1e293b;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--cf-border);
   border-bottom-left-radius: 4px;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+  background: var(--cf-white);
+  color: var(--cf-ink);
 }
 
-/* 输入区域 */
 .chat-input-area {
-  padding: 16px;
-  background: white;
-  border-top: 1px solid #e2e8f0;
   display: flex;
   gap: 10px;
+  padding: 14px;
+  border-top: 1px solid var(--cf-border);
+  background: var(--cf-white);
 }
 
 .chat-input-area input {
   flex: 1;
-  padding: 12px 16px;
-  border: 1px solid #cbd5e1;
-  border-radius: 20px;
+  min-width: 0;
+  padding: 11px 16px;
+  border: 1px solid var(--cf-border);
+  border-radius: var(--cf-radius-pill);
   outline: none;
+  font: inherit;
   font-size: 14px;
-  transition: all 0.2s;
+  color: var(--cf-ink);
 }
 
 .chat-input-area input:focus {
-  border-color: #0f172a;
+  border-color: var(--cf-green-600);
+  box-shadow: var(--cf-focus);
 }
 
 .send-btn {
+  display: flex;
   width: 44px;
   height: 44px;
-  border-radius: 50%;
-  background: #0f172a;
-  color: white;
-  border: none;
-  display: flex;
+  flex: none;
   align-items: center;
   justify-content: center;
+  border: none;
+  border-radius: 50%;
+  background: var(--cf-green-600);
+  color: var(--cf-white);
   cursor: pointer;
-  transition: all 0.2s;
 }
 
 .send-btn:disabled {
-  background: #cbd5e1;
+  background: var(--cf-border);
+  color: var(--cf-muted);
   cursor: not-allowed;
 }
 
-/* 打字动画 */
 .typing-indicator span {
   display: inline-block;
   width: 6px;
   height: 6px;
-  background-color: #94a3b8;
-  border-radius: 50%;
   margin: 0 2px;
+  border-radius: 50%;
+  background-color: var(--cf-muted);
   animation: bounce 1.4s infinite ease-in-out both;
 }
 
@@ -319,12 +346,23 @@ export default {
   40% { transform: scale(1); }
 }
 
-@media (max-width: 480px) {
+/* Above the bottom tab bar on phones */
+@media (max-width: 768px) {
+  .ai-chat-container {
+    right: 16px;
+    bottom: calc(64px + 16px);
+  }
+
+  .chat-toggle-btn {
+    width: 52px;
+    height: 52px;
+  }
+
   .chat-window {
-    width: 320px;
-    height: 450px;
-    bottom: 70px;
-    right: -10px;
+    bottom: 64px;
+    width: calc(100vw - 32px);
+    max-width: 380px;
+    height: min(480px, calc(100vh - 60px - 64px - 100px));
   }
 }
 </style>

@@ -1,7 +1,8 @@
 import express from 'express';
 import User from '../models/User.js';
 import { authenticate, isCateringProvider } from '../middleware/auth.js';
-import bcrypt from 'bcryptjs';
+import { PRIVATE_FIELDS } from '../models/User.js';
+import { sendError, validateObjectId, isValidDocumentData } from '../utils/errors.js';
 
 /**
  * Provider Profile Routes
@@ -17,9 +18,11 @@ import bcrypt from 'bcryptjs';
  */
 
 const router = express.Router();
+router.param('providerId', validateObjectId);
 
 // Public provider bank details (for payment page)
-router.get('/public/:providerId', async (req, res) => {
+// Bank details for the payment page (signed-in users only)
+router.get('/public/:providerId', authenticate, async (req, res) => {
   try {
     const provider = await User.findById(req.params.providerId)
       .select('businessName bankAccount bankName accountHolderName bankQr bankQrFileName');
@@ -40,14 +43,14 @@ router.get('/public/:providerId', async (req, res) => {
     });
   } catch (error) {
     console.error('Error loading provider bank details:', error);
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
 // Get provider profile
 router.get('/profile', authenticate, isCateringProvider, async (req, res) => {
   try {
-    const provider = await User.findById(req.user.userId).select('-password');
+    const provider = await User.findById(req.user.userId).select(PRIVATE_FIELDS);
     
     if (!provider) {
       return res.status(404).json({ message: 'Provider not found' });
@@ -122,7 +125,7 @@ router.get('/profile', authenticate, isCateringProvider, async (req, res) => {
     res.json(response);
   } catch (error) {
     console.error('Error loading profile:', error);
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -145,22 +148,24 @@ router.put('/profile/branding', authenticate, isCateringProvider, async (req, re
       gallery
     };
 
-    // If businessName changed, mark as pending approval
-    if (businessName) {
-      updateData.businessNamePending = pendingChanges?.businessName || false;
-      if (!pendingChanges?.businessName) {
-        updateData.businessName = businessName;
+    // Business name changes always need superadmin approval (decided on the server,
+    // the client's pendingChanges flag is ignored). An empty name can be set directly.
+    const current = await User.findById(req.user.userId).select('businessName');
+    if (typeof businessName === 'string' && businessName.trim() && businessName.trim() !== current?.businessName) {
+      if (current?.businessName) {
+        updateData.businessNamePending = true;
+        updateData.pendingBusinessName = businessName.trim();
       } else {
-        updateData.pendingBusinessName = businessName;
+        updateData.businessName = businessName.trim();
       }
     }
 
-    await User.findByIdAndUpdate(req.user.userId, updateData);
+    await User.findByIdAndUpdate(req.user.userId, updateData, { runValidators: true });
 
     res.json({ message: 'Branding updated successfully' });
   } catch (error) {
     console.error('Error updating branding:', error);
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -186,7 +191,7 @@ router.put('/profile/operations', authenticate, isCateringProvider, async (req, 
     res.json({ message: 'Operational rules updated successfully' });
   } catch (error) {
     console.error('Error updating operations:', error);
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -206,13 +211,15 @@ router.put('/profile/financial', authenticate, isCateringProvider, async (req, r
       notifications
     };
 
-    // If bankAccount changed, mark as pending approval
-    if (bankAccount) {
-      updateData.bankAccountPending = pendingChanges?.bankAccount || false;
-      if (!pendingChanges?.bankAccount) {
-        updateData.bankAccount = bankAccount;
+    // Bank account changes always need superadmin approval (decided on the server).
+    // The first bank account of a provider can be set directly.
+    const current = await User.findById(req.user.userId).select('bankAccount');
+    if (typeof bankAccount === 'string' && bankAccount.trim() && bankAccount.trim() !== current?.bankAccount) {
+      if (current?.bankAccount) {
+        updateData.bankAccountPending = true;
+        updateData.pendingBankAccount = bankAccount.trim();
       } else {
-        updateData.pendingBankAccount = bankAccount;
+        updateData.bankAccount = bankAccount.trim();
       }
     }
 
@@ -221,7 +228,7 @@ router.put('/profile/financial', authenticate, isCateringProvider, async (req, r
     res.json({ message: 'Financial settings updated successfully' });
   } catch (error) {
     console.error('Error updating financial settings:', error);
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -248,6 +255,9 @@ router.post('/upload-document', authenticate, isCateringProvider, async (req, re
     if (!pendingFieldMap[documentType]) {
       return res.status(400).json({ message: 'Invalid document type' });
     }
+    if (!documentData || !isValidDocumentData(documentData)) {
+      return res.status(400).json({ message: 'Document must be a PDF, JPG or PNG file' });
+    }
 
     const updateData = {};
     updateData[pendingFieldMap[documentType]] = true;
@@ -261,7 +271,7 @@ router.post('/upload-document', authenticate, isCateringProvider, async (req, re
     });
   } catch (error) {
     console.error('Error uploading document:', error);
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 
@@ -283,15 +293,19 @@ router.put('/change-password', authenticate, isCateringProvider, async (req, res
       return res.status(401).json({ message: 'Current password is incorrect' });
     }
 
-    // Hash and update new password
-    const salt = await bcrypt.genSalt(10);
-    user.password = await bcrypt.hash(newPassword, salt);
+    if (!newPassword || String(newPassword).length < 6) {
+      return res.status(400).json({ message: 'New password must be at least 6 characters long' });
+    }
+
+    // Assign the plain password; the User model's pre('save') hook hashes it.
+    // (Hashing here as well would double-hash it and lock the provider out.)
+    user.password = newPassword;
     await user.save();
 
     res.json({ message: 'Password changed successfully' });
   } catch (error) {
     console.error('Error changing password:', error);
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 

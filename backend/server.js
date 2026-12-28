@@ -18,6 +18,8 @@ import inventoryRoutes from './routes/inventory.js';
 import chatRoutes from './routes/chat.js';
 import paymentRoutes from './routes/payment.js';
 import aiRoutes from './routes/aiRoutes.js';
+import catererRoutes from './routes/caterers.js';
+import reviewRoutes from './routes/reviews.js';
 
 
 // Get __dirname equivalent in ES modules
@@ -31,8 +33,9 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 // Middleware
+// Local development only: accept the Vite dev/preview servers on localhost
 app.use(cors({
-  origin: '*', // Allow all origins for production testing
+  origin: /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/,
   credentials: true
 }));
 app.use(express.json({ limit: '50mb' })); // For image uploads (base64)
@@ -53,6 +56,8 @@ app.use('/api/inventory', inventoryRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/payment', paymentRoutes);
 app.use('/api/ai', aiRoutes);
+app.use('/api/caterers', catererRoutes);
+app.use('/api/reviews', reviewRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {
@@ -60,7 +65,9 @@ app.get('/api/health', (req, res) => {
 });
 
 // MongoDB Connection
-mongoose.connect(process.env.MONGODB_URI)
+const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/catering_management';
+
+mongoose.connect(MONGODB_URI)
   .then(() => {
     console.log('✅ Connected to MongoDB');
     app.listen(PORT, () => {
@@ -73,12 +80,33 @@ mongoose.connect(process.env.MONGODB_URI)
     process.exit(1);
   });
 
+// Unknown API routes -> JSON 404
+app.use('/api', (req, res) => {
+  res.status(404).json({ message: `Route not found: ${req.method} ${req.originalUrl}` });
+});
+
 // Error handling middleware
 app.use((err, req, res, next) => {
+  // Malformed JSON body
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({ message: 'Invalid JSON in request body' });
+  }
+  if (err.type === 'entity.too.large') {
+    return res.status(413).json({ message: 'Request is too large' });
+  }
+  // Upload problems: file too big, wrong field, or rejected by a fileFilter
+  if (err.name === 'MulterError') {
+    const message = err.code === 'LIMIT_FILE_SIZE' ? 'File is too large' : err.message;
+    return res.status(400).json({ message });
+  }
+  if (/only .* allowed|file type not allowed/i.test(err.message || '')) {
+    return res.status(400).json({ message: err.message });
+  }
+
   console.error(err.stack);
-  res.status(500).json({ 
-    message: 'Something went wrong!', 
-    error: process.env.NODE_ENV === 'development' ? err.message : undefined 
+  res.status(500).json({
+    message: 'Something went wrong!',
+    error: process.env.NODE_ENV === 'development' ? err.message : undefined
   });
 });
 

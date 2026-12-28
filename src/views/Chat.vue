@@ -1,6 +1,6 @@
 <template>
-  <div class="chat-container">
-    <Navbar />
+  <div :class="['chat-container', { 'chat-container--customer': isCustomer }]">
+    <Navbar v-if="!isCustomer" />
     
     <div class="main-content">
       <div class="chat-layout">
@@ -19,16 +19,22 @@
 
           <div class="conversations-list">
             <div v-if="filteredConversations.length === 0" class="no-conversations">
-              <div class="empty-chat-icon">💬</div>
+              <div class="empty-chat-icon" aria-hidden="true">
+                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
+              </div>
               <p>No conversations yet</p>
-              <p class="hint" v-if="isCustomer">Visit a provider's page to start chatting!</p>
+              <p class="hint" v-if="isCustomer">Open a caterer's page and press "Message caterer" to start.</p>
             </div>
             
             <div 
               v-for="conv in filteredConversations" 
               :key="conv.user._id"
               :class="['conversation-item', { active: activeChat === conv.user._id, unread: conv.unreadCount > 0 }]"
+              role="button"
+              tabindex="0"
               @click="openChat(conv.user)"
+              @keydown.enter.prevent="openChat(conv.user)"
+              @keydown.space.prevent="openChat(conv.user)"
             >
               <div class="conv-avatar" :class="conv.user.role">
                 {{ getInitial(conv.user) }}
@@ -62,7 +68,7 @@
           <template v-else>
             <!-- Chat Header -->
             <div class="chat-header">
-              <button class="back-btn" @click="activeChat = null">
+              <button class="back-btn" aria-label="Back to conversations" @click="activeChat = null">
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
               </button>
               <div class="chat-user-info">
@@ -145,31 +151,42 @@
             <div v-if="filePreview" class="file-preview-bar">
               <div class="file-preview-content">
                 <img v-if="filePreview.type === 'image'" :src="filePreview.url" class="preview-thumb" />
-                <div v-else class="preview-doc-icon">📄</div>
+                <div v-else class="preview-doc-icon" aria-hidden="true">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6" /></svg>
+                </div>
                 <div class="preview-info">
                   <span class="preview-name">{{ filePreview.name }}</span>
                   <span class="preview-size">{{ formatFileSize(filePreview.size) }}</span>
                 </div>
               </div>
-              <button @click="cancelFileUpload" class="preview-cancel">✕</button>
+              <button @click="cancelFileUpload" class="preview-cancel" aria-label="Remove attachment">✕</button>
             </div>
+
+            <p v-if="chatError" class="chat-error" role="alert">
+              <span>{{ chatError }}</span>
+              <button type="button" class="chat-error__dismiss" @click="chatError = ''">Dismiss</button>
+            </p>
 
             <!-- Message Input -->
             <div class="message-input-area">
               <!-- Attachment Button -->
               <div class="attach-wrapper">
-                <button @click="toggleAttachMenu" class="attach-btn" title="Attach file">
+                <button @click="toggleAttachMenu" class="attach-btn" title="Attach file" aria-label="Attach file">
                   <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
                 </button>
                 <!-- Attach Menu Popup -->
                 <div v-if="showAttachMenu" class="attach-menu">
                   <label class="attach-option" @click="showAttachMenu = false">
-                    <span class="attach-option-icon image-icon">🖼️</span>
+                    <span class="attach-option-icon image-icon" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="8.5" cy="8.5" r="1.5" /><path d="M21 15l-5-5L5 21" /></svg>
+                    </span>
                     <span>Photo</span>
                     <input type="file" accept="image/*" @change="handleFileSelect($event, 'image')" hidden />
                   </label>
                   <label class="attach-option" @click="showAttachMenu = false">
-                    <span class="attach-option-icon doc-icon-opt">📄</span>
+                    <span class="attach-option-icon doc-icon-opt" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6" /></svg>
+                    </span>
                     <span>Document</span>
                     <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.csv" @change="handleFileSelect($event, 'document')" hidden />
                   </label>
@@ -180,10 +197,11 @@
                 v-model="newMessage" 
                 @keyup.enter="sendMessage" 
                 placeholder="Type a message..." 
+                aria-label="Message"
                 class="message-input"
                 :disabled="sending"
               />
-              <button @click="sendMessage" class="send-btn" :disabled="(!newMessage.trim() && !selectedFile) || sending">
+              <button @click="sendMessage" class="send-btn" aria-label="Send message" :disabled="(!newMessage.trim() && !selectedFile) || sending">
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
               </button>
             </div>
@@ -236,7 +254,8 @@ export default {
       showAttachMenu: false,
       selectedFile: null,
       filePreview: null,
-      imagePreview: null
+      imagePreview: null,
+      chatError: ''
     }
   },
   computed: {
@@ -392,7 +411,7 @@ export default {
         this.$nextTick(() => { this.scrollToBottom() })
         await chatStore.fetchConversations()
       } catch (error) {
-        alert('Failed to send message')
+        this.chatError = "Your message wasn't sent. Check your connection and try again."
       } finally {
         this.sending = false
       }
@@ -411,7 +430,7 @@ export default {
         this.$nextTick(() => { this.scrollToBottom() })
         await chatStore.fetchConversations()
       } catch (error) {
-        alert('Failed to send file')
+        this.chatError = "Your file wasn't sent. Please try again."
       } finally {
         this.sending = false
       }
@@ -429,7 +448,7 @@ export default {
 
       // Validate size (10MB max)
       if (file.size > 10 * 1024 * 1024) {
-        alert('File size must be less than 10MB')
+        this.chatError = 'Files must be smaller than 10 MB.'
         return
       }
 
@@ -506,7 +525,7 @@ export default {
   display: flex;
   min-height: 100vh;
   background: #f8fafc;
-  font-family: 'Inter', sans-serif;
+  font-family: var(--cf-font);
 }
 
 .main-content {
@@ -579,7 +598,7 @@ export default {
 
 .search-bar input:focus {
   outline: none;
-  border-color: #3b82f6;
+  border-color: var(--cf-green-600);
   background: white;
 }
 
@@ -609,7 +628,7 @@ export default {
 }
 
 .conversation-item:hover { background: #f8fafc; }
-.conversation-item.active { background: #eff6ff; border-right: 3px solid #3b82f6; }
+.conversation-item.active { background: var(--cf-green-50); border-right: 3px solid var(--cf-green-600); }
 .conversation-item.unread { background: #fefce8; }
 
 .conv-avatar {
@@ -627,7 +646,7 @@ export default {
 }
 
 .conv-avatar.cateringProvider { background: #06b6d4; }
-.conv-avatar.customer { background: #3b82f6; }
+.conv-avatar.customer { background: var(--cf-green-600); }
 
 .conv-info { flex: 1; min-width: 0; }
 
@@ -670,7 +689,7 @@ export default {
 }
 
 .unread-badge {
-  background: #3b82f6;
+  background: var(--cf-green-600);
   color: white;
   font-size: 11px;
   min-width: 20px;
@@ -743,7 +762,7 @@ export default {
 }
 
 .chat-avatar.cateringProvider { background: #06b6d4; }
-.chat-avatar.customer { background: #3b82f6; }
+.chat-avatar.customer { background: var(--cf-green-600); }
 
 .chat-user-info h3 {
   margin: 0;
@@ -780,7 +799,7 @@ export default {
   width: 20px;
   height: 20px;
   border: 2px solid #e2e8f0;
-  border-top: 2px solid #3b82f6;
+  border-top: 2px solid var(--cf-green-600);
   border-radius: 50%;
   animation: spin 0.6s linear infinite;
 }
@@ -804,7 +823,7 @@ export default {
 
 .message-bubble.sent {
   align-self: flex-end;
-  background: #0f172a;
+  background: var(--cf-green-700);
   color: white;
   border-bottom-right-radius: 4px;
 }
@@ -856,7 +875,7 @@ export default {
 }
 
 .tick-icon.read {
-  color: #34b7f1;
+  color: #a7f3d0;
 }
 
 .message-bubble.received .tick-icon.delivered {
@@ -954,8 +973,8 @@ export default {
 /* ===== File Preview Bar ===== */
 .file-preview-bar {
   padding: 10px 24px;
-  background: #eff6ff;
-  border-top: 1px solid #bfdbfe;
+  background: var(--cf-green-50);
+  border-top: 1px solid var(--cf-green-100);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -977,7 +996,7 @@ export default {
 .preview-doc-icon {
   width: 48px;
   height: 48px;
-  background: #dbeafe;
+  background: var(--cf-green-100);
   border-radius: 8px;
   display: flex;
   align-items: center;
@@ -1016,7 +1035,7 @@ export default {
   border-radius: 4px;
 }
 
-.preview-cancel:hover { background: #dbeafe; color: #1e40af; }
+.preview-cancel:hover { background: var(--cf-green-100); color: var(--cf-green-700); }
 
 /* ===== Message Input ===== */
 .message-input-area {
@@ -1095,7 +1114,7 @@ export default {
 
 .message-input:focus {
   outline: none;
-  border-color: #3b82f6;
+  border-color: var(--cf-green-600);
   background: white;
 }
 
@@ -1103,7 +1122,7 @@ export default {
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  background: #0f172a;
+  background: var(--cf-green-600);
   color: white;
   border: none;
   cursor: pointer;
@@ -1115,7 +1134,7 @@ export default {
 }
 
 .send-btn:hover:not(:disabled) {
-  background: #1e293b;
+  background: var(--cf-green-700);
   transform: scale(1.05);
 }
 
@@ -1200,6 +1219,54 @@ export default {
   border-radius: 8px;
 }
 
+/* ===== Inline send errors ===== */
+.chat-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 10px 16px;
+  border-top: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 13px;
+}
+
+.chat-error__dismiss {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.conversation-item:focus-visible,
+.back-btn:focus-visible,
+.attach-btn:focus-visible,
+.send-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--cf-focus);
+}
+
+/* ===== Customer storefront: chat fills the layout below the top bar ===== */
+.chat-container--customer {
+  min-height: 0;
+  height: calc(100vh - 68px);
+  height: calc(100dvh - 68px);
+  background: var(--cf-white);
+}
+
+.chat-container--customer .main-content {
+  max-width: 1200px;
+  height: 100%;
+  margin: 0 auto;
+  border-right: 1px solid var(--cf-border);
+  border-left: 1px solid var(--cf-border);
+}
+
 /* ===== Mobile Responsive ===== */
 @media (max-width: 768px) {
   .main-content { margin-left: 0; }
@@ -1208,5 +1275,10 @@ export default {
   .chat-panel { display: none; }
   .chat-panel.mobile-visible { display: flex; }
   .back-btn { display: block; }
+  .chat-container--customer {
+    height: calc(100vh - 60px - 64px);
+    height: calc(100dvh - 60px - 64px);
+  }
+  .chat-container--customer .main-content { border: 0; }
 }
 </style>

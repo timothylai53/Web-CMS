@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { nextDailyId } from './Counter.js';
 
 const quotationSchema = new mongoose.Schema({
   quotationId: {
@@ -39,7 +40,8 @@ const quotationSchema = new mongoose.Schema({
   location: String,
   numberOfGuests: {
     type: Number,
-    required: true
+    required: [true, 'Number of guests is required'],
+    min: [1, 'Number of guests must be at least 1']
   },
   eventType: String,
   selectedFoods: [String],
@@ -56,6 +58,7 @@ const quotationSchema = new mongoose.Schema({
   },
   quotedAmount: {
     type: Number,
+    min: [0, 'Quoted amount cannot be negative'],
     default: null
   },
   adminNotes: {
@@ -80,19 +83,14 @@ const quotationSchema = new mongoose.Schema({
   }
 });
 
-quotationSchema.pre('save', function(next) {
+quotationSchema.pre('save', async function(next) {
   this.updatedAt = Date.now();
-  
-  // Generate quotationId if not exists
+
+  // Generate quotationId: QR-YYYYMMDD-XXX (atomic sequence, no random collisions)
   if (!this.quotationId) {
-    const date = new Date();
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    const random = Math.floor(Math.random() * 1000).toString().padStart(3, '0');
-    this.quotationId = `QR-${year}${month}${day}-${random}`;
+    this.quotationId = await nextDailyId('QR');
   }
-  
+
   next();
 });
 

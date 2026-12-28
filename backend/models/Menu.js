@@ -3,11 +3,13 @@ import mongoose from 'mongoose';
 const packageSchema = new mongoose.Schema({
   name: {
     type: String,
-    required: true
+    required: [true, 'Package name is required'],
+    trim: true
   },
   price: {
     type: Number,
-    required: true
+    required: [true, 'Package price is required'],
+    min: [0, 'Package price cannot be negative']
   },
   description: {
     type: String,
@@ -15,6 +17,7 @@ const packageSchema = new mongoose.Schema({
   },
   maxPax: {
     type: Number,
+    min: [1, 'Maximum guests must be at least 1'],
     default: 100
   },
   minPax: {
@@ -111,12 +114,13 @@ const packageSchema = new mongoose.Schema({
 const foodItemSchema = new mongoose.Schema({
   name: {
     type: String,
-    required: true
+    required: [true, 'Food name is required'],
+    trim: true
   },
   category: {
     type: String,
-    enum: ['rice', 'main', 'side', 'drink', 'dessert'],
-    required: true
+    enum: { values: ['rice', 'main', 'side', 'drink', 'dessert'], message: 'Invalid food category' },
+    required: [true, 'Food category is required']
   },
   image: {
     type: String,
@@ -140,6 +144,16 @@ const foodItemSchema = new mongoose.Schema({
     type: Date,
     default: Date.now
   }
+});
+
+packageSchema.pre('validate', function(next) {
+  if (this.minPax != null && this.maxPax != null && Number(this.minPax) > Number(this.maxPax)) {
+    this.invalidate('minPax', 'Minimum guests cannot be more than maximum guests');
+  }
+  if (this.discountEnabled && this.discountedPrice != null && this.discountedPrice < 0) {
+    this.invalidate('discountedPrice', 'Discounted price cannot be negative');
+  }
+  next();
 });
 
 export const Package = mongoose.model('Package', packageSchema);

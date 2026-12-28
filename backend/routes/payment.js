@@ -1,54 +1,77 @@
 import express from 'express';
-import Stripe from 'stripe'; // Import Stripe
-import { authenticate } from '../middleware/auth.js'; // Optional: Use your auth middleware if you want only logged-in users to pay
+import Stripe from 'stripe';
+import User from '../models/User.js';
+import { authenticate } from '../middleware/auth.js';
+import { computeOrderTotal, toCents, loadPayableQuotation } from '../services/pricing.js';
+import { sendError, validateObjectId } from '../utils/errors.js';
 
 const router = express.Router();
+router.param('id', validateObjectId);
 
-// Notice that the const stripe = new Stripe(...) line is GONE from here!
+// Stripe is created lazily so the key is read after dotenv has loaded,
+// and so the server still starts when no Stripe key is configured.
+export const getStripe = () => {
+  if (!process.env.STRIPE_SECRET_KEY) {
+    const error = new Error('Online payment is not configured (STRIPE_SECRET_KEY missing). Use Direct Bank Transfer / QR instead.');
+    error.status = 503;
+    throw error;
+  }
+  return new Stripe(process.env.STRIPE_SECRET_KEY);
+};
 
 router.post('/create-payment-intent', authenticate, async (req, res) => {
   try {
-    // 1. We moved the Stripe initialization INSIDE the route. 
-    // Now it waits for the server to fully start before looking for the key!
-    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+    const { quotationId, paymentMethod } = req.body;
 
-    const { amount } = req.body; 
+    // The amount is always computed on the server from the accepted quotation,
+    // never taken from the browser.
+    const quotation = await loadPayableQuotation(quotationId, req.user.userId);
+    const totalAmount = computeOrderTotal(quotation.quotedAmount);
 
-    // Create the PaymentIntent
+    const methodTypes = {
+      card: ['card'],
+      fpx: ['fpx'],
+      ewallet: ['grabpay']
+    };
+
+    const stripe = getStripe();
     const paymentIntent = await stripe.paymentIntents.create({
-      amount: amount,
-      currency: 'myr', 
-      // ADD THIS LINE BELOW:
-      payment_method_types: ['card', 'fpx', 'grabpay'],
-      metadata: { integration_check: 'accept_a_payment' },
+      amount: toCents(totalAmount),
+      currency: 'myr',
+      payment_method_types: methodTypes[paymentMethod] || ['card', 'fpx', 'grabpay'],
+      metadata: {
+        quotationId: String(quotation._id),
+        userId: req.user.userId
+      }
     });
 
-    // Send the client_secret back to the frontend
     res.json({
       clientSecret: paymentIntent.client_secret,
+      paymentIntentId: paymentIntent.id,
+      totalAmount
     });
-    
   } catch (error) {
-    console.error("Stripe Error:", error);
-    res.status(500).json({ error: error.message });
+    console.error('Stripe Error:', error.message);
+    sendError(res, error);
   }
 });
 
-// NEW: Public route to get a provider's details (for customer checkout)
+// Public route to get a provider's details (for customer checkout)
 router.get('/:id', async (req, res) => {
   try {
-    const provider = await User.findById(req.params.id).select('-password');
-    
+    const provider = await User.findById(req.params.id)
+      .select('businessName bankAccount bankName accountHolderName bankQr bankQrFileName');
+
     if (!provider) {
       return res.status(404).json({ message: 'Provider not found' });
     }
 
-    // Wrap it in a 'profile' object so it matches your Vue frontend expectations
-    res.json({ profile: provider }); 
-    
+    // Wrap it in a 'profile' object so it matches the Vue frontend expectations
+    res.json({ profile: provider });
+
   } catch (error) {
     console.error('Error fetching provider:', error);
-    res.status(500).json({ message: 'Server error', error: error.message });
+    sendError(res, error, { message: 'Server error', error: error.message });
   }
 });
 

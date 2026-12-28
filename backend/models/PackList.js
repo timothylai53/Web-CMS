@@ -155,17 +155,7 @@ packListSchema.index({ providerId: 1, status: 1 });
 packListSchema.index({ eventDate: 1 });
 packListSchema.index({ status: 1 });
 
-// Pre-save hook to calculate equipment value
-packListSchema.pre('save', function(next) {
-  if (this.equipment && this.equipment.length > 0) {
-    // This is a simplified calculation
-    // In a real system, you'd fetch actual equipment costs from InventoryItem
-    this.equipmentValue = this.equipment.reduce((total, item) => {
-      return total + (item.quantity * 100); // Placeholder: 100 per item
-    }, 0);
-  }
-  next();
-});
+// equipmentValue is computed by the routes from each item's costPerUnit
 
 const PackList = mongoose.model('PackList', packListSchema);
 
