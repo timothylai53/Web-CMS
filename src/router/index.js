@@ -24,6 +24,7 @@ import ResetPassword from '../views/ResetPassword.vue'
 import CustomerLayout from '@/layouts/CustomerLayout.vue'
 import PlaceholderPage from '@/views/storefront/PlaceholderPage.vue'
 import LandingPage from '@/views/storefront/LandingPage.vue'
+import CatererListPage from '@/views/storefront/CatererListPage.vue'
 import Payment from '@/views/Payment.vue'
 import PaymentSuccess from '@/views/PaymentSuccess.vue'
 import Orders from '@/views/Orders.vue'
@@ -86,7 +87,7 @@ const routes = [
     component: CustomerLayout,
     children: [
       { path: '', name: 'Landing', component: LandingPage, meta: { requiresAuth: false } },
-      { path: 'caterers', name: 'CatererList', component: PlaceholderPage, meta: { requiresAuth: false } },
+      { path: 'caterers', name: 'CatererList', component: CatererListPage, meta: { requiresAuth: false } },
       { path: 'caterers/:id', name: 'CatererProfile', component: PlaceholderPage, meta: { requiresAuth: false } },
       { path: 'packages/:id', name: 'PackagePage', component: PlaceholderPage, meta: { requiresAuth: false } },
       { path: 'quotations', name: 'Quotations', component: Quotations, meta: customerOnly },
