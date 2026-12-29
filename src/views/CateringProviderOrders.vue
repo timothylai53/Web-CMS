@@ -172,7 +172,8 @@
               :key="`status-${selectKey}`"
               label="Order status"
               :model-value="selected.status"
-              :disabled="Boolean(busy[selected._id])"
+              :disabled="isFinished(selected) || Boolean(busy[selected._id])"
+              :hint="isFinished(selected) ? `This order is ${selected.status}, so its status is final.` : ''"
               :options="statusOptions"
               @update:model-value="value => settle(changeStatus(selected, value))"
             />
@@ -401,6 +402,10 @@ export default {
         const { [order._id]: _, ...rest } = this.busy
         this.busy = rest
       }
+    },
+    // Matches the server: completed and cancelled orders never change status again
+    isFinished(order) {
+      return ['completed', 'cancelled'].includes(order?.status)
     },
     setStatus(order, status) {
       const label = providerOrderStatus(status).label

@@ -29,6 +29,9 @@ A multi-provider catering marketplace built solo as my Final Year Project at Uni
 
 **Platform**
 - JWT authentication with role-based routes for customer, provider and super admin
+- Sign-in protection: 5 wrong passwords lock an account for 15 minutes (30 from one IP address), and
+  password reset emails go out at most once a minute per account
+- Pages load when first opened, so the first visit downloads only the home page
 - Password reset and order emails through SendGrid
 - File uploads in chat
 - Automated tests: Vitest unit tests (frontend) and API tests (backend)
@@ -76,7 +79,7 @@ Prerequisites: Node.js 20.19+ or 22.12+ and MongoDB. A local MongoDB Community S
 ```bash
 # 1. Backend
 cd backend
-cp .env.example .env        # set MONGODB_URI, JWT_SECRET and any API keys
+cp .env.example .env        # set MONGODB_URI, JWT_SECRET (required) and any API keys
 npm install
 npm run seed                # wipes and recreates sample data (see below)
 npm run dev                 # http://localhost:5000
@@ -87,6 +90,7 @@ npm install
 npm run dev                 # http://localhost:5173
 ```
 
+The backend refuses to start without `JWT_SECRET` and warns if it is still the example value.
 Stripe, SendGrid and Gemini keys are optional for local development:
 
 - Without SendGrid, emails are skipped and logged to the console.

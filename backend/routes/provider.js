@@ -4,6 +4,7 @@ import { authenticate, isCateringProvider } from '../middleware/auth.js';
 import { PRIVATE_FIELDS } from '../models/User.js';
 import { sendError, validateObjectId, isValidDocumentData } from '../utils/errors.js';
 import { changePassword } from '../utils/password.js';
+import { VISIBLE_PROVIDER_QUERY } from '../services/caterers.js';
 
 /**
  * Provider Profile Routes
@@ -25,7 +26,8 @@ router.param('providerId', validateObjectId);
 // Bank details for the payment page (signed-in users only)
 router.get('/public/:providerId', authenticate, async (req, res) => {
   try {
-    const provider = await User.findById(req.params.providerId)
+    // Live caterers only: never another kind of account
+    const provider = await User.findOne({ _id: req.params.providerId, ...VISIBLE_PROVIDER_QUERY })
       .select('businessName bankAccount bankName accountHolderName bankQr bankQrFileName');
 
     if (!provider) {
@@ -134,15 +136,14 @@ router.get('/profile', authenticate, isCateringProvider, async (req, res) => {
 router.put('/profile/branding', authenticate, isCateringProvider, async (req, res) => {
   try {
     const { 
-      businessName, address, phone, email, 
-      logo, banner, aboutUs, gallery, 
-      pendingChanges 
+      businessName, address, phone,
+      logo, banner, aboutUs, gallery
     } = req.body;
 
+    // The email is the caterer's sign-in, so it is never changed from the shop profile
     const updateData = {
       address,
       phone,
-      email,
       logo,
       banner,
       aboutUs,

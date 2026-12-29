@@ -4,6 +4,7 @@ import User from '../models/User.js';
 import { authenticate } from '../middleware/auth.js';
 import { computeOrderTotal, toCents, loadPayableQuotation } from '../services/pricing.js';
 import { sendError, validateObjectId } from '../utils/errors.js';
+import { VISIBLE_PROVIDER_QUERY } from '../services/caterers.js';
 
 const router = express.Router();
 router.param('id', validateObjectId);
@@ -56,10 +57,10 @@ router.post('/create-payment-intent', authenticate, async (req, res) => {
   }
 });
 
-// Public route to get a provider's details (for customer checkout)
+// Public route to get a live caterer's bank details (for customer checkout)
 router.get('/:id', async (req, res) => {
   try {
-    const provider = await User.findById(req.params.id)
+    const provider = await User.findOne({ _id: req.params.id, ...VISIBLE_PROVIDER_QUERY })
       .select('businessName bankAccount bankName accountHolderName bankQr bankQrFileName');
 
     if (!provider) {

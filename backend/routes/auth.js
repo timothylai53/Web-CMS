@@ -7,6 +7,7 @@ import { PRIVATE_FIELDS } from '../models/User.js';
 import { sendError, isValidDocumentData } from '../utils/errors.js';
 import { getSystemConfig } from '../models/SystemConfig.js';
 import { recordLogin } from '../models/LoginLog.js';
+import { checkSignInLimit, lockedMessage, LOCKED_REASON } from '../utils/signInLimit.js';
 
 const router = express.Router();
 
@@ -14,6 +15,12 @@ const router = express.Router();
 const asString = (value) => (typeof value === 'string' ? value.trim() : '');
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const RESET_LINK_LIFETIME_MS = 30 * 60 * 1000;
+// One reset email per account per minute, so nobody can flood someone's inbox
+const RESET_RESEND_AFTER_MS = 60 * 1000;
+const resetSentRecently = (user) => Boolean(user.resetPasswordExpiresAt) &&
+  Date.now() - (user.resetPasswordExpiresAt.getTime() - RESET_LINK_LIFETIME_MS) < RESET_RESEND_AFTER_MS;
 
 // Register
 router.post('/register', async (req, res) => {
@@ -37,6 +44,9 @@ router.post('/register', async (req, res) => {
 
     if (!username || !email || !password) {
       return res.status(400).json({ message: 'Username, email and password are required' });
+    }
+    if (username.includes('@')) {
+      return res.status(400).json({ message: 'Usernames cannot contain @' });
     }
     if (!EMAIL_PATTERN.test(email)) {
       return res.status(400).json({ message: 'Please enter a valid email address' });
@@ -117,17 +127,33 @@ router.post('/register', async (req, res) => {
 
 // Login
 router.post('/login', async (req, res) => {
-  const email = asString(req.body?.email).toLowerCase();
+  // The sign-in form takes an email or a username, sent as "email"
+  const identifier = asString(req.body?.email);
+  let email = identifier.toLowerCase();
   const ip = req.ip || '';
   try {
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
-    if (!email || !password) {
+    if (!identifier || !password) {
       return res.status(400).json({ message: 'Email and password are required' });
     }
 
-    // Find user
-    const user = await User.findOne({ email });
+    // Usernames never contain @ (see register), so this tells the two apart.
+    // A username is matched exactly, as a plain string.
+    const user = identifier.includes('@')
+      ? await User.findOne({ email })
+      : await User.findOne({ username: identifier });
+    // Failed tries count against the account, however it was named
+    if (user) email = user.email;
+
+    // Too many wrong guesses lately: refuse before even checking the password
+    const limit = await checkSignInLimit({ email, ip });
+    if (limit.locked) {
+      await recordLogin({ email, success: false, reason: LOCKED_REASON, ip });
+      res.set('Retry-After', String(Math.ceil(limit.retryAfterMs / 1000)));
+      return res.status(429).json({ message: lockedMessage(limit.retryAfterMs) });
+    }
+
     if (!user) {
       await recordLogin({ email, success: false, reason: 'Unknown email', ip });
       return res.status(401).json({ message: 'Invalid credentials' });
@@ -210,12 +236,14 @@ router.post('/forgot-password', async (req, res) => {
 
     const user = await User.findOne({ email });
 
-    if (user) {
+    if (user && resetSentRecently(user)) {
+      console.log('📧 Password reset email already sent in the last minute; not sending another');
+    } else if (user) {
       const resetToken = crypto.randomBytes(32).toString('hex');
       const resetTokenHash = crypto.createHash('sha256').update(resetToken).digest('hex');
 
       user.resetPasswordTokenHash = resetTokenHash;
-      user.resetPasswordExpiresAt = new Date(Date.now() + 30 * 60 * 1000);
+      user.resetPasswordExpiresAt = new Date(Date.now() + RESET_LINK_LIFETIME_MS);
       await user.save();
 
       const emailResult = await sendPasswordResetEmail({

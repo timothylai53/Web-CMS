@@ -17,6 +17,9 @@ const loginLogSchema = new mongoose.Schema({
 });
 
 loginLogSchema.index({ createdAt: -1 });
+// For the sign-in limit (utils/signInLimit.js)
+loginLogSchema.index({ email: 1, createdAt: -1 });
+loginLogSchema.index({ ip: 1, createdAt: -1 });
 
 const LoginLog = mongoose.model('LoginLog', loginLogSchema);
 
