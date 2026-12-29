@@ -53,24 +53,35 @@ export const createProvider = async (adminToken, { approve = true, businessName 
   return { id: providerId, email };
 };
 
-// Deletes every account the tests registered (emails ending in @test.local) and everything attached
-// to them, straight from MongoDB, so test runs don't leave "Test Provider" rows in the admin pages.
-// Uses the backend's own .env; the connection string is never printed.
-export const cleanupTestData = async () => {
+// Runs fn with a MongoDB connection, for checks the API can't show (a stored reset token, say)
+// and for clean-up. Uses the backend's own .env; the connection string is never printed.
+export const withDb = async (fn) => {
   const [{ default: mongoose }, { default: dotenv }, path, url] = await Promise.all([
     import('mongoose'), import('dotenv'), import('node:path'), import('node:url')
   ]);
   const backendDir = path.dirname(path.dirname(url.fileURLToPath(import.meta.url)));
   dotenv.config({ path: path.join(backendDir, '.env'), quiet: true });
-  const [{ default: User }, { Package, FoodItem }, { default: Order }, { default: Quotation }, { default: Review },
-    { default: Message }, { default: InventoryItem }, { default: PackList }] = await Promise.all([
-    import('../models/User.js'), import('../models/Menu.js'), import('../models/Order.js'),
-    import('../models/Quotation.js'), import('../models/Review.js'), import('../models/Message.js'),
-    import('../models/InventoryItem.js'), import('../models/PackList.js')
-  ]);
-
   await mongoose.connect(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/catering_management');
   try {
+    return await fn();
+  } finally {
+    await mongoose.disconnect();
+  }
+};
+
+// Deletes every account the tests registered (emails ending in @test.local) and everything attached
+// to them, straight from MongoDB, so test runs don't leave "Test Provider" rows in the admin pages.
+export const cleanupTestData = async () => {
+  const [{ default: User }, { Package, FoodItem }, { default: Order }, { default: Quotation }, { default: Review },
+    { default: Message }, { default: InventoryItem }, { default: PackList }, { default: LoginLog }] = await Promise.all([
+    import('../models/User.js'), import('../models/Menu.js'), import('../models/Order.js'),
+    import('../models/Quotation.js'), import('../models/Review.js'), import('../models/Message.js'),
+    import('../models/InventoryItem.js'), import('../models/PackList.js'), import('../models/LoginLog.js')
+  ]);
+
+  return withDb(async () => {
+    // Their sign-in history too, so test failures never count towards the sign-in limit on a later run
+    await LoginLog.deleteMany({ email: /@test\.local$/i });
     const ids = (await User.find({ email: /@test\.local$/i }).select('_id').lean()).map(user => user._id);
     if (ids.length === 0) return { users: 0 };
     const byOwner = { $or: [{ providerId: { $in: ids } }, { userId: { $in: ids } }] };
@@ -86,7 +97,5 @@ export const cleanupTestData = async () => {
     ]);
     const { deletedCount } = await User.deleteMany({ _id: { $in: ids } });
     return { users: deletedCount };
-  } finally {
-    await mongoose.disconnect();
-  }
+  });
 };

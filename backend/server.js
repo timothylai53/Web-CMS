@@ -20,6 +20,7 @@ import paymentRoutes from './routes/payment.js';
 import aiRoutes from './routes/aiRoutes.js';
 import catererRoutes from './routes/caterers.js';
 import reviewRoutes from './routes/reviews.js';
+import { checkEnv } from './utils/env.js';
 
 
 // Get __dirname equivalent in ES modules
@@ -28,6 +29,13 @@ const __dirname = path.dirname(__filename);
 
 // Load environment variables from backend/.env regardless of current working directory
 dotenv.config({ path: path.join(__dirname, '.env') });
+
+const envCheck = checkEnv(process.env);
+envCheck.warnings.forEach(warning => console.warn(`⚠️  ${warning}`));
+if (envCheck.errors.length) {
+  envCheck.errors.forEach(error => console.error(`❌ ${error}`));
+  process.exit(1);
+}
 
 const app = express();
 const PORT = process.env.PORT || 5000;

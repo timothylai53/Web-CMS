@@ -7,6 +7,7 @@ import { PRIVATE_FIELDS } from '../models/User.js';
 import { sendError, isValidDocumentData } from '../utils/errors.js';
 import { getSystemConfig } from '../models/SystemConfig.js';
 import { recordLogin } from '../models/LoginLog.js';
+import { checkSignInLimit, lockedMessage, LOCKED_REASON } from '../utils/signInLimit.js';
 
 const router = express.Router();
 
@@ -14,6 +15,12 @@ const router = express.Router();
 const asString = (value) => (typeof value === 'string' ? value.trim() : '');
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const RESET_LINK_LIFETIME_MS = 30 * 60 * 1000;
+// One reset email per account per minute, so nobody can flood someone's inbox
+const RESET_RESEND_AFTER_MS = 60 * 1000;
+const resetSentRecently = (user) => Boolean(user.resetPasswordExpiresAt) &&
+  Date.now() - (user.resetPasswordExpiresAt.getTime() - RESET_LINK_LIFETIME_MS) < RESET_RESEND_AFTER_MS;
 
 // Register
 router.post('/register', async (req, res) => {
@@ -126,6 +133,14 @@ router.post('/login', async (req, res) => {
       return res.status(400).json({ message: 'Email and password are required' });
     }
 
+    // Too many wrong guesses lately: refuse before even checking the password
+    const limit = await checkSignInLimit({ email, ip });
+    if (limit.locked) {
+      await recordLogin({ email, success: false, reason: LOCKED_REASON, ip });
+      res.set('Retry-After', String(Math.ceil(limit.retryAfterMs / 1000)));
+      return res.status(429).json({ message: lockedMessage(limit.retryAfterMs) });
+    }
+
     // Find user
     const user = await User.findOne({ email });
     if (!user) {
@@ -210,12 +225,14 @@ router.post('/forgot-password', async (req, res) => {
 
     const user = await User.findOne({ email });
 
-    if (user) {
+    if (user && resetSentRecently(user)) {
+      console.log('📧 Password reset email already sent in the last minute; not sending another');
+    } else if (user) {
       const resetToken = crypto.randomBytes(32).toString('hex');
       const resetTokenHash = crypto.createHash('sha256').update(resetToken).digest('hex');
 
       user.resetPasswordTokenHash = resetTokenHash;
-      user.resetPasswordExpiresAt = new Date(Date.now() + 30 * 60 * 1000);
+      user.resetPasswordExpiresAt = new Date(Date.now() + RESET_LINK_LIFETIME_MS);
       await user.save();
 
       const emailResult = await sendPasswordResetEmail({
