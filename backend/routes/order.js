@@ -77,11 +77,12 @@ router.post('/', authenticate, async (req, res) => {
     const userId = req.user.userId;
     const quotation = await loadPayableQuotation(req.body.quotationId, userId);
 
-    // Event and contact details: what the customer entered, else the quotation's
+    // The event is what the caterer priced, so it always comes from the quotation;
+    // only the contact details can be corrected at checkout
     const details = {
-      eventDate: req.body.eventDate || quotation.eventDate,
-      eventTime: req.body.eventTime || quotation.eventTime,
-      location: req.body.location || quotation.location,
+      eventDate: quotation.eventDate,
+      eventTime: quotation.eventTime,
+      location: quotation.location,
       customerName: req.body.customerName || quotation.customerName,
       customerPhone: req.body.customerPhone || quotation.phoneNumber,
       customerEmail: req.body.customerEmail || quotation.email
@@ -137,10 +138,10 @@ router.post('/', authenticate, async (req, res) => {
       packagePrice: Number(quotation.quotedAmount) / (Number(quotation.numberOfGuests) || 1),
       numberOfPax: quotation.numberOfGuests,
       ...details,
-      selectedFoods: req.body.selectedFoods || quotation.selectedFoods || [],
-      selectedDrinks: req.body.selectedDrinks || quotation.selectedDrinks || [],
-      selectedCakes: req.body.selectedCakes || quotation.selectedCakes || [],
-      specialRequests: req.body.specialRequests || '',
+      selectedFoods: quotation.selectedFoods || [],
+      selectedDrinks: quotation.selectedDrinks || [],
+      selectedCakes: quotation.selectedCakes || [],
+      specialRequests: typeof req.body.specialRequests === 'string' ? req.body.specialRequests : '',
       totalAmount,
       paymentStatus,
       paymentMethod,
@@ -274,11 +275,19 @@ router.put('/:id/cancel', authenticate, async (req, res) => {
   }
 });
 
+// A finished order stays finished: reopening a cancelled one could leave two active orders
+// for one quotation, and a completed one may already be paid out and reviewed
+const FINAL_STATUSES = ['completed', 'cancelled'];
+
 // Generic "update one field" handler for the provider status endpoints
 const providerFieldUpdate = (field) => async (req, res) => {
   try {
     const order = await findProviderOrder(req, res);
     if (!order) return;
+
+    if (field === 'status' && FINAL_STATUSES.includes(order.status) && req.body.status !== order.status) {
+      return res.status(400).json({ message: `This order is ${order.status}, so its status can't change.` });
+    }
 
     order[field] = req.body[field];
     await order.save(); // runs schema enum validation

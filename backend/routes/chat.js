@@ -8,6 +8,7 @@ import Message from '../models/Message.js';
 import User from '../models/User.js';
 import { authenticate } from '../middleware/auth.js';
 import { sendError, validateObjectId } from '../utils/errors.js';
+import { extensionFor } from '../utils/uploads.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -25,8 +26,7 @@ const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, uploadsDir),
   filename: (req, file, cb) => {
     // 128-bit random name: links to private chat files cannot be guessed
-    const ext = path.extname(file.originalname).toLowerCase().replace(/[^.a-z0-9]/g, '');
-    cb(null, `chat-${crypto.randomBytes(16).toString('hex')}${ext}`);
+    cb(null, `chat-${crypto.randomBytes(16).toString('hex')}${extensionFor(file.mimetype)}`);
   }
 });
 
@@ -115,16 +115,17 @@ router.get('/messages/:userId', authenticate, async (req, res) => {
     const currentUserId = req.user.userId;
     const otherUserId = req.params.userId;
 
+    // The latest 200, oldest first
     const messages = await Message.find({
       $or: [
         { sender: currentUserId, receiver: otherUserId },
         { sender: otherUserId, receiver: currentUserId }
       ]
     })
-    .sort({ createdAt: 1 })
+    .sort({ createdAt: -1 })
     .limit(200);
 
-    res.json(messages);
+    res.json(messages.reverse());
   } catch (error) {
     console.error('Error fetching messages:', error);
     sendError(res, error, { message: 'Server error', error: error.message });
@@ -181,6 +182,7 @@ router.post('/send-file', authenticate, upload.single('file'), async (req, res) 
 
     const receiver = await User.findById(receiverId);
     if (!receiver) {
+      fs.unlink(file.path, () => {});
       return res.status(404).json({ message: 'Receiver not found' });
     }
 

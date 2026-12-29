@@ -97,7 +97,13 @@
               <UiBadge v-if="pendingChanges.businessName" tone="amber" class="prof__pending">Name change pending</UiBadge>
             </div>
             <UiInput v-model="profileData.phone" label="Phone for customers" type="tel" autocomplete="tel" placeholder="+60 12-345 6789" />
-            <UiInput v-model="profileData.email" label="Email for customers" type="email" autocomplete="email" :error="errors.email" />
+            <UiInput
+              :model-value="profileData.email"
+              label="Email"
+              type="email"
+              readonly
+              hint="Your sign-in email, also shown to customers. Contact CaterFlow to change it."
+            />
             <div class="prof__wide">
               <UiTextarea v-model="profileData.address" label="Address" :rows="3" />
             </div>
@@ -355,7 +361,6 @@ const TABS = [
   { value: 'password', label: 'Password' }
 ]
 const BANKS = ['Maybank', 'CIMB', 'Public Bank', 'RHB Bank', 'Hong Leong Bank', 'AmBank', 'Bank Islam', 'Bank Rakyat', 'Affin Bank', 'Alliance Bank']
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const MB = 1024 * 1024
 
 const errorMessage = (error, fallback) => error?.response?.data?.message || fallback
@@ -630,19 +635,12 @@ export default {
     // Save Methods
     async saveBranding() {
       if (this.saving) return
-      const email = String(this.profileData.email || '').trim()
-      if (email && !EMAIL.test(email)) {
-        this.setError('email', 'Enter an email like name@example.com.')
-        return
-      }
-      this.clearError('email')
       const nameBefore = this.profileData.businessName
       this.saving = 'branding'
       try {
-        await axios.put(API_URL + '/provider/profile/branding', {
-          ...this.profileData,
-          email
-        }, this.getAuthHeaders())
+        // The email is the sign-in and is never changed here
+        const { email, ...branding } = this.profileData
+        await axios.put(API_URL + '/provider/profile/branding', branding, this.getAuthHeaders())
         await this.refreshApprovals()
         const waiting = this.pendingChanges.businessName && this.profileData.businessName !== String(nameBefore || '').trim()
         useToastStore().show(waiting

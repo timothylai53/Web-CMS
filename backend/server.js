@@ -50,7 +50,10 @@ app.use(express.json({ limit: '50mb' })); // For image uploads (base64)
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
 // Serve uploaded files
-app.use('/api/uploads', express.static(path.join(__dirname, 'uploads')));
+// nosniff: browsers use the type the server sends instead of guessing from the content
+app.use('/api/uploads', express.static(path.join(__dirname, 'uploads'), {
+  setHeaders: res => res.set('X-Content-Type-Options', 'nosniff')
+}));
 
 // Routes
 app.use('/api/auth', authRoutes);

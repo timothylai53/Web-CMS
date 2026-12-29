@@ -1,4 +1,5 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import multer from 'multer';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -7,9 +8,26 @@ import { Package, FoodItem } from '../models/Menu.js';
 import { authenticate, isAdmin } from '../middleware/auth.js';
 import { sendError, validateObjectId } from '../utils/errors.js';
 import { visibleProviderIds } from '../services/caterers.js';
+import { extensionFor } from '../utils/uploads.js';
 
 const router = express.Router();
 router.param('id', validateObjectId);
+
+// A dish can only be offered in the caterer's own packages. Ids of packages that no longer
+// exist are dropped, so a dish stays editable after one of its packages is deleted.
+// Returns { problem } or { ids } (undefined when the request doesn't set packages).
+const ownPackageIds = async (packageIds, providerId) => {
+  if (packageIds === undefined) return { ids: undefined };
+  const ids = Array.isArray(packageIds) ? [...new Set(packageIds.map(String))] : [];
+  if (!Array.isArray(packageIds) || ids.some(id => !mongoose.Types.ObjectId.isValid(id))) {
+    return { problem: 'Packages must be a list of package ids' };
+  }
+  const found = await Package.find({ _id: { $in: ids } }).select('providerId').lean();
+  if (found.some(pkg => String(pkg.providerId) !== String(providerId))) {
+    return { problem: 'Dishes can only be added to your own packages' };
+  }
+  return { ids: found.map(pkg => pkg._id) };
+};
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -28,8 +46,7 @@ const packageImageStorage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, packageUploadsDir),
   filename: (req, file, cb) => {
     const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-    const ext = path.extname(file.originalname);
-    cb(null, `package-${uniqueSuffix}${ext}`);
+    cb(null, `package-${uniqueSuffix}${extensionFor(file.mimetype)}`);
   }
 });
 
@@ -52,8 +69,7 @@ const foodImageStorage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, foodUploadsDir),
   filename: (req, file, cb) => {
     const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-    const ext = path.extname(file.originalname);
-    cb(null, `food-${uniqueSuffix}${ext}`);
+    cb(null, `food-${uniqueSuffix}${extensionFor(file.mimetype)}`);
   }
 });
 
@@ -125,7 +141,11 @@ router.get('/packages/:id', async (req, res) => {
     if (!package_) {
       return res.status(404).json({ message: 'Package not found' });
     }
-    const foods = await FoodItem.find({ packageIds: package_._id, available: { $ne: false } }).lean();
+    const foods = await FoodItem.find({
+      packageIds: package_._id,
+      providerId: package_.providerId._id,
+      available: { $ne: false }
+    }).lean();
     res.json({ ...package_, foods });
   } catch (error) {
     sendError(res, error, { message: 'Server error', error: error.message });
@@ -181,6 +201,8 @@ router.delete('/packages/:id', authenticate, isAdmin, async (req, res) => {
     }
     
     await Package.findByIdAndDelete(req.params.id);
+    // Its dishes stay on the menu, just no longer in this package
+    await FoodItem.updateMany({ packageIds: package_._id }, { $pull: { packageIds: package_._id } });
     res.json({ message: 'Package deleted' });
   } catch (error) {
     sendError(res, error, { message: 'Server error', error: error.message });
@@ -217,8 +239,11 @@ router.get('/foods/available', async (req, res) => {
 // Create food item (Provider only - creates for their own menu)
 router.post('/foods', authenticate, isAdmin, async (req, res) => {
   try {
+    const packages = await ownPackageIds(req.body.packageIds, req.user.userId);
+    if (packages.problem) return res.status(400).json({ message: packages.problem });
     const food = new FoodItem({
       ...req.body,
+      ...(packages.ids ? { packageIds: packages.ids } : {}),
       providerId: req.user.userId // Automatically set to authenticated provider
     });
     await food.save();
@@ -241,6 +266,9 @@ router.put('/foods/:id', authenticate, isAdmin, async (req, res) => {
     }
     
     const { _id, providerId, createdAt, ...changes } = req.body;
+    const packages = await ownPackageIds(changes.packageIds, req.user.userId);
+    if (packages.problem) return res.status(400).json({ message: packages.problem });
+    if (packages.ids) changes.packageIds = packages.ids;
     existingFood.set(changes);
     await existingFood.save();
     res.json({ message: 'Food item updated', food: existingFood });

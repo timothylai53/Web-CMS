@@ -27,6 +27,8 @@ const CUSTOMER_CREATE_FIELDS = [
 // Fields a provider may change when quoting
 const PROVIDER_UPDATE_FIELDS = ['status', 'quotedAmount', 'adminNotes', 'quotationPdfUrl', 'quotationPdfName'];
 const PROVIDER_STATUSES = ['pending', 'reviewed', 'quoted', 'quotedEdited'];
+// The quote PDF link must be one this server stored from /upload-pdf
+const QUOTATION_PDF_PATH = /^\/uploads\/quotations\/quotation-[a-f0-9]{32}\.pdf$/;
 
 const pick = (source, fields) => fields.reduce((result, field) => {
   if (source?.[field] !== undefined) result[field] = source[field];
@@ -272,6 +274,9 @@ router.put('/:id', authenticate, isAdmin, async (req, res) => {
     const updates = pick(req.body, PROVIDER_UPDATE_FIELDS);
     if (updates.status !== undefined && !PROVIDER_STATUSES.includes(updates.status)) {
       return res.status(400).json({ message: 'Invalid quotation status' });
+    }
+    if (updates.quotationPdfUrl != null && !QUOTATION_PDF_PATH.test(String(updates.quotationPdfUrl))) {
+      return res.status(400).json({ message: 'Upload the quotation PDF first' });
     }
     if (['accepted', 'rejected'].includes(existing.status)) {
       return res.status(400).json({ message: `Quotation has already been ${existing.status} by the customer` });

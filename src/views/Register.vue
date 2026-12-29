@@ -42,7 +42,7 @@
 
       <div class="reg__grid">
         <UiInput v-model="formData.fullName" label="Full name" autocomplete="name" placeholder="Aisyah Rahman" required />
-        <UiInput v-model="formData.username" label="Username" autocomplete="username" placeholder="aisyah" required />
+        <UiInput v-model="formData.username" label="Username" autocomplete="username" placeholder="aisyah" hint="You can sign in with this or your email. No @ sign." required />
       </div>
 
       <UiInput
@@ -230,6 +230,10 @@ export default {
 
       try {
         // Validation
+        if (String(this.formData.username || '').includes('@')) {
+          throw new Error('Usernames cannot contain @')
+        }
+
         if (this.formData.password !== this.formData.confirmPassword) {
           throw new Error('Passwords do not match')
         }

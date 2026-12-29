@@ -45,6 +45,9 @@ router.post('/register', async (req, res) => {
     if (!username || !email || !password) {
       return res.status(400).json({ message: 'Username, email and password are required' });
     }
+    if (username.includes('@')) {
+      return res.status(400).json({ message: 'Usernames cannot contain @' });
+    }
     if (!EMAIL_PATTERN.test(email)) {
       return res.status(400).json({ message: 'Please enter a valid email address' });
     }
@@ -124,14 +127,24 @@ router.post('/register', async (req, res) => {
 
 // Login
 router.post('/login', async (req, res) => {
-  const email = asString(req.body?.email).toLowerCase();
+  // The sign-in form takes an email or a username, sent as "email"
+  const identifier = asString(req.body?.email);
+  let email = identifier.toLowerCase();
   const ip = req.ip || '';
   try {
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
-    if (!email || !password) {
+    if (!identifier || !password) {
       return res.status(400).json({ message: 'Email and password are required' });
     }
+
+    // Usernames never contain @ (see register), so this tells the two apart.
+    // A username is matched exactly, as a plain string.
+    const user = identifier.includes('@')
+      ? await User.findOne({ email })
+      : await User.findOne({ username: identifier });
+    // Failed tries count against the account, however it was named
+    if (user) email = user.email;
 
     // Too many wrong guesses lately: refuse before even checking the password
     const limit = await checkSignInLimit({ email, ip });
@@ -141,8 +154,6 @@ router.post('/login', async (req, res) => {
       return res.status(429).json({ message: lockedMessage(limit.retryAfterMs) });
     }
 
-    // Find user
-    const user = await User.findOne({ email });
     if (!user) {
       await recordLogin({ email, success: false, reason: 'Unknown email', ip });
       return res.status(401).json({ message: 'Invalid credentials' });
