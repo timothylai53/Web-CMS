@@ -8,6 +8,10 @@ import { priceBreakdown, toCents, loadPayableQuotation } from '../services/prici
 import { getStripe } from './payment.js';
 import { sendError, validateObjectId } from '../utils/errors.js';
 import { notify, money, eventDay } from '../services/notifications.js';
+import { markOnlinePaid } from '../services/orderPayments.js';
+import { AVAILABILITY_FIELDS, bookingDateProblem } from '../services/availability.js';
+import { paymentMoveProblem, statusMoveProblem, existingOrderDecision, payBy, ONLINE_METHODS } from '../utils/orderRules.js';
+import { dayKey, formatDay } from '../utils/availability.js';
 
 const router = express.Router();
 router.param('id', validateObjectId);
@@ -64,8 +68,7 @@ const syncPendingPayments = async (orders) => {
     try {
       const paymentIntent = await stripe.paymentIntents.retrieve(order.paymentIntentId);
       if (paymentIntent.status === 'succeeded' && paymentIntent.amount === toCents(order.totalAmount)) {
-        order.paymentStatus = 'paid';
-        await Order.updateOne({ _id: order._id }, { paymentStatus: 'paid' });
+        await markOnlinePaid(order);
       }
     } catch (error) {
       console.warn('Could not sync payment for order', order.orderNumber, error.message);
@@ -97,10 +100,52 @@ router.post('/', authenticate, async (req, res) => {
       return res.status(400).json({ message: 'Invalid event date' });
     }
 
-    // One active order per quotation (a cancelled order can be replaced)
-    const existingOrder = await Order.findOne({ quotationId: quotation._id, status: { $ne: 'cancelled' } }).select('orderNumber');
+    // One active order per quotation (a cancelled order can be replaced, and so can an online
+    // attempt that never went through: a declined card, a closed FPX page)
+    const existingOrder = await Order.findOne({ quotationId: quotation._id, status: { $ne: 'cancelled' } });
     if (existingOrder) {
-      return res.status(409).json({ message: `An order (${existingOrder.orderNumber}) already exists for this quotation` });
+      const intent = existingOrderDecision(existingOrder, null) === 'replace'
+        ? await getStripe().paymentIntents.retrieve(existingOrder.paymentIntentId)
+        : null;
+      const decision = existingOrderDecision(existingOrder, intent?.status);
+      if (decision === 'paid') {
+        await markOnlinePaid(existingOrder);
+        return res.status(409).json({ message: `You've already paid for this quote: order ${existingOrder.orderNumber}.` });
+      }
+      if (decision === 'block') {
+        return res.status(409).json({ message: `An order (${existingOrder.orderNumber}) already exists for this quotation` });
+      }
+      // Stop the old attempt being paid later, then start again
+      if (intent.status !== 'canceled') {
+        try {
+          await getStripe().paymentIntents.cancel(intent.id);
+        } catch {
+          return res.status(409).json({ message: 'Your last payment is still going through. Check My orders in a minute.' });
+        }
+      }
+      await existingOrder.deleteOne();
+    }
+
+    const provider = await User.findById(quotation.providerId).select(AVAILABILITY_FIELDS);
+    const catererName = provider?.businessName || 'the caterer';
+
+    // 48 hours to pay after accepting. After that the quote goes back to the caterer, shown as
+    // expired, so they can check their calendar and send it again.
+    const deadline = payBy(quotation.acceptedAt, quotation.eventDate);
+    if (deadline && deadline < new Date()) {
+      quotation.status = 'quotedEdited';
+      quotation.validUntil = new Date();
+      quotation.acceptedAt = null;
+      await quotation.save();
+      return res.status(400).json({
+        message: `The time to pay for this quote ran out on ${formatDay(dayKey(deadline))}. Ask ${catererName} to send it again.`
+      });
+    }
+
+    // The caterer may have closed or filled the day since the quote was accepted
+    const dateProblem = provider && await bookingDateProblem(provider, quotation.eventDate, { checkNotice: false });
+    if (dateProblem) {
+      return res.status(400).json({ message: dateProblem });
     }
 
     // Price, pax, provider and package come from the quotation, not the browser
@@ -165,7 +210,9 @@ router.post('/', authenticate, async (req, res) => {
       title: `New order ${order.orderNumber}`,
       body: paymentMethod === 'manual_transfer'
         ? `${order.customerName} paid ${money(totalAmount)} by bank transfer. Check the bank transfer and mark it as paid.`
-        : `${order.customerName} paid ${money(totalAmount)} online for ${eventDay(order.eventDate)}.`,
+        : paymentStatus === 'paid'
+          ? `${order.customerName} paid ${money(totalAmount)} online for ${eventDay(order.eventDate)}.`
+          : `${order.customerName} is paying ${money(totalAmount)} online for ${eventDay(order.eventDate)}. You'll be told when it goes through.`,
       link: '/provider/orders',
       refId: order._id
     });
@@ -256,8 +303,7 @@ router.post('/:id/verify-payment', authenticate, async (req, res) => {
     if (order.paymentStatus !== 'paid' && order.paymentIntentId) {
       const paymentIntent = await getStripe().paymentIntents.retrieve(order.paymentIntentId);
       if (paymentIntent.status === 'succeeded' && paymentIntent.amount === toCents(order.totalAmount)) {
-        order.paymentStatus = 'paid';
-        await order.save();
+        await markOnlinePaid(order);
       }
     }
 
@@ -270,26 +316,53 @@ router.post('/:id/verify-payment', authenticate, async (req, res) => {
   }
 });
 
+const textOf = value => (typeof value === 'string' ? value.trim() : '');
+
+// Cancels an order, by either side. Money already paid is now owed back.
+const applyCancellation = (order, by, reason) => {
+  order.status = 'cancelled';
+  order.cancelledBy = by;
+  order.cancellationReason = reason || null;
+  order.cancelledAt = new Date();
+  order.cancellationRequest = null;
+  if (order.paymentStatus === 'paid') order.paymentStatus = 'refund_pending';
+};
+
+// Loads an order placed by the logged-in customer, or sends 403/404
+const findCustomerOrder = async (req, res) => {
+  const order = await Order.findById(req.params.id);
+  if (!order) {
+    res.status(404).json({ message: 'Order not found' });
+    return null;
+  }
+  if (!sameId(order.userId, req.user.userId)) {
+    res.status(403).json({ message: 'Not authorized' });
+    return null;
+  }
+  return order;
+};
+
+const OPEN_AFTER_CONFIRMING = ['confirmed', 'preparing'];
+
 // Customer cancels their own order (only before the provider confirms it)
 router.put('/:id/cancel', authenticate, async (req, res) => {
   try {
-    const order = await Order.findById(req.params.id);
-    if (!order) {
-      return res.status(404).json({ message: 'Order not found' });
-    }
-    if (!sameId(order.userId, req.user.userId)) {
-      return res.status(403).json({ message: 'Not authorized' });
+    const order = await findCustomerOrder(req, res);
+    if (!order) return;
+    if (OPEN_AFTER_CONFIRMING.includes(order.status)) {
+      return res.status(400).json({ message: 'This order is already confirmed. Use Request cancellation to ask the caterer to cancel it.' });
     }
     if (order.status !== 'pending') {
       return res.status(400).json({ message: 'Only pending orders can be cancelled' });
     }
 
-    order.status = 'cancelled';
+    applyCancellation(order, 'customer', textOf(req.body?.reason));
     await order.save();
+    const refund = order.paymentStatus === 'refund_pending' ? ` Send the refund of ${money(order.totalAmount)} from Orders.` : '';
     await notify(order.providerId, {
       type: 'order-cancelled',
       title: `${order.customerName} cancelled order ${order.orderNumber}`,
-      body: `The event on ${eventDay(order.eventDate)} is off, and the day is free again.`,
+      body: `The event on ${eventDay(order.eventDate)} is off, and the day is free again.${refund}`,
       link: '/provider/orders',
       refId: order._id
     });
@@ -299,9 +372,98 @@ router.put('/:id/cancel', authenticate, async (req, res) => {
   }
 });
 
-// A finished order stays finished: reopening a cancelled one could leave two active orders
-// for one quotation, and a completed one may already be paid out and reviewed
-const FINAL_STATUSES = ['completed', 'cancelled'];
+// Customer asks the caterer to cancel a confirmed order
+router.put('/:id/cancel-request', authenticate, async (req, res) => {
+  try {
+    const order = await findCustomerOrder(req, res);
+    if (!order) return;
+    if (!OPEN_AFTER_CONFIRMING.includes(order.status)) {
+      return res.status(400).json({
+        message: order.status === 'pending' ? 'This order is still pending, so you can cancel it yourself.' : 'This order can no longer be cancelled.'
+      });
+    }
+    if (order.cancellationRequest) {
+      return res.status(409).json({ message: "You've already asked to cancel this order." });
+    }
+    const reason = textOf(req.body?.reason);
+    if (!reason) {
+      return res.status(400).json({ message: 'Tell the caterer why you want to cancel.' });
+    }
+
+    order.cancellationRequest = { reason, requestedAt: new Date() };
+    await order.save();
+    await notify(order.providerId, {
+      type: 'cancel-requested',
+      title: `${order.customerName} asked to cancel ${order.orderNumber}`,
+      body: `Reason: ${reason}. Cancel the order or decline the request in Orders.`,
+      link: '/provider/orders',
+      refId: order._id
+    });
+    res.json({ message: 'Cancellation requested', order });
+  } catch (error) {
+    sendError(res, error, { message: 'Server error', error: error.message });
+  }
+});
+
+// Caterer turns down a cancellation request; the order goes ahead
+router.put('/:id/cancel-request/decline', authenticate, isAdmin, async (req, res) => {
+  try {
+    const order = await findProviderOrder(req, res);
+    if (!order) return;
+    if (!order.cancellationRequest) {
+      return res.status(400).json({ message: 'There is no cancellation request on this order.' });
+    }
+
+    order.cancellationRequest = null;
+    await order.save();
+    const caterer = (await User.findById(order.providerId).select('businessName'))?.businessName || 'Your caterer';
+    const message = textOf(req.body?.message);
+    await notify(order.userId, {
+      type: 'cancel-declined',
+      title: `${caterer} can't cancel your order`,
+      body: `${message ? `"${message}" ` : ''}Order ${order.orderNumber} goes ahead. Message them if you'd like to talk it over.`,
+      link: '/orders',
+      refId: order._id
+    });
+    res.json({ message: 'Cancellation request declined', order });
+  } catch (error) {
+    sendError(res, error, { message: 'Server error', error: error.message });
+  }
+});
+
+// Caterer sends back the money for a cancelled order. Online payments are refunded through
+// Stripe; for a bank transfer the caterer returns it themselves and confirms here.
+router.put('/:id/refund', authenticate, isAdmin, async (req, res) => {
+  try {
+    const order = await findProviderOrder(req, res);
+    if (!order) return;
+    if (order.paymentStatus !== 'refund_pending') {
+      return res.status(400).json({ message: "There's no refund due on this order." });
+    }
+
+    const online = ONLINE_METHODS.includes(order.paymentMethod) && order.paymentIntentId;
+    if (online) {
+      await getStripe().refunds.create({ payment_intent: order.paymentIntentId });
+    }
+    order.paymentStatus = 'refunded';
+    order.refundedAt = new Date();
+    await order.save();
+
+    const caterer = (await User.findById(order.providerId).select('businessName'))?.businessName || 'Your caterer';
+    await notify(order.userId, {
+      type: 'refund-sent',
+      title: `Refund sent for ${order.orderNumber}`,
+      body: online
+        ? `${money(order.totalAmount)} is on its way back to how you paid. Banks can take 5 to 10 working days.`
+        : `${caterer} has sent back ${money(order.totalAmount)}. Check your bank account.`,
+      link: '/orders',
+      refId: order._id
+    });
+    res.json({ message: 'Refund marked as sent', order });
+  } catch (error) {
+    sendError(res, error, { message: 'Server error', error: error.message });
+  }
+});
 
 // What the customer is told when the caterer moves their order on
 const STATUS_TITLES = {
@@ -323,13 +485,16 @@ const notifyCustomer = async (order, field) => {
     });
   }
   if (field === 'status' && STATUS_TITLES[order.status]) {
+    const refund = order.paymentStatus === 'refund_pending' ? ` A refund of ${money(order.totalAmount)} is on its way.` : '';
+    const bodies = {
+      completed: 'How did it go? You can leave a review in My orders.',
+      cancelled: `Reason: ${order.cancellationReason}.${refund}`
+    };
     await notify(order.userId, {
       ...common,
       type: 'order-status',
       title: STATUS_TITLES[order.status](caterer),
-      body: order.status === 'completed'
-        ? 'How did it go? You can leave a review in My orders.'
-        : `Order ${order.orderNumber} · ${eventDay(order.eventDate)}`
+      body: bodies[order.status] || `Order ${order.orderNumber} · ${eventDay(order.eventDate)}`
     });
   }
 };
@@ -340,12 +505,26 @@ const providerFieldUpdate = (field) => async (req, res) => {
     const order = await findProviderOrder(req, res);
     if (!order) return;
 
-    if (field === 'status' && FINAL_STATUSES.includes(order.status) && req.body.status !== order.status) {
-      return res.status(400).json({ message: `This order is ${order.status}, so its status can't change.` });
+    // Completed and cancelled are final, completing needs the payment and the event day,
+    // and payments only move along the allowed steps (utils/orderRules.js)
+    const next = req.body[field];
+    const problem = field === 'status' ? statusMoveProblem(order, next)
+      : field === 'paymentStatus' ? paymentMoveProblem(order, next)
+        : null;
+    if (problem) {
+      return res.status(400).json({ message: problem });
     }
 
     const previous = order[field];
-    order[field] = req.body[field];
+    if (field === 'status' && next === 'cancelled' && previous !== 'cancelled') {
+      const reason = textOf(req.body.reason);
+      if (!reason) {
+        return res.status(400).json({ message: "Tell the customer why you're cancelling." });
+      }
+      applyCancellation(order, 'caterer', reason);
+    } else {
+      order[field] = next;
+    }
     await order.save(); // runs schema enum validation
     if (order[field] !== previous) await notifyCustomer(order, field);
 

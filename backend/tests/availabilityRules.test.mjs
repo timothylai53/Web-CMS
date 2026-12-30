@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dayKey, dayRange, addDays, dateProblem, cleanBlockedDates, cleanMaxEventsPerDay } from '../utils/availability.js';
+import { dayKey, dayRange, addDays, dateProblem, cleanBlockedDates, cleanMaxEventsPerDay, formatDay } from '../utils/availability.js';
 
 test('days are counted in Malaysia time', () => {
   // 20:00 UTC on 1 March is already 2 March in Malaysia (UTC+8)
@@ -60,4 +60,9 @@ test('the daily limit is a whole number from 1 to 50, or empty for no limit', ()
   for (const bad of [0, -1, 1.5, 51, 'many']) {
     assert.match(cleanMaxEventsPerDay(bad).error, /between 1 and 50/);
   }
+});
+
+test('days read as "1 Sep 2027", with three-letter months whatever the locale data says', () => {
+  assert.equal(formatDay('2027-09-01'), '1 Sep 2027');
+  assert.equal(formatDay('2027-03-13'), '13 Mar 2027');
 });

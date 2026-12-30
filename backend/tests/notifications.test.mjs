@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { call, login, ACCOUNTS, createProvider, createCustomer, cleanupTestData } from './helpers.mjs';
+import { call, login, ACCOUNTS, createProvider, createCustomer, cleanupTestData, readyToComplete } from './helpers.mjs';
 
 after(cleanupTestData);
 
@@ -66,6 +66,7 @@ test('each step of a booking notifies the other side', async () => {
   await call('PUT', `/orders/${order._id}/status`, caterer.token, { status: 'confirmed' });
   assert.equal((await latestAbout(customer.token, order._id)).title, 'Bell Kitchen confirmed your order');
 
+  await readyToComplete(order._id);
   await call('PUT', `/orders/${order._id}/status`, caterer.token, { status: 'completed' });
   n = await latestAbout(customer.token, order._id);
   assert.equal(n.title, 'Your event with Bell Kitchen is complete');

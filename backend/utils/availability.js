@@ -17,8 +17,12 @@ export const dayRange = (day) => {
 export const addDays = (day, days) => new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 
 // '2027-03-13' -> '13 Mar 2027'
-export const formatDay = (day) => new Date(`${day}T00:00:00Z`)
-  .toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+// Spelled out by hand: newer locale data writes September as "Sept"
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const formatDay = (day) => {
+  const [year, month, date] = day.split('-').map(Number);
+  return `${date} ${MONTHS[month - 1]} ${year}`;
+};
 
 const isRealDay = (value) => typeof value === 'string' && DAY_PATTERN.test(value)
   && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;

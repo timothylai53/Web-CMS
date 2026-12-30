@@ -1,6 +1,8 @@
 import express from 'express';
 import Stripe from 'stripe';
 import User from '../models/User.js';
+import Order from '../models/Order.js';
+import { markOnlinePaid } from '../services/orderPayments.js';
 import { authenticate } from '../middleware/auth.js';
 import { computeOrderTotal, toCents, loadPayableQuotation } from '../services/pricing.js';
 import { sendError, validateObjectId } from '../utils/errors.js';
@@ -53,6 +55,32 @@ router.post('/create-payment-intent', authenticate, async (req, res) => {
     });
   } catch (error) {
     console.error('Stripe Error:', error.message);
+    sendError(res, error);
+  }
+});
+
+// Stripe tells the server directly when a payment goes through, so an order is marked paid even
+// if the customer closed the tab before coming back. The body arrives raw (see server.js) so the
+// signature can be checked; without STRIPE_WEBHOOK_SECRET the webhook is switched off.
+router.post('/webhook', async (req, res) => {
+  const secret = process.env.STRIPE_WEBHOOK_SECRET;
+  if (!secret || !process.env.STRIPE_SECRET_KEY) {
+    return res.status(503).json({ message: 'Stripe webhooks are not set up' });
+  }
+  let event;
+  try {
+    event = getStripe().webhooks.constructEvent(req.body, req.headers['stripe-signature'], secret);
+  } catch {
+    return res.status(400).json({ message: 'Invalid signature' });
+  }
+  try {
+    if (event.type === 'payment_intent.succeeded') {
+      const intent = event.data.object;
+      const order = await Order.findOne({ paymentIntentId: intent.id });
+      if (order && intent.amount === toCents(order.totalAmount)) await markOnlinePaid(order);
+    }
+    res.json({ received: true });
+  } catch (error) {
     sendError(res, error);
   }
 });

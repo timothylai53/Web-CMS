@@ -115,3 +115,10 @@ export const cleanupTestData = async () => {
     return { users: deletedCount };
   });
 };
+
+// Completing an order needs it paid and its event day reached. Quote requests can't be for the
+// past, so tests move a placed order's event to yesterday and mark it paid.
+export const readyToComplete = (orderId) => withDb(async () => {
+  const { default: Order } = await import('../models/Order.js');
+  await Order.updateOne({ _id: orderId }, { paymentStatus: 'paid', eventDate: new Date(Date.now() - 24 * 60 * 60 * 1000) });
+});

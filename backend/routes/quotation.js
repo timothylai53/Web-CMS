@@ -380,7 +380,8 @@ router.put('/:id/accept', authenticate, async (req, res) => {
       }
     }
 
-    // Update status to accepted
+    // Update status to accepted; accepting again doesn't restart the time to pay
+    if (quotation.status !== 'accepted') quotation.acceptedAt = new Date();
     quotation.status = 'accepted';
     quotation.updatedAt = Date.now();
     await quotation.save();
