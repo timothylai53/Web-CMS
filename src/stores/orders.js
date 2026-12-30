@@ -76,17 +76,22 @@ export const useOrdersStore = defineStore('orders', {
       }
     },
 
-    async cancelOrder(orderId) {
-      try {
-        const response = await orderAPI.cancelOrder(orderId)
-        const index = this.orders.findIndex(o => o._id === orderId)
-        if (index !== -1) {
-          this.orders[index] = response.data.order
-        }
-      } catch (error) {
-        console.error('Error cancelling order:', error)
-        throw error
+    // Swap in the server's copy, keeping the caterer details the update response leaves out
+    replaceOrder(updated) {
+      const index = this.orders.findIndex(o => o._id === updated._id)
+      if (index !== -1) {
+        this.orders[index] = { ...this.orders[index], ...updated, providerId: this.orders[index].providerId }
       }
+    },
+
+    async cancelOrder(orderId, reason) {
+      const response = await orderAPI.cancelOrder(orderId, reason)
+      this.replaceOrder(response.data.order)
+    },
+
+    async requestCancellation(orderId, reason) {
+      const response = await orderAPI.requestCancellation(orderId, reason)
+      this.replaceOrder(response.data.order)
     },
 
     async updatePaymentStatus(orderId, paymentStatus) {

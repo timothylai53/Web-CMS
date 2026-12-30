@@ -125,6 +125,14 @@ test('a confirmed order is cancelled by request, which the caterer accepts or de
   assert.equal(done.data.order.paymentStatus, 'refund_pending');
 });
 
+test('a quote whose booking was cancelled cannot be paid again', async () => {
+  const order = await placeOrder();
+  await setStatus(order, { status: 'cancelled', reason: 'Kitchen closed that week' });
+  const again = await call('POST', '/orders', customer.token, { quotationId: order.quotationId, paymentMethod: 'manual_transfer' });
+  assert.equal(again.status, 400);
+  assert.match(again.data.message, /was cancelled.*new quote/);
+});
+
 test('only the customer who placed the order can ask to cancel it', async () => {
   const order = await placeOrder();
   await setStatus(order, { status: 'confirmed' });

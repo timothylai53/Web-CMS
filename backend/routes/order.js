@@ -9,8 +9,9 @@ import { getStripe } from './payment.js';
 import { sendError, validateObjectId } from '../utils/errors.js';
 import { notify, money, eventDay } from '../services/notifications.js';
 import { markOnlinePaid } from '../services/orderPayments.js';
+import { paymentDeadlinePassed, reopenQuote } from '../services/quoteLapse.js';
 import { AVAILABILITY_FIELDS, bookingDateProblem } from '../services/availability.js';
-import { paymentMoveProblem, statusMoveProblem, existingOrderDecision, payBy, ONLINE_METHODS } from '../utils/orderRules.js';
+import { paymentMoveProblem, statusMoveProblem, existingOrderDecision, ONLINE_METHODS } from '../utils/orderRules.js';
 import { dayKey, formatDay } from '../utils/availability.js';
 
 const router = express.Router();
@@ -100,8 +101,13 @@ router.post('/', authenticate, async (req, res) => {
       return res.status(400).json({ message: 'Invalid event date' });
     }
 
-    // One active order per quotation (a cancelled order can be replaced, and so can an online
-    // attempt that never went through: a declined card, a closed FPX page)
+    // A cancelled booking ends the quote: the customer asks for a new one
+    if (await Order.exists({ quotationId: quotation._id, status: 'cancelled' })) {
+      return res.status(400).json({ message: "This booking was cancelled, so the quote can't be paid again. Request a new quote from the caterer." });
+    }
+
+    // One active order per quotation (an online attempt that never went through, like a
+    // declined card or a closed FPX page, makes way for a new one)
     const existingOrder = await Order.findOne({ quotationId: quotation._id, status: { $ne: 'cancelled' } });
     if (existingOrder) {
       const intent = existingOrderDecision(existingOrder, null) === 'replace'
@@ -129,14 +135,9 @@ router.post('/', authenticate, async (req, res) => {
     const provider = await User.findById(quotation.providerId).select(AVAILABILITY_FIELDS);
     const catererName = provider?.businessName || 'the caterer';
 
-    // 48 hours to pay after accepting. After that the quote goes back to the caterer, shown as
-    // expired, so they can check their calendar and send it again.
-    const deadline = payBy(quotation.acceptedAt, quotation.eventDate);
-    if (deadline && deadline < new Date()) {
-      quotation.status = 'quotedEdited';
-      quotation.validUntil = new Date();
-      quotation.acceptedAt = null;
-      await quotation.save();
+    const deadline = paymentDeadlinePassed(quotation);
+    if (deadline) {
+      await reopenQuote(quotation);
       return res.status(400).json({
         message: `The time to pay for this quote ran out on ${formatDay(dayKey(deadline))}. Ask ${catererName} to send it again.`
       });

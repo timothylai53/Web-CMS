@@ -196,6 +196,35 @@ test('after 48 hours the quote goes back to the caterer to send again', async ()
   assert.equal((await call('POST', '/orders', customer, { quotationId: quotation._id, paymentMethod: 'manual_transfer' })).status, 201);
 });
 
+const backdateAcceptance = quotationId => withDb(async () => {
+  const { default: Quotation } = await import('../models/Quotation.js');
+  await Quotation.updateOne({ _id: quotationId }, { acceptedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000) });
+});
+const listedFor = async (token, path, id) => {
+  const data = (await call('GET', path, token)).data;
+  return (Array.isArray(data) ? data : data.quotations).find(q => q._id === id);
+};
+
+test('a quote whose time to pay ran out shows as expired on both lists, so the caterer can resend it', async () => {
+  const quotation = await acceptedQuote();
+  await backdateAcceptance(quotation._id);
+
+  const forCaterer = await listedFor(caterer.token, '/quotations', quotation._id);
+  assert.equal(forCaterer.status, 'quotedEdited');
+  assert.ok(new Date(forCaterer.validUntil) <= new Date());
+  assert.equal(forCaterer.acceptedAt, null);
+  assert.equal((await listedFor(customer, '/quotations/my-quotations', quotation._id)).status, 'quotedEdited');
+  assert.equal((await call('PUT', `/quotations/${quotation._id}`, caterer.token, { status: 'quotedEdited', quotedAmount: 650 })).status, 200);
+});
+
+test('a quote that was booked in time stays accepted after 48 hours', async () => {
+  const quotation = await acceptedQuote();
+  assert.equal((await call('POST', '/orders', customer, { quotationId: quotation._id, paymentMethod: 'manual_transfer' })).status, 201);
+  await backdateAcceptance(quotation._id);
+  assert.equal((await listedFor(customer, '/quotations/my-quotations', quotation._id)).status, 'accepted');
+  assert.equal((await listedFor(caterer.token, '/quotations', quotation._id)).status, 'accepted');
+});
+
 test('the date is checked again when the order is placed', async () => {
   const quotation = await acceptedQuote();
   await call('PUT', '/provider/availability', caterer.token, { blockedDates: ['2027-09-01'] });

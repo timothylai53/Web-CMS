@@ -66,6 +66,11 @@ Declined. Each quote shows the total, the price per guest and a link to the PDF.
   `quotedEdited`, amount above zero) and hasn't expired. The date is checked again: if the caterer
   has since closed it or filled it, the accept is refused with a message. The customer goes straight
   to payment.
+- **Time to pay:** an accepted quote must be paid within **48 hours**, or by the start of the event
+  day if that comes first. **My quotations** shows "Pay by …". After that the quote goes back to the
+  caterer as an expired quote they can send again (it is reopened the next time either side opens
+  their quotes list, or when the customer tries to pay). Quotes accepted before this rule have no
+  deadline.
 - **Decline** (`PUT /api/quotations/:id/reject`): any quote not yet accepted or declined, including
   one still waiting for a price.
 
@@ -78,15 +83,22 @@ The caterer is emailed either way.
 
 | Method | How it works | Order's payment status |
 |---|---|---|
-| Card, FPX, GrabPay | A Stripe payment is created for the server's total (`POST /api/payment/create-payment-intent`); the server checks its amount, quote and customer before creating the order | `paid` once Stripe confirms it |
+| Card, FPX, GrabPay | A Stripe payment is created for the server's total (`POST /api/payment/create-payment-intent`); the server checks its amount, quote and customer. The order is saved **before** the card is charged or the bank page opens, so money never arrives without an order behind it | `pending`, then `paid` once Stripe confirms it |
 | Bank transfer / DuitNow QR | The caterer's bank details (or QR) are shown with the exact amount | `pending_verification` until the caterer checks it |
 
 Stripe needs a key in `backend/.env`; without one, bank transfer still works.
 
+A payment is marked `paid` by whichever notices it first: the customer's success page, the orders
+list re-checking unpaid online orders, or Stripe's webhook (`POST /api/payment/webhook`, which needs
+`STRIPE_WEBHOOK_SECRET`). The caterer is told once. If a card is declined, paying again replaces that
+unpaid attempt; an attempt that is still processing or already paid is never replaced.
+
 ## 5. The order is created
 
-`POST /api/orders`. The server checks the quote is accepted and belongs to this customer, and allows
-only one active order per quote (a cancelled one can be replaced). The event date, time, place,
+`POST /api/orders`. The server checks the quote is accepted and belongs to this customer, that the
+time to pay hasn't run out, and that the caterer hasn't since closed or filled the date. It allows
+only one active order per quote, and a quote whose booking was cancelled can't be paid again (the
+customer requests a new quote). The event date, time, place,
 guests, dishes and price always come from the quote, so they are exactly what the caterer priced;
 the customer can only correct their contact details and add special requests. The order also
 stores the subtotal, service fee and delivery fee, so **My orders** and the payment page can offer a
@@ -96,20 +108,37 @@ stores the subtotal, service fee and delivery fee, so **My orders** and the paym
 
 **Where:** **Orders** in the caterer portal.
 
-- **Verify payment** marks a bank transfer as received (`paid`).
+- **Verify payment** marks a bank transfer as received (`paid`). A paid order can't be marked unpaid
+  again; the only way back is to cancel it and send the refund.
 - **Confirm order**, **Start preparing** and **Mark completed** move it through
-  `pending → confirmed → preparing → completed`; delivery is tracked separately.
+  `pending → confirmed → preparing → completed`; delivery is tracked separately. **Mark completed**
+  needs the payment received and the event day to have come.
 - Completed and cancelled orders are final: their status can't change again.
-- The customer can cancel an order themselves while it is still `pending`.
 - An order with a payment on record (a transfer to check, paid or refunded) can't be deleted, only
   cancelled, so the money trail stays.
+
+### Cancelling and refunds
+
+| Who | When | How |
+|---|---|---|
+| Customer | Order still `pending` | **Cancel order** in **My orders**, with an optional reason |
+| Customer | `confirmed` or `preparing` | **Request cancellation** with a reason. The caterer sees "Wants to cancel" and either cancels it (reason filled in as "Cancelled at your request") or keeps it, with an optional message |
+| Caterer | Any open order | **Cancel order**, with a reason the customer is shown |
+
+Cancelling a `paid` order makes its payment **Refund to send** (`refund_pending`). The caterer's
+**Payments** tab and dashboard list refunds due; **Send refund** refunds a card, FPX or GrabPay
+payment through Stripe, and for a bank transfer the caterer marks it sent after transferring the money
+back. The customer is told at each step and sees the reason, who cancelled and the refund status. If
+a customer cancels after saying they transferred the money, the caterer checks whether it arrived:
+**It arrived, refund it** or **No money came**.
 - **Pack list** starts a draft pack list in **Logistics** with the event filled in (one per order).
 
 ## Notifications
 
 Each step above also adds a notification for the other side (`backend/services/notifications.js`):
-quote requested, quote ready or updated, accepted, declined, order placed or cancelled, payment
-received, order status changes and new reviews. Customers see them in the bell on the top bar;
+quote requested, quote ready or updated, accepted, declined, order placed or cancelled (with the
+reason), payment received, cancellation requested or declined, refund sent, order status changes and
+new reviews. Customers see them in the bell on the top bar;
 caterers in **Notifications** in the portal sidebar, with an unread badge. Both refresh every minute
 (`GET /api/notifications`, `PUT /api/notifications/:id/read`, `PUT /api/notifications/read-all`).
 
@@ -125,12 +154,13 @@ comment, once per order. The review appears on the caterer's profile and in thei
 | Request form | `src/views/storefront/PackagePage.vue`, `src/utils/quoteRequest.js`, `src/utils/quoteDraft.js` |
 | Customer quotes | `src/views/Quotations.vue`, `src/stores/quotations.js` |
 | Caterer quotes | `src/views/CateringProviderQuotations.vue` |
-| Payment | `src/views/Payment.vue`, `src/utils/checkout.js`, `backend/routes/payment.js`, `backend/services/pricing.js` |
+| Payment | `src/views/Payment.vue`, `src/utils/checkout.js`, `src/utils/orderActions.js`, `backend/routes/payment.js`, `backend/services/pricing.js`, `backend/services/orderPayments.js` |
+| Order rules | `backend/utils/orderRules.js` (status and payment moves, time to pay), `backend/services/quoteLapse.js`, `src/utils/orderActions.js`, `src/utils/providerWork.js` |
 | Availability | `backend/utils/availability.js`, `backend/services/availability.js`, `src/utils/availability.js` |
 | Notifications | `backend/routes/notifications.js`, `src/stores/notifications.js`, `src/components/NotificationBell.vue` |
 | API | `backend/routes/quotation.js`, `backend/routes/order.js` |
 | Data | `backend/models/Quotation.js`, `backend/models/Order.js`, `backend/models/Notification.js` |
-| Tests | `backend/tests/orders.test.mjs`, `reviews.test.mjs`, `availability.test.mjs`, `availabilityRules.test.mjs`, `quoteExpiry.test.mjs`, `notifications.test.mjs`; `src/utils/__tests__/pricing.test.js`, `quoteRequest.test.js`, `quoteExpiry.test.js`, `availability.test.js`, `receipt.test.js` |
+| Tests | `backend/tests/orders.test.mjs`, `cancellations.test.mjs`, `orderRules.test.mjs`, `reviews.test.mjs`, `availability.test.mjs`, `availabilityRules.test.mjs`, `quoteExpiry.test.mjs`, `notifications.test.mjs`; `src/utils/__tests__/pricing.test.js`, `quoteRequest.test.js`, `quoteExpiry.test.js`, `availability.test.js`, `receipt.test.js`, `orderActions.test.js` |
 
 ## Not built yet
 

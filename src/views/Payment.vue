@@ -132,7 +132,8 @@
 <script>
 import { useOrdersStore } from '@/stores/orders'
 import { useAuthStore } from '@/stores/auth'
-import api, { paymentAPI } from '@/services/api'
+import api, { orderAPI, paymentAPI } from '@/services/api'
+import { payByCard } from '@/utils/orderActions.js'
 import { formatDate, formatRM } from '@/utils/format.js'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -291,19 +292,20 @@ export default {
         orderPayload.paymentIntentId = intent.paymentIntentId;
 
         // --- PATH 2: CARD PAYMENT (Instant) ---
+        // The order is saved before the card is charged. If the card is declined, paying again
+        // replaces that unpaid order on the server.
         if (this.paymentMethod === 'card') {
-          const result = await this.stripe.confirmCardPayment(intent.clientSecret, {
-            payment_method: {
-              card: this.cardElement,
-              billing_details: { name: this.cardDetails.name, email: orderPayload.customerEmail }
-            }
-          });
-
-          if (result.error) throw new Error(result.error.message);
-
-          // The server re-checks the PaymentIntent with Stripe before marking it paid
           orderPayload.paymentMethod = 'card';
-          const order = await ordersStore.createOrder(orderPayload);
+          const order = await payByCard({
+            createOrder: () => ordersStore.createOrder(orderPayload),
+            confirmCard: () => this.stripe.confirmCardPayment(intent.clientSecret, {
+              payment_method: {
+                card: this.cardElement,
+                billing_details: { name: this.cardDetails.name, email: orderPayload.customerEmail }
+              }
+            }),
+            verify: id => orderAPI.verifyPayment(id)
+          });
           finishOrder();
 
           this.isProcessing = false;

@@ -77,6 +77,7 @@
               <div class="orders__badges">
                 <UiBadge :tone="providerOrderStatus(order.status).tone">{{ providerOrderStatus(order.status).label }}</UiBadge>
                 <UiBadge :tone="paymentStatus(order.paymentStatus).tone">{{ paymentLabel(order.paymentStatus) }}</UiBadge>
+                <UiBadge v-if="hasOpenRequest(order)" tone="red">Wants to cancel</UiBadge>
               </div>
               <select
                 class="orders__select"
@@ -102,6 +103,19 @@
                   Verify payment
                 </UiButton>
                 <UiButton
+                  v-else-if="order.paymentStatus === 'refund_pending'"
+                  size="sm"
+                  variant="secondary"
+                  :loading="busy[order._id] === 'refund'"
+                  :disabled="Boolean(busy[order._id])"
+                  @click="sendRefund(order)"
+                >
+                  Send refund
+                </UiButton>
+                <UiButton v-if="reviewLabel(order)" size="sm" variant="secondary" @click="selectedId = order._id">
+                  {{ reviewLabel(order) }}
+                </UiButton>
+                <UiButton
                   v-if="nextOrderStep(order)"
                   size="sm"
                   :loading="busy[order._id] === 'status'"
@@ -124,6 +138,30 @@
           <UiBadge :tone="providerOrderStatus(selected.status).tone">{{ providerOrderStatus(selected.status).label }}</UiBadge>
           <UiBadge :tone="paymentStatus(selected.paymentStatus).tone">{{ paymentLabel(selected.paymentStatus) }}</UiBadge>
           <span class="pp-muted">Placed {{ formatDateTime(selected.createdAt) }}</span>
+        </div>
+
+        <div v-if="hasOpenRequest(selected)" class="detail__request" role="status">
+          <p>
+            <strong>{{ customerOf(selected) }} asked to cancel</strong>
+            on {{ formatDate(selected.cancellationRequest.requestedAt) }}: “{{ selected.cancellationRequest.reason }}”
+          </p>
+          <p v-if="selected.paymentStatus === 'paid'" class="pp-muted">
+            They've paid, so cancelling means refunding {{ formatRM(selected.totalAmount) }}.
+          </p>
+          <div class="detail__request-actions">
+            <UiButton size="sm" variant="danger" :disabled="Boolean(busy[selected._id])" @click="openCancel(selected, 'Cancelled at your request')">
+              Cancel the order
+            </UiButton>
+            <UiButton size="sm" variant="secondary" :disabled="Boolean(busy[selected._id])" @click="openDecline(selected)">
+              Keep the order
+            </UiButton>
+          </div>
+        </div>
+        <div v-else-if="selected.status === 'cancelled'" class="detail__request detail__request--done">
+          <p>
+            <strong>{{ cancelledByText(selected) }}</strong><template v-if="selected.cancelledAt"> on {{ formatDate(selected.cancelledAt) }}</template>.
+            <template v-if="selected.cancellationReason">Reason: “{{ selected.cancellationReason }}”</template>
+          </p>
         </div>
 
         <div class="detail__grid">
@@ -165,6 +203,40 @@
             >
               Mark bank transfer as received
             </UiButton>
+            <template v-else-if="selected.paymentStatus === 'pending_verification'">
+              <p class="detail__pay-note">
+                {{ customerOf(selected) }} said they transferred {{ formatRM(selected.totalAmount) }} before the order was cancelled. Did it arrive?
+              </p>
+              <div class="detail__pay-actions">
+                <UiButton
+                  size="sm"
+                  variant="secondary"
+                  :loading="busy[selected._id] === 'payment'"
+                  :disabled="Boolean(busy[selected._id])"
+                  @click="settleTransfer(selected, true)"
+                >
+                  It arrived, refund it
+                </UiButton>
+                <UiButton size="sm" variant="ghost" :disabled="Boolean(busy[selected._id])" @click="settleTransfer(selected, false)">
+                  No money came
+                </UiButton>
+              </div>
+            </template>
+            <template v-else-if="selected.paymentStatus === 'refund_pending'">
+              <p class="detail__pay-note">{{ refundNote(selected) }}</p>
+              <UiButton
+                size="sm"
+                class="detail__verify"
+                :loading="busy[selected._id] === 'refund'"
+                :disabled="Boolean(busy[selected._id])"
+                @click="sendRefund(selected)"
+              >
+                {{ isOnline(selected) ? 'Send refund' : 'Mark refund as sent' }}
+              </UiButton>
+            </template>
+            <p v-else-if="selected.paymentStatus === 'refunded'" class="detail__pay-note">
+              Refunded<template v-if="selected.refundedAt"> on {{ formatDate(selected.refundedAt) }}</template>.
+            </p>
           </section>
           <section>
             <h3 class="detail__heading">Progress</h3>
@@ -177,6 +249,7 @@
               :options="statusOptions"
               @update:model-value="value => settle(changeStatus(selected, value))"
             />
+            <p v-if="completionHint(selected)" class="detail__pay-note">{{ completionHint(selected) }}.</p>
             <UiSelect
               :key="`delivery-${selectKey}`"
               label="Delivery"
@@ -213,7 +286,7 @@
           variant="ghost"
           class="detail__cancel"
           :disabled="Boolean(busy[selected._id])"
-          @click="cancelOrder(selected)"
+          @click="openCancel(selected)"
         >
           Cancel order
         </UiButton>
@@ -237,6 +310,39 @@
         </UiButton>
       </template>
     </UiModal>
+
+    <UiModal :open="Boolean(cancelTarget)" :title="cancelTarget ? `Cancel ${orderNo(cancelTarget)}?` : ''" width="480px" @close="cancelTarget = null">
+      <template v-if="cancelTarget">
+        <p class="detail__dialog-text">
+          {{ customerOf(cancelTarget) }} will be told the order is cancelled, with your reason.
+          <template v-if="cancelTarget.paymentStatus === 'paid'">Their {{ formatRM(cancelTarget.totalAmount) }} then becomes a refund for you to send.</template>
+        </p>
+        <UiTextarea v-model="cancelReason" label="Reason for the customer" rows="3" maxlength="500" :error="cancelError" />
+      </template>
+      <template #footer>
+        <UiButton variant="secondary" :disabled="cancelBusy" @click="cancelTarget = null">Keep order</UiButton>
+        <UiButton variant="danger" :loading="cancelBusy" @click="confirmCancel">Cancel order</UiButton>
+      </template>
+    </UiModal>
+
+    <UiModal :open="Boolean(declineTarget)" title="Keep this order?" width="480px" @close="declineTarget = null">
+      <template v-if="declineTarget">
+        <p class="detail__dialog-text">
+          {{ customerOf(declineTarget) }} will be told you can't cancel {{ orderNo(declineTarget) }}. The order carries on as planned.
+        </p>
+        <UiTextarea
+          v-model="declineMessage"
+          label="Message to the customer (optional)"
+          hint="For example, that the ingredients are already bought."
+          rows="3"
+          maxlength="500"
+        />
+      </template>
+      <template #footer>
+        <UiButton variant="secondary" :disabled="declineBusy" @click="declineTarget = null">Back</UiButton>
+        <UiButton :loading="declineBusy" @click="confirmDecline">Send reply</UiButton>
+      </template>
+    </UiModal>
   </div>
 </template>
 
@@ -246,7 +352,7 @@ import { useConfirmStore } from '@/stores/confirm'
 import { useProviderWorkStore } from '@/stores/providerWork'
 import { useToastStore } from '@/stores/toast'
 import { formatDate, formatRM } from '@/utils/format.js'
-import { customerChatLink, matchesOrderTab, nextOrderStep, providerOrderStatus } from '@/utils/providerWork.js'
+import { completionBlocker, customerChatLink, matchesOrderTab, nextOrderStep, providerOrderStatus } from '@/utils/providerWork.js'
 import { paymentStatus } from '@/utils/statusLabels.js'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -256,11 +362,12 @@ import UiModal from '@/components/ui/UiModal.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 import UiTabs from '@/components/ui/UiTabs.vue'
+import UiTextarea from '@/components/ui/UiTextarea.vue'
 
 const TABS = [
   { value: 'new', label: 'New' },
   { value: 'active', label: 'In progress' },
-  { value: 'payment', label: 'Payments to verify' },
+  { value: 'payment', label: 'Payments' },
   { value: 'completed', label: 'Completed' },
   { value: 'cancelled', label: 'Cancelled' },
   { value: 'all', label: 'All' }
@@ -269,17 +376,18 @@ const TABS = [
 const EMPTY = {
   new: { title: 'No new orders', message: 'New bookings appear here when customers accept your quotes.' },
   active: { title: 'Nothing in progress', message: 'Confirmed orders you are preparing show up here.' },
-  payment: { title: 'No payments to verify', message: 'Bank transfers waiting for your check appear here.' },
+  payment: { title: 'No payments to handle', message: 'Bank transfers to check and refunds to send appear here.' },
   completed: { title: 'No completed orders yet', message: 'Finished events are kept here.' },
   cancelled: { title: 'No cancelled orders', message: 'Orders that were called off appear here.' },
   all: { title: 'No orders yet', message: 'Orders appear here once customers accept your quotes and pay.' }
 }
 
 const PAYMENT_METHODS = { card: 'Card', fpx: 'FPX online banking', grabpay: 'GrabPay', manual_transfer: 'Bank transfer' }
+const ONLINE_METHODS = ['card', 'fpx', 'grabpay']
 
 export default {
   name: 'CateringProviderOrders',
-  components: { UiBadge, UiButton, UiEmptyState, UiIcon, UiModal, UiSelect, UiSkeleton, UiTabs },
+  components: { UiBadge, UiButton, UiEmptyState, UiIcon, UiModal, UiSelect, UiSkeleton, UiTabs, UiTextarea },
   setup() {
     return { work: useProviderWorkStore(), confirm: useConfirmStore(), toast: useToastStore() }
   },
@@ -287,8 +395,13 @@ export default {
     return {
       search: '',
       selectedId: '',
-      // orderId -> 'status' | 'payment' | 'delivery' while a request for that order runs
+      // orderId -> 'status' | 'payment' | 'delivery' | 'refund' | 'decline' while a request for that order runs
       busy: {},
+      cancelTarget: null,
+      cancelReason: '',
+      cancelError: '',
+      declineTarget: null,
+      declineMessage: '',
       // Bumped after a dropdown change in the details so it re-renders from the saved value
       selectKey: 0,
       statusOptions: [
@@ -338,6 +451,12 @@ export default {
     },
     emptyText() {
       return EMPTY[this.tab]
+    },
+    cancelBusy() {
+      return Boolean(this.cancelTarget && this.busy[this.cancelTarget._id])
+    },
+    declineBusy() {
+      return Boolean(this.declineTarget && this.busy[this.declineTarget._id])
     }
   },
   watch: {
@@ -366,7 +485,34 @@ export default {
       return order.customerName || order.userId?.username || 'Customer'
     },
     paymentLabel(status) {
-      return status === 'pending_verification' ? 'Transfer to verify' : paymentStatus(status).label
+      if (status === 'pending_verification') return 'Transfer to verify'
+      if (status === 'refund_pending') return 'Refund to send'
+      return paymentStatus(status).label
+    },
+    isOnline(order) {
+      return ONLINE_METHODS.includes(order.paymentMethod)
+    },
+    hasOpenRequest(order) {
+      return Boolean(order?.cancellationRequest) && !this.isFinished(order)
+    },
+    // A row button that opens the details, for work the details hold
+    reviewLabel(order) {
+      if (order.status === 'cancelled' && order.paymentStatus === 'pending_verification') return 'Check transfer'
+      if (this.hasOpenRequest(order)) return 'Review request'
+      return ''
+    },
+    cancelledByText(order) {
+      if (order.cancelledBy === 'customer') return `${this.customerOf(order)} cancelled this order`
+      if (order.cancelledBy === 'caterer') return 'You cancelled this order'
+      return 'This order was cancelled'
+    },
+    refundNote(order) {
+      const amount = formatRM(order.totalAmount)
+      if (this.isOnline(order)) return `Sending the refund returns ${amount} to the customer's ${PAYMENT_METHODS[order.paymentMethod]} payment through Stripe.`
+      return `Transfer ${amount} back to ${this.customerOf(order)}, then mark the refund as sent here.`
+    },
+    completionHint(order) {
+      return ['confirmed', 'preparing'].includes(order.status) ? completionBlocker(order) : ''
     },
     paymentMethodLabel(method) {
       return PAYMENT_METHODS[method] || 'Card'
@@ -417,23 +563,68 @@ export default {
       return ['completed', 'cancelled'].includes(order?.status)
     },
     setStatus(order, status) {
+      if (status === 'completed') {
+        const blocker = completionBlocker(order)
+        if (blocker) {
+          this.toast.show(`${blocker}.`, 'error')
+          return Promise.resolve(false)
+        }
+      }
       const label = providerOrderStatus(status).label
       return this.run(order, 'status', () => orderAPI.updateOrderStatus(order._id, status), `${this.orderNo(order)} is now ${label.toLowerCase()}.`)
     },
     async changeStatus(order, status) {
       if (status === order.status) return
-      if (status === 'cancelled') return this.cancelOrder(order)
+      if (status === 'cancelled') return this.openCancel(order)
       await this.setStatus(order, status)
     },
-    async cancelOrder(order) {
-      const ok = await this.confirm.ask({
-        title: `Cancel ${this.orderNo(order)}?`,
-        message: `${this.customerOf(order)} will be emailed that the order is cancelled. Refund any payment yourself.`,
-        confirmLabel: 'Cancel order',
-        cancelLabel: 'Keep order',
-        tone: 'danger'
-      })
-      if (ok) await this.setStatus(order, 'cancelled')
+    openCancel(order, reason = '') {
+      this.cancelTarget = order
+      this.cancelReason = reason
+      this.cancelError = ''
+    },
+    async confirmCancel() {
+      const order = this.cancelTarget
+      const reason = this.cancelReason.trim()
+      if (!reason) {
+        this.cancelError = "Tell the customer why you're cancelling."
+        return
+      }
+      const done = await this.run(order, 'status', () => orderAPI.updateOrderStatus(order._id, 'cancelled', { reason }), `${this.orderNo(order)} is cancelled.`)
+      if (done) this.cancelTarget = null
+    },
+    openDecline(order) {
+      this.declineTarget = order
+      this.declineMessage = ''
+    },
+    async confirmDecline() {
+      const order = this.declineTarget
+      const done = await this.run(order, 'decline', () => orderAPI.declineCancellation(order._id, this.declineMessage.trim()),
+        `We've told ${this.customerOf(order)} the order goes ahead.`)
+      if (done) this.declineTarget = null
+    },
+    settleTransfer(order, arrived) {
+      return arrived
+        ? this.run(order, 'payment', () => orderAPI.updatePaymentStatus(order._id, 'refund_pending'), `A refund of ${formatRM(order.totalAmount)} is now due.`)
+        : this.run(order, 'payment', () => orderAPI.updatePaymentStatus(order._id, 'pending'), 'Marked as not paid.')
+    },
+    async sendRefund(order) {
+      const amount = formatRM(order.totalAmount)
+      const ok = await this.confirm.ask(this.isOnline(order)
+        ? {
+            title: `Refund ${amount}?`,
+            message: `Stripe returns the money to ${this.customerOf(order)}'s ${PAYMENT_METHODS[order.paymentMethod]} payment. It can take 5 to 10 working days to show.`,
+            confirmLabel: 'Send refund',
+            cancelLabel: 'Not now'
+          }
+        : {
+            title: 'Mark this refund as sent?',
+            message: `Only do this once you've transferred ${amount} back to ${this.customerOf(order)}. They'll be told it's on its way.`,
+            confirmLabel: 'Mark as sent',
+            cancelLabel: 'Not yet'
+          })
+      if (!ok) return
+      await this.run(order, 'refund', () => orderAPI.refundOrder(order._id), `Refund for ${this.orderNo(order)} sent.`)
     },
     async markPaid(order) {
       const ok = await this.confirm.ask({
@@ -626,6 +817,46 @@ export default {
   color: var(--cf-text);
   font-size: var(--cf-text-sm);
   overflow-wrap: anywhere;
+}
+
+.detail__request {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid #fecaca;
+  border-radius: var(--cf-radius-sm);
+  background: #fef2f2;
+  color: var(--cf-text);
+  font-size: var(--cf-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.detail__request--done {
+  border-color: var(--cf-border);
+  background: var(--cf-surface);
+}
+
+.detail__request-actions,
+.detail__pay-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.detail__pay-note {
+  margin-top: 10px;
+  color: var(--cf-muted);
+  font-size: var(--cf-text-xs);
+  line-height: 1.5;
+}
+
+.detail__dialog-text {
+  margin-bottom: 12px;
+  color: var(--cf-text);
+  font-size: var(--cf-text-sm);
+  line-height: 1.6;
 }
 
 .detail__cancel {

@@ -117,8 +117,11 @@ export const orderAPI = {
   getAllOrders: () => api.get('/orders'),
   getOrderById: (id) => api.get(`/orders/${id}`),
   verifyPayment: (id) => api.post(`/orders/${id}/verify-payment`),
-  cancelOrder: (id) => api.put(`/orders/${id}/cancel`),
-  updateOrderStatus: (id, status) => api.put(`/orders/${id}/status`, { status }),
+  cancelOrder: (id, reason) => api.put(`/orders/${id}/cancel`, { reason }),
+  requestCancellation: (id, reason) => api.put(`/orders/${id}/cancel-request`, { reason }),
+  declineCancellation: (id, message) => api.put(`/orders/${id}/cancel-request/decline`, { message }),
+  refundOrder: (id) => api.put(`/orders/${id}/refund`),
+  updateOrderStatus: (id, status, extra = {}) => api.put(`/orders/${id}/status`, { status, ...extra }),
   updatePaymentStatus: (id, paymentStatus) => api.put(`/orders/${id}/payment`, { paymentStatus }),
   updateDeliveryStatus: (id, deliveryStatus) => api.put(`/orders/${id}/delivery`, { deliveryStatus }),
   deleteOrder: (id) => api.delete(`/orders/${id}`)

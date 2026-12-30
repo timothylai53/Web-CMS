@@ -16,6 +16,7 @@ describe('order status labels', () => {
     expect(paymentStatus('pending_verification')).toEqual({ label: 'Verifying payment', tone: 'amber' })
     expect(paymentStatus('paid')).toEqual({ label: 'Paid', tone: 'green' })
     expect(paymentStatus('refunded')).toEqual({ label: 'Refunded', tone: 'gray' })
+    expect(paymentStatus('refund_pending')).toEqual({ label: 'Refund on its way', tone: 'amber' })
   })
 
   it('sorts orders into Active, Completed and Cancelled tabs', () => {

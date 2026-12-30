@@ -11,6 +11,7 @@ const PAYMENT = {
   pending: { label: 'Payment pending', tone: 'amber' },
   pending_verification: { label: 'Verifying payment', tone: 'amber' },
   paid: { label: 'Paid', tone: 'green' },
+  refund_pending: { label: 'Refund on its way', tone: 'amber' },
   refunded: { label: 'Refunded', tone: 'gray' }
 }
 

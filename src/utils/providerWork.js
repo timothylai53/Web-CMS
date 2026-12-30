@@ -1,3 +1,5 @@
+import { formatDate } from './format.js'
+
 // What a caterer needs to act on, worked out from the orders and quotations the portal already loads.
 
 const DAY = 24 * 60 * 60 * 1000
@@ -24,7 +26,9 @@ export function actionItems(orders, quotations, now = new Date()) {
 
   const quotes = list(quotations).filter(q => q.status === 'pending' || q.status === 'reviewed').length
   const confirm = allOrders.filter(o => o.status === 'pending').length
-  const verify = allOrders.filter(o => o.paymentStatus === 'pending_verification' && o.status !== 'cancelled').length
+  const verify = allOrders.filter(o => o.paymentStatus === 'pending_verification').length
+  const refunds = allOrders.filter(o => o.paymentStatus === 'refund_pending').length
+  const cancelRequests = allOrders.filter(o => o.cancellationRequest && isOpen(o)).length
   const events = allOrders.filter(o => {
     if (o.status !== 'confirmed' && o.status !== 'preparing') return false
     const date = startOfDay(o.eventDate)
@@ -35,6 +39,8 @@ export function actionItems(orders, quotations, now = new Date()) {
     { key: 'quotes', count: quotes, label: plural(quotes, 'quote to price', 'quotes to price'), to: '/provider/quotations?tab=new' },
     { key: 'confirm', count: confirm, label: plural(confirm, 'order to confirm', 'orders to confirm'), to: '/provider/orders?tab=new' },
     { key: 'verify', count: verify, label: plural(verify, 'bank transfer to verify', 'bank transfers to verify'), to: '/provider/orders?tab=payment' },
+    { key: 'refunds', count: refunds, label: plural(refunds, 'refund to send', 'refunds to send'), to: '/provider/orders?tab=payment' },
+    { key: 'cancelRequests', count: cancelRequests, label: plural(cancelRequests, 'cancellation request', 'cancellation requests'), to: '/provider/orders?tab=active' },
     { key: 'events', count: events, label: plural(events, 'event in the next 7 days', 'events in the next 7 days'), to: '/provider/events' }
   ]
 }
@@ -100,13 +106,23 @@ const NEXT_STEP = {
 
 export const nextOrderStep = order => NEXT_STEP[order?.status] || null
 
+// Why "Mark completed" has to wait, matching the server: the payment must be in and the event
+// day must have come. '' when it can be completed.
+export function completionBlocker(order, now = new Date()) {
+  if (order?.paymentStatus !== 'paid') return 'Mark the payment as received first'
+  const eventDay = startOfDay(order.eventDate)
+  if (eventDay && eventDay > startOfDay(now)) return `You can complete it from ${formatDate(eventDay)}`
+  return ''
+}
+
 // Order list tabs. Tabs are filters, not partitions: an unconfirmed order with a bank transfer
-// to check shows under both "new" and "payment".
+// to check shows under both "new" and "payment". A cancelled order stays under "payment" while
+// its transfer is unchecked or its refund unsent.
 const ORDER_TABS = {
   all: () => true,
   new: order => order.status === 'pending',
   active: order => order.status === 'confirmed' || order.status === 'preparing',
-  payment: order => order.paymentStatus === 'pending_verification' && order.status !== 'cancelled',
+  payment: order => ['pending_verification', 'refund_pending'].includes(order.paymentStatus),
   completed: order => order.status === 'completed',
   cancelled: order => order.status === 'cancelled'
 }

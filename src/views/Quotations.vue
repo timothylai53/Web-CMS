@@ -80,6 +80,9 @@
           <p v-if="tabOf(quotation) === 'awaiting'" class="quote__hint">
             The caterer usually replies within 24 hours.
           </p>
+          <p v-else-if="dueOf(quotation)" :class="['quote__hint', { 'quote__hint--expired': dueOf(quotation).overdue }]">
+            {{ dueOf(quotation).text }}<template v-if="dueOf(quotation).overdue">. Ask the caterer to send it again.</template>
+          </p>
           <p v-else-if="expiryOf(quotation).text" :class="['quote__hint', { 'quote__hint--expired': expiryOf(quotation).expired }]">
             {{ expiryOf(quotation).text }}<template v-if="expiryOf(quotation).expired">. Message the caterer for an updated quote.</template>
           </p>
@@ -94,7 +97,10 @@
               <span v-if="orderFor(quotation)" class="quote__paid">
                 Booked · <router-link to="/orders" class="quote__link">View order</router-link>
               </span>
-              <UiButton v-else size="sm" @click="payNow(quotation)">Pay now</UiButton>
+              <span v-else-if="bookingCancelled(quotation)" class="quote__paid quote__paid--off">
+                Booking cancelled · request a new quote to book again
+              </span>
+              <UiButton v-else-if="!dueOf(quotation)?.overdue" size="sm" @click="payNow(quotation)">Pay now</UiButton>
             </template>
           </div>
         </UiCard>
@@ -166,7 +172,7 @@
           <UiButton variant="danger" @click="confirmAction = { type: 'reject', quotation: selected }">Decline</UiButton>
           <UiButton v-if="!expiryOf(selected).expired" @click="confirmAction = { type: 'accept', quotation: selected }">Accept quote</UiButton>
         </template>
-        <UiButton v-else-if="selected && selected.status === 'accepted' && !orderFor(selected)" @click="payNow(selected)">Pay now</UiButton>
+        <UiButton v-else-if="selected && selected.status === 'accepted' && !orderFor(selected) && !bookingCancelled(selected) && !dueOf(selected)?.overdue" @click="payNow(selected)">Pay now</UiButton>
       </template>
     </UiModal>
 
@@ -193,6 +199,7 @@ import { buildCheckoutData } from '@/utils/checkout.js'
 import { formatDate, formatRM } from '@/utils/format.js'
 import { quotationStatus, quotationTab } from '@/utils/statusLabels.js'
 import { quoteExpiry } from '@/utils/quoteExpiry.js'
+import { payDeadline } from '@/utils/orderActions.js'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -284,6 +291,15 @@ export default {
     },
     expiryOf(quotation) {
       return quoteExpiry(quotation)
+    },
+    // Accepted and not booked yet: when it has to be paid by
+    dueOf(quotation) {
+      return this.orderFor(quotation) || this.bookingCancelled(quotation) ? null : payDeadline(quotation)
+    },
+    // Matches the server: a quote whose booking was cancelled can't be paid again
+    bookingCancelled(quotation) {
+      const id = String(quotation._id)
+      return (this.ordersStore.orders || []).some(order => String(order.quotationId) === id && order.status === 'cancelled')
     },
     badgeOf(quotation) {
       return this.expiryOf(quotation).expired ? { label: 'Expired', tone: 'gray' } : quotationStatus(quotation.status)
@@ -696,6 +712,11 @@ export default {
   color: var(--cf-text);
   font-size: var(--cf-text-sm);
   font-weight: 600;
+}
+
+.quote__paid--off {
+  color: var(--cf-muted);
+  font-weight: 500;
 }
 
 .quote__link {
