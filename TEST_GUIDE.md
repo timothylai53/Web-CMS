@@ -18,6 +18,7 @@ Unit tests for the logic behind the pages, in `src/**/__tests__/`:
 | Prices and checkout | `pricing`, `checkout`, `quoteRequest`, `quoteDraft`, `receipt` |
 | Orders | `orderActions` (cancel or request, time to pay, card order before charge, transfer slips) |
 | Long lists | `paging` (Show more) |
+| Order, quote and toast stores | `stores/ordersQuotes` (merging an updated order, hiding expired quotes, toasts going away) |
 | Dates and quotes | `availability` (closed and full days), `quoteExpiry` |
 | Notifications | `stores/notifications`, `format` (time ago) |
 | Caterer search and display | `caterers` (including search by date), `format`, `statusLabels`, `assets`, `richText` |
@@ -50,6 +51,9 @@ npm test                    # in another
 | `quoteRequests.test.mjs` | A second open request for the same package and day is flagged, unless the customer insists |
 | `housekeeping.test.mjs` | The hourly tidy-up: expired requests, unconfirmed orders cancelled, reminders, paid orders completed after a week; running twice changes nothing |
 | `security.test.mjs` | Security headers; request limits refuse with 429 and Retry-After, per address or per account |
+| `authorization.test.mjs` | Every order, quote, menu, stock and notification route tried as another customer, another caterer and signed out; extra fields can't change owners or prices; filters in the address match plain values only; size limits; no reply carries a password hash |
+| `indexes.test.mjs` | The busiest queries use a database index (checked against MongoDB's query plan) |
+| `providerSettings.test.mjs` | Caterer order rules and QR are checked like the form; bank account and document changes wait for admin approval; rejected applications; password change; chat read receipts; equipment check-in with losses |
 | `cancellations.test.mjs` | Cancelling with a reason, refunds due and sent, customer cancellation requests accepted or declined, a cancelled booking's quote can't be paid again |
 | `orderRules.test.mjs` | The order rules on their own: payment and status moves, replacing an unpaid online attempt, the time to pay |
 | `reviews.test.mjs` | Only the customer of a completed order can review it, once |

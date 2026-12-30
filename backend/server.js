@@ -43,6 +43,8 @@ if (envCheck.errors.length) {
 const app = express();
 const PORT = process.env.PORT || 5000;
 app.disable('x-powered-by');
+// Query strings give plain text only, never objects like ?id[$ne]=x that could reshape a database filter
+app.set('query parser', 'simple');
 
 // Middleware
 app.use(securityHeaders);
@@ -54,8 +56,12 @@ app.use(cors({
 }));
 // Stripe signs the raw webhook body, so it must not be parsed as JSON first
 app.use('/api/payment/webhook', express.raw({ type: 'application/json' }));
-app.use(express.json({ limit: '50mb' })); // For image uploads (base64)
-app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+// Sign-up and the caterer profile send pictures and documents inside the JSON, so they take large
+// bodies; everything else is kept small
+const PICTURE_ROUTES = ['/api/auth/register', '/api/provider'];
+app.use(PICTURE_ROUTES, express.json({ limit: '50mb' }));
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 
 // Serve uploaded files
 // nosniff: browsers use the type the server sends instead of guessing from the content

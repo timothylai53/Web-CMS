@@ -104,4 +104,10 @@ quotationSchema.pre('save', async function(next) {
   next();
 });
 
+// My quotations, a caterer's quotations (and the duplicate-request check), and the tidy-up
+quotationSchema.index({ userId: 1, createdAt: -1 });
+quotationSchema.index({ providerId: 1, createdAt: -1 });
+quotationSchema.index({ userId: 1, providerId: 1, packageId: 1, eventDate: 1 });
+quotationSchema.index({ status: 1, eventDate: 1 });
+
 export default mongoose.model('Quotation', quotationSchema);

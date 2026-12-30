@@ -161,5 +161,8 @@ packageSchema.pre('validate', function(next) {
   next();
 });
 
+packageSchema.index({ providerId: 1 });
+foodItemSchema.index({ providerId: 1, category: 1, name: 1 });
+
 export const Package = mongoose.model('Package', packageSchema);
 export const FoodItem = mongoose.model('FoodItem', foodItemSchema);

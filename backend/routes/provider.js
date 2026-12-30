@@ -3,6 +3,7 @@ import User from '../models/User.js';
 import { authenticate, isCateringProvider } from '../middleware/auth.js';
 import { PRIVATE_FIELDS } from '../models/User.js';
 import { sendError, validateObjectId, isValidDocumentData } from '../utils/errors.js';
+import { operationsProblem, qrProblem, brandingProblem, OPERATION_FIELDS } from '../utils/providerSettings.js';
 import { changePassword } from '../utils/password.js';
 import { VISIBLE_PROVIDER_QUERY } from '../services/caterers.js';
 import { cleanBlockedDates, cleanMaxEventsPerDay, dayKey } from '../utils/availability.js';
@@ -141,6 +142,11 @@ router.put('/profile/branding', authenticate, isCateringProvider, async (req, re
       logo, banner, aboutUs, gallery
     } = req.body;
 
+    const pictures = brandingProblem({ logo, banner, gallery });
+    if (pictures) {
+      return res.status(400).json({ message: pictures });
+    }
+
     // The email is the caterer's sign-in, so it is never changed from the shop profile
     const updateData = {
       address,
@@ -175,21 +181,15 @@ router.put('/profile/branding', authenticate, isCateringProvider, async (req, re
 // Update operations
 router.put('/profile/operations', authenticate, isCateringProvider, async (req, res) => {
   try {
-    const { 
-      serviceAreaType, deliveryRadius, serviceLocations, 
-      leadTimeDays, minimumOrderValue, 
-      operatingDays, operatingHours 
-    } = req.body;
+    // Only the fields sent change; the rules are checked as they will be after saving
+    const changes = Object.fromEntries(OPERATION_FIELDS.filter(field => req.body?.[field] !== undefined).map(field => [field, req.body[field]]));
+    const current = await User.findById(req.user.userId).select(OPERATION_FIELDS.join(' ')).lean();
+    const problem = operationsProblem({ ...current, ...changes });
+    if (problem) {
+      return res.status(400).json({ message: problem });
+    }
 
-    await User.findByIdAndUpdate(req.user.userId, {
-      serviceAreaType,
-      deliveryRadius,
-      serviceLocations,
-      leadTimeDays,
-      minimumOrderValue,
-      operatingDays,
-      operatingHours
-    });
+    await User.findByIdAndUpdate(req.user.userId, changes);
 
     res.json({ message: 'Operational rules updated successfully' });
   } catch (error) {
@@ -205,6 +205,11 @@ router.put('/profile/financial', authenticate, isCateringProvider, async (req, r
       bankAccount, bankName, accountHolderName, bankQr, bankQrFileName,
       notifications, pendingChanges 
     } = req.body;
+
+    const qr = qrProblem(bankQr);
+    if (qr) {
+      return res.status(400).json({ message: qr });
+    }
 
     const updateData = {
       bankName,

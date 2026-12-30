@@ -209,12 +209,17 @@ router.delete('/packages/:id', authenticate, isAdmin, async (req, res) => {
   }
 });
 
+// Dishes of approved, active caterers only, optionally one caterer's
+const visibleFoodQuery = async (providerId) => {
+  const visibleIds = await visibleProviderIds();
+  if (!providerId) return { providerId: { $in: visibleIds } };
+  return { providerId: visibleIds.some(id => String(id) === String(providerId)) ? providerId : null };
+};
+
 // Get all food items (optionally filtered by providerId)
 router.get('/foods', async (req, res) => {
   try {
-    const { providerId } = req.query;
-    const query = providerId ? { providerId } : {};
-    const foods = await FoodItem.find(query).sort({ category: 1, name: 1 });
+    const foods = await FoodItem.find(await visibleFoodQuery(req.query.providerId)).sort({ category: 1, name: 1 });
     res.json(foods);
   } catch (error) {
     sendError(res, error, { message: 'Server error', error: error.message });
@@ -224,11 +229,7 @@ router.get('/foods', async (req, res) => {
 // Get available food items (optionally filtered by providerId)
 router.get('/foods/available', async (req, res) => {
   try {
-    const { providerId } = req.query;
-    const query = { available: true };
-    if (providerId) {
-      query.providerId = providerId;
-    }
+    const query = { ...(await visibleFoodQuery(req.query.providerId)), available: true };
     const foods = await FoodItem.find(query).sort({ category: 1, name: 1 });
     res.json(foods);
   } catch (error) {

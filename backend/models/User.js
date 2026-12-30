@@ -266,4 +266,7 @@ userSchema.methods.comparePassword = async function(candidatePassword) {
 // Fields that must never be sent to the browser
 export const PRIVATE_FIELDS = '-password -resetPasswordTokenHash -resetPasswordExpiresAt';
 
+// The list of live caterers
+userSchema.index({ role: 1, approvalStatus: 1, isActive: 1 });
+
 export default mongoose.model('User', userSchema);
