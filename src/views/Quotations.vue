@@ -203,6 +203,7 @@ import { formatDate, formatRM } from '@/utils/format.js'
 import { quotationStatus, quotationTab } from '@/utils/statusLabels.js'
 import { quoteExpiry } from '@/utils/quoteExpiry.js'
 import { payDeadline } from '@/utils/orderActions.js'
+import { categorizeRequirements, isNumberedCategory, isSingleLineCategory, singleLineText } from '@/utils/quoteRequirements.js'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import { firstPage, showMoreLabel } from '@/utils/paging.js'
@@ -401,176 +402,11 @@ export default {
     },
     // Groups the request summary text into categories for the details view.
     getCategorizedRequirements(quotation) {
-      const rawText = String(quotation?.additionalRequests || '').trim()
-      if (!rawText) return []
-
-      const groups = {}
-      const normalizedLines = rawText
-        .split(/\r?\n|;/)
-        .map(line => line.trim())
-        .filter(Boolean)
-
-      const isBoilerplateLine = (line) => {
-        const cleaned = String(line || '').trim()
-        if (!cleaned) return true
-        if (/^[━\-_=]{3,}$/.test(cleaned)) return true
-
-        const upper = cleaned.toUpperCase()
-        const ignoredHeaders = [
-          'QUOTATION REQUEST',
-          'SELECTED ITEMS',
-          'BASED ON PACKAGE',
-          'STANDARD PRICE'
-        ]
-        return ignoredHeaders.some(header => upper.includes(header))
-      }
-
-      const addGroupItem = (name, item) => {
-        const categoryName = this.normalizeRequirementCategory(name)
-        if (!groups[categoryName]) {
-          groups[categoryName] = []
-        }
-        if (item && item.trim()) {
-          const cleanedItem = item.trim()
-
-          if (this.isSingleLineRequirementCategory(categoryName)) {
-            if (groups[categoryName].length === 0) {
-              groups[categoryName].push(cleanedItem)
-            } else {
-              groups[categoryName][0] = `${groups[categoryName][0]} ${cleanedItem}`.replace(/\s+/g, ' ').trim()
-            }
-            return
-          }
-
-          groups[categoryName].push(cleanedItem)
-        }
-      }
-
-      let currentCategory = 'General'
-
-      normalizedLines.forEach((line) => {
-        const upperLine = line.toUpperCase()
-        if (upperLine.startsWith('CUSTOMER REMARKS')) {
-          currentCategory = 'Customer remarks'
-          if (!groups[currentCategory]) {
-            groups[currentCategory] = []
-          }
-          return
-        }
-
-        if (isBoilerplateLine(line)) {
-          return
-        }
-
-        const headingOnlyMatch = line.match(/^([^:]{2,40})\s*:\s*$/)
-        if (headingOnlyMatch) {
-          currentCategory = this.normalizeRequirementCategory(headingOnlyMatch[1])
-          if (!groups[currentCategory]) {
-            groups[currentCategory] = []
-          }
-          return
-        }
-
-        const categoryMatch = line.match(/^([^:]{2,40})\s*:\s*(.+)$/)
-
-        if (categoryMatch) {
-          const category = this.normalizeRequirementCategory(categoryMatch[1])
-          const body = categoryMatch[2].trim()
-
-          currentCategory = category
-
-          const numberedItemMatches = body.match(/\d+[)\-]\s+[^\d].*?(?=(?:\s\d+[)\-]\s+)|$)|\d+\.(?!\d)\s+.*?(?=(?:\s\d+\.(?!\d)\s+)|$)/g)
-
-          if (Array.isArray(numberedItemMatches) && numberedItemMatches.length > 0) {
-            numberedItemMatches
-              .map(item => item.replace(/^\d+\s*[)\.-]\s*/, '').trim())
-              .filter(Boolean)
-              .forEach(item => addGroupItem(category, item))
-            return
-          }
-
-          body
-            .split(/,/)
-            .map(part => part.trim())
-            .filter(Boolean)
-            .forEach(item => addGroupItem(category, item))
-          return
-        }
-
-        const cleanedItem = line
-          .replace(/^[-•]\s*/, '')
-          .replace(/^\d+\s*[\.)-]\s*/, '')
-          .trim()
-
-        if (cleanedItem) {
-          addGroupItem(currentCategory, cleanedItem)
-        }
-      })
-
-      return Object.entries(groups)
-        .map(([name, items]) => ({ name, items }))
-        .filter(group => group.items.length > 0)
+      return categorizeRequirements(quotation?.additionalRequests)
     },
-    normalizeRequirementCategory(categoryName) {
-      const normalizedCategory = String(categoryName || '')
-        .toLowerCase()
-        .replace(/[^a-z\s]/g, '')
-        .replace(/\s+/g, ' ')
-        .trim()
-
-      const categoryMap = {
-        rice: 'Rice',
-        'main dish': 'Main dish',
-        'main dishes': 'Main dish',
-        'side dish': 'Side dish',
-        sides: 'Side dish',
-        drinks: 'Beverage',
-        drink: 'Beverage',
-        beverage: 'Beverage',
-        beverages: 'Beverage',
-        dessert: 'Dessert',
-        desserts: 'Dessert',
-        'waiter service': 'Waiter service',
-        venue: 'Venue',
-        'customer remarks': 'Customer remarks',
-        note: 'Note',
-        notes: 'Note',
-        general: 'General'
-      }
-
-      if (!normalizedCategory) return 'General'
-      return categoryMap[normalizedCategory] || this.toTitleCase(normalizedCategory)
-    },
-    toTitleCase(text) {
-      return String(text || '')
-        .split(' ')
-        .filter(Boolean)
-        .map(word => word.charAt(0).toUpperCase() + word.slice(1))
-        .join(' ')
-    },
-    shouldUseNumberedRequirements(categoryName) {
-      const normalizedCategory = this.normalizeRequirementCategory(categoryName).toLowerCase()
-
-      const numberedCategories = new Set([
-        'rice',
-        'main dish',
-        'side dish',
-        'beverage',
-        'dessert'
-      ])
-
-      return numberedCategories.has(normalizedCategory)
-    },
-    isSingleLineRequirementCategory(categoryName) {
-      const normalizedCategory = this.normalizeRequirementCategory(categoryName).toLowerCase()
-      return normalizedCategory === 'waiter service' || normalizedCategory === 'venue'
-    },
-    getSingleLineRequirement(group) {
-      if (!group || !Array.isArray(group.items) || group.items.length === 0) {
-        return '-'
-      }
-      return group.items.join(' ').replace(/\s+/g, ' ').trim()
-    }
+    shouldUseNumberedRequirements: isNumberedCategory,
+    isSingleLineRequirementCategory: isSingleLineCategory,
+    getSingleLineRequirement: singleLineText
   }
 }
 </script>

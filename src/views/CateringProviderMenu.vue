@@ -333,7 +333,7 @@
 <script>
 import { useMenuStore } from '@/stores/menu'
 import { useAuthStore } from '@/stores/auth'
-import { menuAPI } from '@/services/api'
+import { assetUrl, menuAPI } from '@/services/api'
 import { useToastStore } from '@/stores/toast'
 import { useConfirmStore } from '@/stores/confirm.js'
 import { formatRM } from '@/utils/format.js'
@@ -930,19 +930,8 @@ export default {
         this.adding = false
       }
     },
-    resolveImageUrl(imagePath) {
-      if (!imagePath) return ''
-      if (imagePath.startsWith('http') || imagePath.startsWith('data:')) {
-        return imagePath
-      }
-      const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
-      const hostBase = apiUrl.replace(/\/api\/?$/, '')
-      let normalizedPath = imagePath.startsWith('/') ? imagePath : `/${imagePath}`
-      if (normalizedPath.startsWith('/uploads/')) {
-        normalizedPath = `/api${normalizedPath}`
-      }
-      return `${hostBase}${normalizedPath}`
-    }
+    // Uploaded files are served under /api (shared rule in utils/assets.js)
+    resolveImageUrl: assetUrl
   },
   async mounted() {
     await this.reload()

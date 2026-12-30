@@ -302,7 +302,7 @@
               <p class="quotes__amount">{{ formatRM(selectedQuotation.quotedAmount) }}</p>
               <p class="pp-muted">{{ formatRM(getQuotedPerPax(selectedQuotation)) }} per guest · updated {{ formatDate(selectedQuotation.updatedAt) }}</p>
               <p class="quotes__message">{{ selectedQuotation.adminNotes || 'No message.' }}</p>
-              <a v-if="selectedQuotation.quotationPdfUrl" :href="resolveUploadUrl(selectedQuotation.quotationPdfUrl)" target="_blank" rel="noopener" class="quotes__pdf">
+              <a v-if="selectedQuotation.quotationPdfUrl" :href="assetUrl(selectedQuotation.quotationPdfUrl)" target="_blank" rel="noopener" class="quotes__pdf">
                 <UiIcon name="download" :size="16" /> Open quote PDF
               </a>
             </template>
@@ -326,7 +326,7 @@
 <script>
 import { useQuotationsStore } from '@/stores/quotations'
 import { useAuthStore } from '@/stores/auth'
-import { quotationAPI } from '@/services/api'
+import { assetUrl, quotationAPI } from '@/services/api'
 import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { buildQuotationPdf } from '@/utils/pdf/quotationPdf.js'
@@ -335,6 +335,9 @@ import { useProviderWorkStore } from '@/stores/providerWork'
 import { customerChatLink, matchesQuotationTab, providerQuotationStatus, quoteMessageForEditing } from '@/utils/providerWork.js'
 import { quoteExpiry } from '@/utils/quoteExpiry.js'
 import { formatDate, formatRM } from '@/utils/format.js'
+import { isLumpSumPackage } from '@/utils/pricing.js'
+import { quotePricingBreakdown, normalizeAdditionalItems, roundMoney, requestText } from '@/utils/quotePricing.js'
+import { categorizeRequirements, requirementBlocks } from '@/utils/quoteRequirements.js'
 import RequirementGroups from '@/components/portal/RequirementGroups.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -481,10 +484,10 @@ export default {
     quotedPerPax() {
       const guests = Number(this.selectedQuotation?.numberOfGuests || 0)
       if (!guests) return 0
-      return this.toMoney(Number(this.quoteForm.price || 0) / guests)
+      return roundMoney(Number(this.quoteForm.price || 0) / guests)
     },
     packagePricingBreakdown() {
-      return this.getPackagePricingBreakdown(this.selectedQuotation, this.baseQuoteAmount)
+      return quotePricingBreakdown(this.selectedQuotation, this.baseQuoteAmount)
     },
     packageBaseSubtotal() {
       // 1. If we have a valid breakdown (with your new Lump Sum math), use it first!
@@ -493,10 +496,10 @@ export default {
       }
 
       // 2. Otherwise, fall back to the baseQuoteAmount
-      return this.toMoney(Math.max(0, Number(this.baseQuoteAmount) || 0))
+      return roundMoney(Math.max(0, Number(this.baseQuoteAmount) || 0))
     },
     autoCalculatedTotal() {
-      return this.toMoney(this.packageBaseSubtotal + this.additionalItemsTotal)
+      return roundMoney(this.packageBaseSubtotal + this.additionalItemsTotal)
     },
     quoteValidUntilDate() {
       const days = Math.max(1, Number(this.quoteForm.validUntilDays) || 1)
@@ -505,11 +508,8 @@ export default {
       return date.toLocaleDateString('en-MY', { month: 'short', day: 'numeric', year: 'numeric' })
     },
     additionalItemsTotal() {
-      if (!Array.isArray(this.quoteForm.additionalItems)) return 0
-      const cents = this.quoteForm.additionalItems.reduce((sum, item) => {
-        return sum + this.toCents(item?.total)
-      }, 0)
-      return this.fromCents(cents)
+      const items = Array.isArray(this.quoteForm.additionalItems) ? this.quoteForm.additionalItems : []
+      return roundMoney(items.reduce((sum, item) => sum + roundMoney(item?.total), 0))
     }
   },
   watch: {
@@ -522,113 +522,12 @@ export default {
   },
   methods: {
     customerChatLink,
-    // 在 methods 里面添加这个函数
-isNewQuotation(createdAt, status) {
-  if (status !== 'pending') return false; // 只有 pending 才算新提醒
-  const quoteDate = new Date(createdAt);
-  const now = new Date();
-  const diffHours = (now - quoteDate) / (1000 * 60 * 60);
-  return diffHours <= 24; // 24小时内的订单标记为 NEW
-},
-    toCents(value) {
-      const numberValue = Number(value)
-      if (!Number.isFinite(numberValue)) return 0
-      return Math.round((numberValue + Number.EPSILON) * 100)
-    },
-    fromCents(cents) {
-      const centsValue = Number(cents)
-      if (!Number.isFinite(centsValue)) return 0
-      return centsValue / 100
-    },
-    toMoney(value) {
-      const num = Number(value);
-      if (isNaN(num)) return 0;
-      // Use Math.round to avoid floating point errors before returning a clean float
-      return Math.round((num + Number.EPSILON) * 100) / 100;
-    },
-    getPackagePricingBreakdown(quotation, fallbackSubtotal = 0) {
-      const packageData = quotation?.packageId || {}
-      const guestsCount = Math.max(0, Number(quotation?.numberOfGuests) || 0)
-
-      // 1. Detect if this is a Lump Sum package (flexible check)
-      const packageName = String(packageData.name || '').toLowerCase();
-      const isLumpSum = packageName.includes('lump sum') ||
-        packageName.includes('wedding premium') ||
-        packageName.includes('premium') ||
-        packageName.includes('wedding') ||
-        packageName.includes('Lump Sum') ||// <-- ADD YOUR PACKAGE NAME HERE
-        packageData.isLumpSumPackage === true;
-
-      const basePriceValue = Math.max(0, Number(packageData?.price) || 0)
-
-      // 2. Logic for Original Price: Don't multiply if it's a lump sum
-      const originalPackageSubtotalRaw = isLumpSum
-        ? basePriceValue
-        : (guestsCount > 0 ? basePriceValue * guestsCount : 0);
-
-      const discountedPerPax = Math.max(0, Number(packageData?.discountedPrice) || 0)
-      const discountMinPax = Number(packageData?.discountMinPax)
-      const hasDiscountThreshold = Number.isFinite(discountMinPax) && discountMinPax > 0
-
-      // 3. Logic for Discounted/Incremental Price
-      let discountedPackageSubtotalRaw = originalPackageSubtotalRaw;
-
-      if (isLumpSum) {
-        // Applying your custom incremental rule: RM 13,888 + (extra guests * discountedPrice)
-        if (guestsCount > discountMinPax && discountMinPax > 0) {
-          const extraGuests = guestsCount - discountMinPax;
-          discountedPackageSubtotalRaw = basePriceValue + (extraGuests * discountedPerPax);
-        }
-     } else {
-        // Standard Per Pax discount logic (Tiered / Excess Pax)
-        const isDiscountEligible = Boolean(packageData?.discountEnabled)
-          && discountedPerPax > 0
-          && guestsCount > 0
-          && (!hasDiscountThreshold || guestsCount >= discountMinPax)
-
-        if (isDiscountEligible) {
-          // ✅ 阶梯打折逻辑：
-          // 没达到门槛的人数（按原价 basePriceValue 算）
-          const normalPaxCount = Math.max(0, discountMinPax - 1);
-          // 超出门槛的人数（按折扣价 discountedPerPax 算）
-          const discountedPaxCount = Math.max(0, guestsCount - normalPaxCount);
-          
-          discountedPackageSubtotalRaw = (normalPaxCount * basePriceValue) + (discountedPaxCount * discountedPerPax);
-        }
-      }
-
-      const waiterFee = Math.max(0, Number(packageData?.waiterFee) || 0)
-      const waiterQuantity = Math.max(0, Number(packageData?.waiterQuantity) || 0)
-      const waiterQuantityUsed = waiterQuantity > 0 ? waiterQuantity : 1
-      const waiterServiceSubtotalRaw = Boolean(packageData?.waitersAvailable) && waiterFee > 0
-        ? waiterFee * waiterQuantityUsed
-        : 0
-
-      const venueFee = Math.max(0, Number(packageData?.venueFee) || 0)
-      const venueServiceSubtotalRaw = Boolean(packageData?.venueAvailable) && venueFee > 0
-        ? venueFee
-        : 0
-
-      const packageSubtotalRaw = discountedPackageSubtotalRaw + waiterServiceSubtotalRaw + venueServiceSubtotalRaw
-      const originalWithServicesSubtotalRaw = originalPackageSubtotalRaw + waiterServiceSubtotalRaw + venueServiceSubtotalRaw
-      const fallback = this.toMoney(Math.max(0, Number(fallbackSubtotal) || 0))
-
-      const hasPackagePricing = originalPackageSubtotalRaw > 0 || waiterServiceSubtotalRaw > 0 || venueServiceSubtotalRaw > 0
-
-      return {
-        hasPackagePricing,
-        guestsCount,
-        waiterQuantityUsed,
-        originalPackageSubtotal: hasPackagePricing ? this.toMoney(originalPackageSubtotalRaw) : fallback,
-        discountedPackageSubtotal: hasPackagePricing ? this.toMoney(discountedPackageSubtotalRaw) : fallback,
-        waiterServiceSubtotal: this.toMoney(waiterServiceSubtotalRaw),
-        venueServiceSubtotal: this.toMoney(venueServiceSubtotalRaw),
-        originalWithServicesSubtotal: hasPackagePricing ? this.toMoney(originalWithServicesSubtotalRaw) : fallback,
-        packageSubtotal: hasPackagePricing ? this.toMoney(packageSubtotalRaw) : fallback,
-        discountSavings: hasPackagePricing
-          ? this.toMoney(Math.max(0, originalPackageSubtotalRaw - discountedPackageSubtotalRaw))
-          : 0
-      }
+    assetUrl,
+    roundMoney,
+    // A request that arrived in the last 24 hours and has no price yet
+    isNewQuotation(createdAt, status) {
+      if (status !== 'pending') return false
+      return Date.now() - new Date(createdAt).getTime() <= 24 * 60 * 60 * 1000
     },
     handleAdditionalItemNameChange(item, selectedValue) {
       if (!item) return
@@ -673,7 +572,7 @@ isNewQuotation(createdAt, status) {
       if (this.quoteForm.price === null || this.quoteForm.price === undefined || this.quoteForm.price === '') {
         return
       }
-      this.quoteForm.price = this.toMoney(this.quoteForm.price)
+      this.quoteForm.price = roundMoney(this.quoteForm.price)
     },
     applyAutoCalculatedTotal(force = false) {
       if (this.isPriceManuallyEdited && !force) {
@@ -698,30 +597,12 @@ isNewQuotation(createdAt, status) {
         this.quoteForm.additionalItems.push(this.createEmptyAdditionalItem())
       }
     },
-    getNormalizedAdditionalItems() {
-      const rows = Array.isArray(this.quoteForm.additionalItems) ? this.quoteForm.additionalItems : []
-      return rows
-        .map(row => ({
-          name: String(row?.name || '').trim(),
-          category: String(row?.category || '').trim(),
-          quantity: Math.max(1, Number(row?.quantity) || 1),
-          total: this.toMoney(Math.max(0, Number(row?.total) || 0))
-        }))
-        .filter(row => row.name)
-    },
     getAdditionalItemsTextForMessage() {
-      const items = this.getNormalizedAdditionalItems()
+      const items = normalizeAdditionalItems(this.quoteForm.additionalItems)
       if (!items.length) return ''
       return items
         .map((item, idx) => `${idx + 1}. ${item.name} | Category: ${item.category || '-'} | Qty: ${item.quantity} | Total: RM ${item.total.toFixed(2)}`)
         .join('\n')
-    },
-    getAdditionalItemsTextForPdf() {
-      const items = this.getNormalizedAdditionalItems()
-      if (!items.length) return 'No additional adjustments.'
-      const lines = items.map((item, idx) => `${idx + 1}. ${item.name} (Category: ${item.category || '-'})  Qty: ${item.quantity}  Total: RM ${item.total.toFixed(2)}`)
-      lines.push(`Total Additional Items: RM ${this.toMoney(items.reduce((sum, item) => sum + item.total, 0)).toFixed(2)}`)
-      return lines.join('\n')
     },
     formatDate,
     formatRM,
@@ -739,12 +620,7 @@ isNewQuotation(createdAt, status) {
       return quotation?.status === 'pending' || quotation?.status === 'reviewed'
     },
     requirementBlocks(quotation) {
-      return this.getCategorizedRequirements(quotation).map(group => {
-        if (this.isSingleLineRequirementCategory(group.name)) {
-          return { name: group.name, mode: 'line', text: this.getSingleLineRequirement(group), items: [] }
-        }
-        return { name: group.name, mode: this.shouldUseNumberedRequirements(group.name) ? 'numbered' : 'list', items: group.items }
-      })
+      return requirementBlocks(categorizeRequirements(requestText(quotation)))
     },
     async reload() {
       await this.quotationsStore.loadFromStorage()
@@ -765,15 +641,6 @@ isNewQuotation(createdAt, status) {
     canEditQuotedQuotation(quotation) {
       return this.isQuotedLikeStatus(quotation?.status)
     },
-    formatQuotationStatus(status) {
-      if (status === 'quotedEdited') return 'Quoted Edited'
-      if (!status) return '-'
-      return status
-    },
-    truncateText(text, length) {
-      if (!text) return ''
-      return text.length > length ? text.substring(0, length) + '...' : text
-    },
     getCustomerEmail(quotation) {
       return quotation?.contactEmail || quotation?.email || quotation?.userId?.email || 'No Email'
     },
@@ -786,178 +653,6 @@ isNewQuotation(createdAt, status) {
     getPackageName(quotation) {
       return quotation?.packageName || quotation?.packageId?.name || 'Custom Package'
     },
-    getSpecialRequirements(quotation) {
-      return quotation?.specialRequirements || quotation?.additionalRequests || ''
-    },
-    getCategorizedRequirements(quotation) {
-      const rawText = String(quotation?.additionalRequests || quotation?.specialRequirements || '').trim()
-      if (!rawText) return []
-
-      const groups = {}
-      const normalizedLines = rawText
-        .split(/\r?\n|;/)
-        .map(line => line.trim())
-        .filter(Boolean)
-
-      const isBoilerplateLine = (line) => {
-        const cleaned = String(line || '').trim()
-        if (!cleaned) return true
-        if (/^[━\-_=]{3,}$/.test(cleaned)) return true
-
-        const upper = cleaned.toUpperCase()
-        const ignoredHeaders = [
-          'QUOTATION REQUEST',
-          'SELECTED ITEMS',
-          'BASED ON PACKAGE',
-          'STANDARD PRICE'
-        ]
-        return ignoredHeaders.some(header => upper.includes(header))
-      }
-
-      const addGroupItem = (name, item) => {
-        const categoryName = this.normalizeRequirementCategory(name)
-        if (!groups[categoryName]) {
-          groups[categoryName] = []
-        }
-        if (item && item.trim()) {
-          const cleanedItem = item.trim()
-
-          if (this.isSingleLineRequirementCategory(categoryName)) {
-            if (groups[categoryName].length === 0) {
-              groups[categoryName].push(cleanedItem)
-            } else {
-              groups[categoryName][0] = `${groups[categoryName][0]} ${cleanedItem}`.replace(/\s+/g, ' ').trim()
-            }
-            return
-          }
-
-          groups[categoryName].push(cleanedItem)
-        }
-      }
-
-      let currentCategory = 'General'
-
-      normalizedLines.forEach((line) => {
-        const upperLine = line.toUpperCase()
-        if (upperLine.startsWith('CUSTOMER REMARKS')) {
-          currentCategory = 'Customer remarks'
-          if (!groups[currentCategory]) {
-            groups[currentCategory] = []
-          }
-          return
-        }
-
-        if (isBoilerplateLine(line)) {
-          return
-        }
-
-        const headingOnlyMatch = line.match(/^([^:]{2,40})\s*:\s*$/)
-        if (headingOnlyMatch) {
-          currentCategory = this.normalizeRequirementCategory(headingOnlyMatch[1])
-          if (!groups[currentCategory]) {
-            groups[currentCategory] = []
-          }
-          return
-        }
-
-        const categoryMatch = line.match(/^([^:]{2,40})\s*:\s*(.+)$/)
-        if (categoryMatch) {
-          const category = this.normalizeRequirementCategory(categoryMatch[1])
-          const body = categoryMatch[2].trim()
-
-          currentCategory = category
-
-          const numberedItemMatches = body.match(/\d+[)\-]\s+[^\d].*?(?=(?:\s\d+[)\-]\s+)|$)|\d+\.(?!\d)\s+.*?(?=(?:\s\d+\.(?!\d)\s+)|$)/g)
-          if (Array.isArray(numberedItemMatches) && numberedItemMatches.length > 0) {
-            numberedItemMatches
-              .map(item => item.replace(/^\d+\s*[)\.-]\s*/, '').trim())
-              .filter(Boolean)
-              .forEach(item => addGroupItem(category, item))
-            return
-          }
-
-          body
-            .split(/,/)
-            .map(part => part.trim())
-            .filter(Boolean)
-            .forEach(item => addGroupItem(category, item))
-          return
-        }
-
-        const cleanedItem = line
-          .replace(/^[-•]\s*/, '')
-          .replace(/^\d+\s*[\.)-]\s*/, '')
-          .trim()
-
-        if (cleanedItem) {
-          addGroupItem(currentCategory, cleanedItem)
-        }
-      })
-
-      return Object.entries(groups)
-        .map(([name, items]) => ({ name, items }))
-        .filter(group => group.items.length > 0)
-    },
-    normalizeRequirementCategory(categoryName) {
-      const normalizedCategory = String(categoryName || '')
-        .toLowerCase()
-        .replace(/[^a-z\s]/g, '')
-        .replace(/\s+/g, ' ')
-        .trim()
-
-      const categoryMap = {
-        rice: 'Rice',
-        'main dish': 'Main dish',
-        'main dishes': 'Main dish',
-        'side dish': 'Side dish',
-        sides: 'Side dish',
-        drinks: 'Beverage',
-        drink: 'Beverage',
-        beverage: 'Beverage',
-        beverages: 'Beverage',
-        dessert: 'Dessert',
-        desserts: 'Dessert',
-        'waiter service': 'Waiter service',
-        venue: 'Venue',
-        'customer remarks': 'Customer remarks',
-        note: 'Note',
-        notes: 'Note',
-        general: 'General'
-      }
-
-      if (!normalizedCategory) return 'General'
-      return categoryMap[normalizedCategory] || this.toTitleCase(normalizedCategory)
-    },
-    toTitleCase(text) {
-      return String(text || '')
-        .split(' ')
-        .filter(Boolean)
-        .map(word => word.charAt(0).toUpperCase() + word.slice(1))
-        .join(' ')
-    },
-    shouldUseNumberedRequirements(categoryName) {
-      const normalizedCategory = this.normalizeRequirementCategory(categoryName).toLowerCase()
-
-      const numberedCategories = new Set([
-        'rice',
-        'main dish',
-        'side dish',
-        'beverage',
-        'dessert'
-      ])
-
-      return numberedCategories.has(normalizedCategory)
-    },
-    isSingleLineRequirementCategory(categoryName) {
-      const normalizedCategory = this.normalizeRequirementCategory(categoryName).toLowerCase()
-      return normalizedCategory === 'waiter service' || normalizedCategory === 'venue'
-    },
-    getSingleLineRequirement(group) {
-      if (!group || !Array.isArray(group.items) || group.items.length === 0) {
-        return '-'
-      }
-      return group.items.join(' ').replace(/\s+/g, ' ').trim()
-    },
     getSelectedItemsCount(quotation) {
       const foods = Array.isArray(quotation?.selectedFoods) ? quotation.selectedFoods.length : 0
       const drinks = Array.isArray(quotation?.selectedDrinks) ? quotation.selectedDrinks.length : 0
@@ -965,43 +660,14 @@ isNewQuotation(createdAt, status) {
       return foods + drinks + cakes
     },
     getPackagePriceReference(quotation) {
-      const pkg = quotation?.packageId || {};
-      const packagePrice = Number(pkg.price || 0);
-      const guests = Number(quotation?.numberOfGuests || 0);
-
-      // Correctly define packageName using pkg
-      const packageName = String(pkg.name || '').toLowerCase();
-
-      const isLumpSum = packageName.includes('lump sum') ||
-        packageName.includes('wedding premium') ||
-        packageName.includes('premium') ||
-        packageName.includes('wedding') ||
-        pkg.isLumpSumPackage === true;
-
-      if (isLumpSum) {
-        return `RM ${packagePrice.toFixed(2)}`; // Just the base price
-      }
-      return `RM ${(packagePrice * guests).toFixed(2)}`; // Price * Guests for normal
+      return formatRM(quotePricingBreakdown(quotation).originalPackageSubtotal)
     },
 
+    // A fixed-price set shows what it averages out to per guest
     getPerPaxReference(quotation) {
-      const pkg = quotation?.packageId || {};
-      const packagePrice = Number(pkg.price || 0);
-      const guests = Number(quotation?.numberOfGuests || 0);
-
-      // Correctly define packageName using pkg
-      const packageName = String(pkg.name || '').toLowerCase();
-
-      const isLumpSum = packageName.includes('lump sum') ||
-        packageName.includes('wedding premium') ||
-        packageName.includes('premium') ||
-        packageName.includes('wedding') ||
-        pkg.isLumpSumPackage === true;
-
-      if (isLumpSum && guests > 0) {
-        return packagePrice / guests; // Show what the fixed price averages out to per person
-      }
-      return packagePrice;
+      const price = Number(quotation?.packageId?.price) || 0
+      const guests = Number(quotation?.numberOfGuests) || 0
+      return isLumpSumPackage(quotation?.packageId) && guests > 0 ? price / guests : price
     },
     getQuotedPerPax(quotation) {
       const quoted = Number(quotation?.quotedAmount || 0)
@@ -1036,7 +702,7 @@ isNewQuotation(createdAt, status) {
       const initialRefPrice = isLumpSum ? basePrice : (basePrice * guests);
 
       // STEP 3: Pass 0 as fallback to ensure breakdown uses its internal math only
-      const packageBreakdown = this.getPackagePricingBreakdown(quotation, 0);
+      const packageBreakdown = quotePricingBreakdown(quotation, 0);
 
       // STEP 4: Force the baseQuoteAmount to the correct subtotal
       const freshSubtotal = packageBreakdown.packageSubtotal;
@@ -1073,32 +739,6 @@ isNewQuotation(createdAt, status) {
         validUntilDays: 7
       }
     },
-    resolveUploadUrl(filePath) {
-      if (!filePath) return ''
-      if (filePath.startsWith('http') || filePath.startsWith('data:')) {
-        return filePath
-      }
-      const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
-      const hostBase = apiUrl.replace(/\/api\/?$/, '')
-      let normalizedPath = filePath.startsWith('/') ? filePath : `/${filePath}`
-      if (normalizedPath.startsWith('/uploads/')) {
-        normalizedPath = `/api${normalizedPath}`
-      }
-      return `${hostBase}${normalizedPath}`
-    },
-    getCustomerRequirementsText(quotation) {
-      const groups = this.getCategorizedRequirements(quotation)
-      if (!groups.length) {
-        return 'No special requirements submitted.'
-      }
-      return groups
-        .map(group => {
-          const items = Array.isArray(group.items) ? group.items : []
-          if (!items.length) return `${group.name}: -`
-          return `${group.name}:\n${items.map(item => `• ${item}`).join('\n')}`
-        })
-        .join('\n\n')
-    },
     buildQuotationPdfFileName(quotation) {
       const quoteId = quotation?.quotationId || (quotation?._id || 'quote').slice(-6)
       const customer = String(quotation?.customerName || 'customer').replace(/[^a-zA-Z0-9]+/g, '-')
@@ -1117,7 +757,7 @@ isNewQuotation(createdAt, status) {
     async generateQuotationPdf(quotation, validUntilText) {
       const provider = this.authStore?.user || {}
       const quotedTotal = Math.max(0, Number(this.quoteForm.price) || 0)
-      const additionalItems = this.getNormalizedAdditionalItems()
+      const additionalItems = normalizeAdditionalItems(this.quoteForm.additionalItems)
       const additionalTotal = additionalItems.reduce((sum, item) => sum + item.total, 0)
       return buildQuotationPdf({ jsPDF, autoTable }, {
         quotation,
@@ -1131,18 +771,18 @@ isNewQuotation(createdAt, status) {
         event: { date: this.formatDate(quotation?.eventDate), time: quotation?.eventTime, location: this.getEventLocation(quotation) },
         packageName: this.getPackageName(quotation),
         guests: Math.max(0, Number(quotation?.numberOfGuests) || 0),
-        breakdown: this.getPackagePricingBreakdown(quotation, Math.max(0, quotedTotal - additionalTotal)),
+        breakdown: quotePricingBreakdown(quotation, Math.max(0, quotedTotal - additionalTotal)),
         additionalItems,
         quotedTotal,
         issuedText: formatDate(new Date()),
         validUntilText,
-        requirements: this.getCategorizedRequirements(quotation),
+        requirements: categorizeRequirements(requestText(quotation)),
         message: this.quoteForm.message
       }).output('blob')
     },
     async sendQuotation() {
       if (this.sending) return
-      const normalizedPrice = this.toMoney(this.quoteForm.price)
+      const normalizedPrice = roundMoney(this.quoteForm.price)
       if (!normalizedPrice || normalizedPrice <= 0) {
         this.showFormError('Enter a total price above RM 0.', 'price')
         return
