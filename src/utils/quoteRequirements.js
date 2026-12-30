@@ -23,7 +23,7 @@ const CATEGORY_NAMES = {
 const NUMBERED = new Set(['rice', 'main dish', 'side dish', 'beverage', 'dessert'])
 const SINGLE_LINE = new Set(['waiter service', 'venue'])
 const IGNORED_HEADERS = ['QUOTATION REQUEST', 'SELECTED ITEMS', 'BASED ON PACKAGE', 'STANDARD PRICE']
-const NUMBERED_ITEMS = /\d+[)\-]\s+[^\d].*?(?=(?:\s\d+[)\-]\s+)|$)|\d+\.(?!\d)\s+.*?(?=(?:\s\d+\.(?!\d)\s+)|$)/g
+const NUMBERED_ITEMS = /\d+[)-]\s+[^\d].*?(?=(?:\s\d+[)-]\s+)|$)|\d+\.(?!\d)\s+.*?(?=(?:\s\d+\.(?!\d)\s+)|$)/g
 
 const titleCase = text => String(text || '').split(' ').filter(Boolean).map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')
 

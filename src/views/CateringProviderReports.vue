@@ -147,7 +147,6 @@
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import { useProviderWorkStore } from '@/stores/providerWork'
-import jsPDF from 'jspdf'
 import { providerOrderStatus } from '@/utils/providerWork.js'
 import { paymentStatus } from '@/utils/statusLabels.js'
 import { formatDate, formatRM } from '@/utils/format.js'

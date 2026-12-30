@@ -2,7 +2,7 @@ import express from 'express';
 import User from '../models/User.js';
 import { authenticate, isSuperAdmin } from '../middleware/auth.js';
 import { PRIVATE_FIELDS } from '../models/User.js';
-import { sendError, validateObjectId } from '../utils/errors.js';
+import { sendError } from '../utils/errors.js';
 import { changePassword } from '../utils/password.js';
 
 const router = express.Router();

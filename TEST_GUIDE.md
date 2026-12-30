@@ -9,6 +9,7 @@ for every push and pull request ([`.github/workflows/tests.yml`](.github/workflo
 
 ```bash
 npm test                    # from the project root
+npm run lint                # ESLint over src/ and backend/ (also run in CI)
 ```
 
 Unit tests for the logic behind the pages, in `src/**/__tests__/`:

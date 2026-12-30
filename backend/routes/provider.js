@@ -203,7 +203,7 @@ router.put('/profile/financial', authenticate, isCateringProvider, async (req, r
   try {
     const { 
       bankAccount, bankName, accountHolderName, bankQr, bankQrFileName,
-      notifications, pendingChanges 
+      notifications
     } = req.body;
 
     const qr = qrProblem(bankQr);

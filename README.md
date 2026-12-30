@@ -134,6 +134,7 @@ These reviews are **not real**. Remove the demo data (`backend/seed/demoData.js`
 
 ```bash
 npm test                    # frontend unit tests (Vitest)
+npm run lint                # code checks for src/ and backend/ (ESLint)
 cd backend
 npm test                    # API tests: needs the backend running on :5000 and the seed loaded
 ```
