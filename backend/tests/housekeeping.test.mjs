@@ -46,6 +46,8 @@ test('a quote request nobody priced before the event day expires', () => {
 
 let caterer, customer, pkg;
 const QUOTE = {
+  // Several requests for the same day on purpose: skip the repeat-request check
+  confirmDuplicate: true,
   customerName: 'Farah', email: 'farah@test.local', phoneNumber: '0123',
   eventDate: '2027-11-06', eventTime: '12:00', location: 'Dewan Bangi', numberOfGuests: 40, selectedFoods: ['Nasi Lemak']
 };

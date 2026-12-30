@@ -24,7 +24,8 @@ let admin, customer, caterer, pkg;
 const pricedQuote = async () => {
   const quotation = (await call('POST', '/quotations', customer, {
     providerId: caterer.id, packageId: pkg._id, customerName: 'Jane Customer', email: 'customer@example.com',
-    phoneNumber: '0123', eventDate: '2027-10-15', eventTime: '12:00', location: 'Ipoh', numberOfGuests: 30
+    phoneNumber: '0123', eventDate: '2027-10-15', eventTime: '12:00', location: 'Ipoh', numberOfGuests: 30,
+    confirmDuplicate: true // several requests for the same day on purpose
   })).data.quotation;
   const priced = await call('PUT', `/quotations/${quotation._id}`, caterer.token, { status: 'quoted', quotedAmount: 900 });
   return priced.data.quotation;

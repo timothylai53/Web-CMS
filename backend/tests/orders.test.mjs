@@ -7,6 +7,8 @@ after(cleanupTestData);
 let admin, customer, caterer, pkg;
 
 const QUOTE = {
+  // Several requests for the same day on purpose: skip the repeat-request check
+  confirmDuplicate: true,
   customerName: 'Jane Customer', email: 'customer@example.com', phoneNumber: '0123',
   eventDate: '2027-09-01', eventTime: '12:00', location: 'Dewan Ipoh', numberOfGuests: 30,
   selectedFoods: ['Nasi Minyak', 'Rendang']

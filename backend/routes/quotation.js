@@ -13,7 +13,7 @@ import { sendEmail, sendQuotationStatusEmail } from '../services/emailService.js
 import { sendError, validateObjectId, escapeHtml } from '../utils/errors.js';
 import { bookingDateProblem, AVAILABILITY_FIELDS } from '../services/availability.js';
 import { quoteValidUntil, isQuoteExpired } from '../utils/quoteExpiry.js';
-import { dayKey, formatDay } from '../utils/availability.js';
+import { dayKey, dayRange, formatDay } from '../utils/availability.js';
 import { notify, money, eventDay } from '../services/notifications.js';
 import { reopenLapsedQuotes } from '../services/quoteLapse.js';
 
@@ -136,6 +136,26 @@ router.post('/', authenticate, async (req, res) => {
     const dateProblem = await bookingDateProblem(provider, date);
     if (dateProblem) {
       return res.status(400).json({ message: dateProblem });
+    }
+
+    // The same package for the same day while an earlier request is still open is usually a
+    // double click or a forgotten request; the customer can still send it on purpose
+    if (req.body.confirmDuplicate !== true) {
+      const { start, end } = dayRange(dayKey(date));
+      const open = await Quotation.findOne({
+        userId: req.user.userId,
+        providerId,
+        packageId: packageId || null,
+        eventDate: { $gte: start, $lt: end },
+        status: { $in: ['pending', 'reviewed', 'quoted', 'quotedEdited'] }
+      }).select('quotationId');
+      if (open) {
+        return res.status(409).json({
+          code: 'duplicate-request',
+          duplicateOf: open._id,
+          message: `You already asked ${provider.businessName || 'this caterer'} for a quote for this package on ${formatDay(dayKey(date))} (${open.quotationId}). It's in My quotations.`
+        });
+      }
     }
 
     const quotation = new Quotation({
