@@ -58,6 +58,12 @@ export default {
   width: 100%;
   max-width: 420px;
   margin: auto 0;
+  animation: auth-in 0.7s var(--cf-ease) both;
+}
+
+@keyframes auth-in {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: none; }
 }
 
 .auth__inner--wide {
@@ -124,6 +130,12 @@ export default {
     width: 100%;
     height: 100%;
     object-fit: cover;
+    animation: auth-photo 20s ease-in-out infinite alternate;
+  }
+
+  @keyframes auth-photo {
+    from { transform: scale(1.02); }
+    to { transform: scale(1.12) translate(-1.5%, -1.5%); }
   }
 
   .auth__photo-caption {
@@ -134,6 +146,7 @@ export default {
     padding: 120px 48px 48px;
     background: linear-gradient(to top, rgba(15, 23, 42, 0.85), rgba(15, 23, 42, 0));
     color: var(--cf-white);
+    animation: auth-in 0.9s var(--cf-ease) 0.35s both;
   }
 
   .auth__quote {
@@ -147,6 +160,11 @@ export default {
     max-width: 420px;
     color: rgba(255, 255, 255, 0.85);
     font-size: var(--cf-text-base);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth__photo {
+    animation: none;
   }
 }
 </style>

@@ -99,6 +99,8 @@ stores the subtotal, service fee and delivery fee, so **My orders** and the paym
   `pending → confirmed → preparing → completed`; delivery is tracked separately.
 - Completed and cancelled orders are final: their status can't change again.
 - The customer can cancel an order themselves while it is still `pending`.
+- An order with a payment on record (a transfer to check, paid or refunded) can't be deleted, only
+  cancelled, so the money trail stays.
 - **Pack list** starts a draft pack list in **Logistics** with the event filled in (one per order).
 
 ## Notifications

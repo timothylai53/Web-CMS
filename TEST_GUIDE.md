@@ -22,6 +22,7 @@ Unit tests for the logic behind the pages, in `src/**/__tests__/`:
 | Sign-in and sessions | `stores/auth`, `session`, `redirect`, `accountForm` |
 | Caterer portal | `providerWork` (util and store), `providerReports` |
 | Admin portal | `adminActivity`, `adminPeople`, `adminReview`, `stores/adminWork` |
+| Animations | `motion` (count-up, stagger, rotating words, reduced motion) |
 | Layout and loading | `fitTable` (tables that stack on small screens), `routes` (pages load on demand), `staleChunk`, `scrollLock`, `navPreference`, `confirm` |
 
 ### Backend API (Node test runner)
@@ -41,15 +42,15 @@ npm test                    # in another
 | `signInLimit.test.mjs` | Lock after 5 wrong passwords (30 per IP address), one reset email per minute |
 | `startup.test.mjs` | The server refuses to start without `JWT_SECRET` |
 | `account.test.mjs` | Customers edit their details and change their password |
-| `orders.test.mjs` | Orders use the accepted quote's details; completed and cancelled orders stay final; quote PDF links; dishes stay on their own caterer's packages |
+| `orders.test.mjs` | Orders use the accepted quote's details; completed and cancelled orders stay final; orders with a payment can't be deleted; quote PDF links; dishes stay on their own caterer's packages |
 | `reviews.test.mjs` | Only the customer of a completed order can review it, once |
 | `availabilityRules.test.mjs`, `availability.test.mjs` | Notice period, closed days and bookings-per-day limits on quote requests and accepts; the caterer's availability settings and public calendar |
 | `quoteExpiry.test.mjs` | Quotes valid for 7 days or until the event day; expired quotes can't be accepted; re-sending restarts it |
 | `notifications.test.mjs` | Each step of a booking notifies the other side; users only see and mark their own |
 | `packLists.test.mjs` | Pack lists from an order: event filled in, one per order, only the caterer's own, not for cancelled orders |
-| `caterers.test.mjs`, `packages.test.mjs` | Public caterer and package listings, package rules |
+| `caterers.test.mjs`, `packages.test.mjs` | Public caterer and package listings, package rules (a big-group price must be lower than the normal price) |
 | `provider.test.mjs` | The shop profile never changes the sign-in email; bank details only for live caterers |
-| `chat.test.mjs` | Newest messages first, uploads saved with a safe file type |
+| `chat.test.mjs` | Newest messages first, uploads saved with a safe file type; only customers and caterers message each other (caterers once the customer has been in touch) |
 | `admin.test.mjs` | Approvals, change requests, platform activity and paid value |
 | `cleanup.test.mjs`, `sampleDocument.test.mjs` | Test clean-up and the seed's sample PDFs |
 
