@@ -7,13 +7,13 @@ A multi-provider catering marketplace built solo as my Final Year Project at Uni
 ## Features
 
 **Customers**
-- Find caterers by area, guest count, price per guest and rating
+- Find caterers by area, guest count, price per guest and rating; searching with a date hides caterers who can't take it, and the date and guests carry through to the quote form
 - Caterer profiles with packages, photos and reviews from completed orders
 - Customise a package's food, drinks and desserts within its limits, with the price updating live as the guest count (pax) changes
 - Request a quote with event details, dietary notes and special requests (anyone can browse caterers; opening a caterer or package asks visitors to sign in or register, then brings them back)
-- Accept a quote and pay online with Stripe (card, FPX, GrabPay) or by bank transfer / DuitNow QR
+- Accept a quote and pay online with Stripe (card, FPX, GrabPay) or by bank transfer / DuitNow QR, attaching the transfer slip
 - Order history with cancellation (or a cancellation request once confirmed) and refunds, PDF receipts and 1–5 star reviews, quotation tracking, and chat with the caterer
-- Dates a caterer can't take (too soon, closed or fully booked) are flagged before the request is sent; quotes are valid for 7 days
+- Dates a caterer can't take (too soon, closed or fully booked) are flagged before the request is sent; quotes are valid for 7 days, and sending the same request twice asks first
 - Notifications in the top bar for quotes, payments and order updates
 - **CaterFlow AI**: a Gemini-powered assistant that recommends caterers and packages based on budget, guest count and location
 
@@ -24,6 +24,7 @@ A multi-provider catering marketplace built solo as my Final Year Project at Uni
 - Close days on the calendar and limit bookings per day; notifications for new requests, payments and reviews
 - Kitchen inventory, equipment and logistics tracking, with pack lists started from an order
 - Sales reports and a dashboard
+- Reminders to mark finished events completed; paid orders are completed for them a week after the event
 
 **Super admin**
 - Approve or reject caterer applications and changes to live caterers' details
@@ -36,8 +37,13 @@ A multi-provider catering marketplace built solo as my Final Year Project at Uni
   password reset emails go out at most once a minute per account
 - Pages load when first opened, so the first visit downloads only the home page
 - Password reset and order emails through SendGrid
+- An hourly tidy-up: quote requests never priced before the event day expire, and orders never
+  confirmed by the event day are cancelled (any payment becomes a refund)
+- Security headers on every API response, and request limits (per address, plus per account for
+  quote requests, chat messages and the AI assistant)
 - File uploads in chat
-- Automated tests: Vitest unit tests (frontend) and API tests (backend)
+- Automated tests: Vitest unit tests (frontend) and API tests (backend), including one test that
+  walks a whole booking from search to review
 
 ## Tech stack
 

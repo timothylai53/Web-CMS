@@ -16,10 +16,11 @@ Unit tests for the logic behind the pages, in `src/**/__tests__/`:
 | Area | Test files |
 |---|---|
 | Prices and checkout | `pricing`, `checkout`, `quoteRequest`, `quoteDraft`, `receipt` |
-| Orders | `orderActions` (cancel or request, time to pay, card order before charge) |
+| Orders | `orderActions` (cancel or request, time to pay, card order before charge, transfer slips) |
+| Long lists | `paging` (Show more) |
 | Dates and quotes | `availability` (closed and full days), `quoteExpiry` |
 | Notifications | `stores/notifications`, `format` (time ago) |
-| Caterer search and display | `caterers`, `format`, `statusLabels`, `assets`, `richText` |
+| Caterer search and display | `caterers` (including search by date), `format`, `statusLabels`, `assets`, `richText` |
 | Sign-in and sessions | `stores/auth`, `session`, `redirect`, `accountForm` |
 | Caterer portal | `providerWork` (util and store), `providerReports` |
 | Admin portal | `adminActivity`, `adminPeople`, `adminReview`, `stores/adminWork` |
@@ -44,6 +45,11 @@ npm test                    # in another
 | `startup.test.mjs` | The server refuses to start without `JWT_SECRET` |
 | `account.test.mjs` | Customers edit their details and change their password |
 | `orders.test.mjs` | Orders use the accepted quote's details; completed and cancelled orders stay final; completing needs payment and the event day; a paid order can't be marked unpaid; 48 hours to pay and resending; the date is checked again; the Stripe webhook refuses unsigned calls; orders with a payment can't be deleted; quote PDF links; dishes stay on their own caterer's packages |
+| `journey.test.mjs` | One booking from start to finish: search by date, request, price, accept, pay by transfer with a slip, verify, confirm, prepare, complete after the event, review |
+| `transferSlips.test.mjs` | Customers attach a slip (photo or PDF) to a bank transfer; a new one replaces the old; only while unchecked; the caterer is told |
+| `quoteRequests.test.mjs` | A second open request for the same package and day is flagged, unless the customer insists |
+| `housekeeping.test.mjs` | The hourly tidy-up: expired requests, unconfirmed orders cancelled, reminders, paid orders completed after a week; running twice changes nothing |
+| `security.test.mjs` | Security headers; request limits refuse with 429 and Retry-After, per address or per account |
 | `cancellations.test.mjs` | Cancelling with a reason, refunds due and sent, customer cancellation requests accepted or declined, a cancelled booking's quote can't be paid again |
 | `orderRules.test.mjs` | The order rules on their own: payment and status moves, replacing an unpaid online attempt, the time to pay |
 | `reviews.test.mjs` | Only the customer of a completed order can review it, once |
@@ -51,9 +57,9 @@ npm test                    # in another
 | `quoteExpiry.test.mjs` | Quotes valid for 7 days or until the event day; expired quotes can't be accepted; re-sending restarts it |
 | `notifications.test.mjs` | Each step of a booking notifies the other side; users only see and mark their own |
 | `packLists.test.mjs` | Pack lists from an order: event filled in, one per order, only the caterer's own, not for cancelled orders |
-| `caterers.test.mjs`, `packages.test.mjs` | Public caterer and package listings, package rules (a big-group price must be lower than the normal price) |
+| `caterers.test.mjs`, `packages.test.mjs` | Public caterer and package listings (with who is free on a searched date), package rules (a big-group price must be lower than the normal price) |
 | `provider.test.mjs` | The shop profile never changes the sign-in email; bank details only for live caterers |
-| `chat.test.mjs` | Newest messages first, uploads saved with a safe file type; only customers and caterers message each other (caterers once the customer has been in touch) |
+| `chat.test.mjs` | The conversation list (newest first, unread counts), newest messages first, uploads saved with a safe file type; only customers and caterers message each other (caterers once the customer has been in touch) |
 | `admin.test.mjs` | Approvals, change requests, platform activity and paid value |
 | `cleanup.test.mjs`, `sampleDocument.test.mjs` | Test clean-up and the seed's sample PDFs |
 
@@ -107,6 +113,11 @@ Run `npm run seed` first. Accounts are in the [README](README.md#test-accounts);
       refund** marks it refunded and the customer sees the date.
 - [ ] A quote whose booking was cancelled shows "Booking cancelled" instead of **Pay now**.
 - [ ] **Mark completed** before the event day, or before the payment is in, explains why it can't yet.
+- [ ] Search **Browse caterers** with a date a caterer has closed: it is hidden, with a line saying how
+      many aren't free; opening another caterer and a package fills in that date and guest count.
+- [ ] After paying by bank transfer, **Attach slip** on the confirmation page or in **My orders**; the
+      caterer gets a notification and sees **View slip** on the order.
+- [ ] Request the same package for the same day twice: the second time asks before sending.
 
 ### Caterer calendar and logistics
 

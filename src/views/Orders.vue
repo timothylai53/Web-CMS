@@ -50,7 +50,7 @@
     </UiEmptyState>
 
     <ul v-else class="list">
-      <li v-for="order in visibleOrders" :key="order._id">
+      <li v-for="order in pagedItems" :key="order._id">
         <UiCard class="order">
           <div class="order__top">
             <span class="order__number">{{ orderNumber(order) }}</span>
@@ -80,6 +80,14 @@
             </div>
           </dl>
 
+          <TransferSlipUpload
+            v-if="canSendSlip(order)"
+            :order="order"
+            :caterer-name="catererName(order)"
+            class="order__slip"
+            @uploaded="ordersStore.replaceOrder($event)"
+          />
+
           <p v-if="order.status === 'cancelled' && order.cancellationReason" class="order__note">
             {{ cancelledByText(order) }}: “{{ order.cancellationReason }}”
           </p>
@@ -108,6 +116,9 @@
         </UiCard>
       </li>
     </ul>
+    <div v-if="moreLabel" class="cf-more">
+      <UiButton variant="secondary" @click="shown += pageSize">{{ moreLabel }}</UiButton>
+    </div>
 
     <UiModal :open="Boolean(selectedOrder)" :title="selectedOrder ? `Order ${orderNumber(selectedOrder)}` : ''" width="600px" @close="selectedOrder = null">
       <template v-if="selectedOrder">
@@ -221,11 +232,13 @@ import UiIcon from '@/components/ui/UiIcon.vue'
 import ReviewForm from '@/components/storefront/ReviewForm.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import { firstPage, showMoreLabel } from '@/utils/paging.js'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiEmptyState from '@/components/ui/UiEmptyState.vue'
 import UiModal from '@/components/ui/UiModal.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
-import { customerCancelOption } from '@/utils/orderActions.js'
+import { canSendSlip, customerCancelOption } from '@/utils/orderActions.js'
+import TransferSlipUpload from '@/components/TransferSlipUpload.vue'
 import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 
 const EMPTY = {
@@ -235,9 +248,11 @@ const EMPTY = {
 }
 
 export default {
-  components: { ReviewForm, UiBadge, UiButton, UiCard, UiEmptyState, UiIcon, UiModal, UiSkeleton, UiTextarea },
+  components: { ReviewForm, TransferSlipUpload, UiBadge, UiButton, UiCard, UiEmptyState, UiIcon, UiModal, UiSkeleton, UiTextarea },
   data() {
     return {
+      pageSize: 10,
+      shown: 10,
       activeTab: 'active',
       tabs: [
         { id: 'active', label: 'Active' },
@@ -257,7 +272,22 @@ export default {
       downloading: null
     }
   },
+  watch: {
+    pageKey() {
+      this.shown = this.pageSize
+    }
+  },
   computed: {
+    pagedItems() {
+      return firstPage(this.visibleOrders, this.shown)
+    },
+    moreLabel() {
+      return showMoreLabel(this.visibleOrders.length, this.shown, this.pageSize)
+    },
+    // A new tab or search starts again from the first page
+    pageKey() {
+      return this.activeTab
+    },
     ordersStore() {
       return useOrdersStore()
     },
@@ -340,12 +370,14 @@ export default {
       return [...(order.selectedFoods || []), ...(order.selectedDrinks || []), ...(order.selectedCakes || [])]
     },
     cancelOption: customerCancelOption,
+    canSendSlip,
     showPaymentBadge(order) {
       return order.status !== 'cancelled' || ['refund_pending', 'refunded'].includes(order.paymentStatus)
     },
     cancelledByText(order) {
       if (order.cancelledBy === 'customer') return 'You cancelled this order'
       if (order.cancelledBy === 'caterer') return `${this.catererName(order)} cancelled this order`
+      if (order.cancelledBy === 'system') return 'Cancelled automatically'
       return 'This order was cancelled'
     },
     openCancel(order) {
@@ -536,6 +568,10 @@ export default {
   color: var(--cf-text);
   font-size: var(--cf-text-sm);
   overflow-wrap: anywhere;
+}
+
+.order__slip {
+  margin: 0 0 12px;
 }
 
 .detail__reason {

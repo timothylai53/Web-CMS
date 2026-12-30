@@ -24,7 +24,7 @@ export const formatDay = (day) => {
   return `${date} ${MONTHS[month - 1]} ${year}`;
 };
 
-const isRealDay = (value) => typeof value === 'string' && DAY_PATTERN.test(value)
+export const isRealDay = (value) => typeof value === 'string' && DAY_PATTERN.test(value)
   && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
 
 // null when the day can be booked, otherwise why not: 'notice', 'blocked' or 'full'.

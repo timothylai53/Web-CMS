@@ -53,7 +53,7 @@ const quotationSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ['pending', 'reviewed', 'quoted', 'quotedEdited', 'accepted', 'rejected'],
+    enum: ['pending', 'reviewed', 'quoted', 'quotedEdited', 'accepted', 'rejected', 'expired'],
     default: 'pending'
   },
   quotedAmount: {

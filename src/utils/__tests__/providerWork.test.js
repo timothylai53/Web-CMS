@@ -233,3 +233,12 @@ describe('payments tab', () => {
     expect(matchesOrderTab({ status: 'cancelled', paymentStatus: 'refunded' }, 'payment')).toBe(false)
   })
 })
+
+describe('expired quote requests', () => {
+  it('leave the to-do list and are kept with the declined ones', () => {
+    expect(providerQuotationStatus('expired')).toEqual({ label: 'Expired', tone: 'gray' })
+    expect(matchesQuotationTab({ status: 'expired' }, 'new')).toBe(false)
+    expect(matchesQuotationTab({ status: 'expired' }, 'declined')).toBe(true)
+    expect(actionItems([], [{ status: 'expired' }])[0].count).toBe(0)
+  })
+})

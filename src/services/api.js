@@ -68,7 +68,7 @@ export const authAPI = {
 
 // Public storefront API (no sign-in needed)
 export const catererAPI = {
-  list: () => api.get('/caterers'),
+  list: (params = {}) => api.get('/caterers', { params }),
   stats: () => api.get('/caterers/stats'),
   get: (id) => api.get(`/caterers/${id}`),
   reviews: (id, page = 1) => api.get(`/caterers/${id}/reviews`, { params: { page } })
@@ -117,6 +117,11 @@ export const orderAPI = {
   getAllOrders: () => api.get('/orders'),
   getOrderById: (id) => api.get(`/orders/${id}`),
   verifyPayment: (id) => api.post(`/orders/${id}/verify-payment`),
+  uploadTransferSlip: (id, file) => {
+    const form = new FormData()
+    form.append('slip', file)
+    return api.post(`/orders/${id}/transfer-slip`, form, { headers: { 'Content-Type': 'multipart/form-data' } })
+  },
   cancelOrder: (id, reason) => api.put(`/orders/${id}/cancel`, { reason }),
   requestCancellation: (id, reason) => api.put(`/orders/${id}/cancel-request`, { reason }),
   declineCancellation: (id, message) => api.put(`/orders/${id}/cancel-request/decline`, { message }),

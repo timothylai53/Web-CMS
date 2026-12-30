@@ -1,5 +1,5 @@
 <template>
-  <RouterLink :to="`/packages/${pkg._id || pkg.id}`" class="package-card">
+  <RouterLink :to="{ path: `/packages/${pkg._id || pkg.id}`, query }" class="package-card">
     <div class="package-card__media">
       <img
         v-if="imageSrc && !imageFailed"
@@ -41,6 +41,8 @@ export default {
   name: 'PackageCard',
   components: { UiBadge, UiIcon },
   props: {
+    // The customer's search (date, guests, area), passed on to the quote form
+    query: { type: Object, default: () => ({}) },
     pkg: { type: Object, required: true },
     showCaterer: { type: Boolean, default: true }
   },

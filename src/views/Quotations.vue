@@ -50,7 +50,7 @@
     </UiEmptyState>
 
     <ul v-else class="list">
-      <li v-for="quotation in visibleQuotations" :key="quotation._id">
+      <li v-for="quotation in pagedItems" :key="quotation._id">
         <UiCard :class="['quote', { 'quote--action': isQuoted(quotation) }]">
           <div class="quote__top">
             <span class="quote__number">{{ quotation.quotationId || 'New request' }}</span>
@@ -106,6 +106,9 @@
         </UiCard>
       </li>
     </ul>
+    <div v-if="moreLabel" class="cf-more">
+      <UiButton variant="secondary" @click="shown += pageSize">{{ moreLabel }}</UiButton>
+    </div>
 
     <UiModal :open="Boolean(selected)" :title="selected ? `Quotation ${selected.quotationId || ''}`.trim() : ''" width="640px" @close="selected = null">
       <template v-if="selected">
@@ -202,6 +205,7 @@ import { quoteExpiry } from '@/utils/quoteExpiry.js'
 import { payDeadline } from '@/utils/orderActions.js'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import { firstPage, showMoreLabel } from '@/utils/paging.js'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiEmptyState from '@/components/ui/UiEmptyState.vue'
 import UiModal from '@/components/ui/UiModal.vue'
@@ -212,20 +216,22 @@ const EMPTY = {
   awaiting: { title: 'Nothing waiting', message: 'Requests the caterer hasn\'t answered yet will show up here.' },
   quoted: { title: 'No quotes to review', message: 'When a caterer sends you a price, you can accept or decline it here.' },
   accepted: { title: 'No accepted quotes', message: 'Quotes you accept show up here, ready to pay.' },
-  rejected: { title: 'No declined quotes', message: 'Quotes you decline show up here.' }
+  rejected: { title: 'No closed quotes', message: 'Quotes you decline, and requests that expire before the caterer prices them, show up here.' }
 }
 
 export default {
   components: { UiBadge, UiButton, UiCard, UiEmptyState, UiModal, UiSkeleton },
   data() {
     return {
+      pageSize: 10,
+      shown: 10,
       activeTab: 'all',
       tabs: [
         { id: 'all', label: 'All' },
         { id: 'awaiting', label: 'Awaiting quote' },
         { id: 'quoted', label: 'Quoted' },
         { id: 'accepted', label: 'Accepted' },
-        { id: 'rejected', label: 'Declined' }
+        { id: 'rejected', label: 'Closed' }
       ],
       loading: true,
       loadError: false,
@@ -235,7 +241,22 @@ export default {
       actionError: ''
     }
   },
+  watch: {
+    pageKey() {
+      this.shown = this.pageSize
+    }
+  },
   computed: {
+    pagedItems() {
+      return firstPage(this.visibleQuotations, this.shown)
+    },
+    moreLabel() {
+      return showMoreLabel(this.visibleQuotations.length, this.shown, this.pageSize)
+    },
+    // A new tab or search starts again from the first page
+    pageKey() {
+      return this.activeTab
+    },
     authStore() {
       return useAuthStore()
     },

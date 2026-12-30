@@ -19,6 +19,8 @@ import notificationRoutes from './routes/notifications.js';
 import chatRoutes from './routes/chat.js';
 import paymentRoutes from './routes/payment.js';
 import aiRoutes from './routes/aiRoutes.js';
+import { scheduleHousekeeping } from './services/housekeeping.js';
+import { securityHeaders, limit } from './middleware/security.js';
 import catererRoutes from './routes/caterers.js';
 import reviewRoutes from './routes/reviews.js';
 import { checkEnv } from './utils/env.js';
@@ -40,8 +42,11 @@ if (envCheck.errors.length) {
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+app.disable('x-powered-by');
 
 // Middleware
+app.use(securityHeaders);
+app.use('/api', limit('api'));
 // Local development only: accept the Vite dev/preview servers on localhost
 app.use(cors({
   origin: /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/,
@@ -85,6 +90,7 @@ const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/cateri
 mongoose.connect(MONGODB_URI)
   .then(() => {
     console.log('✅ Connected to MongoDB');
+    scheduleHousekeeping();
     app.listen(PORT, () => {
       console.log(`🚀 Server running on port ${PORT}`);
       console.log(`📡 API available at http://localhost:${PORT}/api`);

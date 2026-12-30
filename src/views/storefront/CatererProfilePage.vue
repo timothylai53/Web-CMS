@@ -102,7 +102,7 @@
                 message="This caterer hasn't published a menu yet. Send them a message to ask about your event."
               />
               <div v-else class="packages">
-                <PackageCard v-for="pkg in caterer.packages" :key="pkg._id" :pkg="pkg" :show-caterer="false" />
+                <PackageCard v-for="pkg in caterer.packages" :key="pkg._id" :pkg="pkg" :show-caterer="false" :query="searchQuery" />
               </div>
             </section>
 
@@ -145,6 +145,8 @@ import { assetUrl, catererAPI } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { formatRM, initials } from '@/utils/format.js'
 import PackageCard from '@/components/storefront/PackageCard.vue'
+import { bookingQuery } from '@/utils/caterers.js'
+import { dayKeyOf } from '@/utils/availability.js'
 import ReviewList from '@/components/storefront/ReviewList.vue'
 import UiAvatar from '@/components/ui/UiAvatar.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -166,6 +168,9 @@ export default {
     return { caterer: null, state: 'loading', bannerFailed: false, brokenImages: [] }
   },
   computed: {
+    searchQuery() {
+      return bookingQuery(this.$route.query, dayKeyOf(new Date()))
+    },
     bannerSrc() {
       return assetUrl(this.caterer?.banner)
     },

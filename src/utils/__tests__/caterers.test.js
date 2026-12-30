@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { filterCaterers, sortCaterers } from '../caterers.js'
+import { bookingQuery, filterCaterers, sortCaterers } from '../caterers.js'
 
 const caterers = [
   { _id: 'a', businessName: 'Dapur Mak Long', area: 'Shah Alam, Selangor', minPricePerPax: 15, paxRange: { min: 30, max: 1000 }, rating: 4.7, reviewCount: 6, createdAt: '2026-01-01' },
@@ -47,5 +47,26 @@ describe('sortCaterers', () => {
     const copy = [...caterers]
     sortCaterers(caterers, 'newest')
     expect(caterers).toEqual(copy)
+  })
+})
+
+describe('searching by date', () => {
+  it('drops caterers who are not free that day, and keeps those not checked', () => {
+    const list = [{ _id: 'a', availableOnDate: true }, { _id: 'b', availableOnDate: false }, { _id: 'c' }]
+    expect(ids(filterCaterers(list, {}))).toEqual(['a', 'c'])
+  })
+})
+
+describe('bookingQuery', () => {
+  const today = '2027-03-01'
+  it('keeps the search the customer made, to fill in the quote form', () => {
+    expect(bookingQuery({ date: '2027-03-10', guests: '80', location: ' Shah Alam ', sort: 'price' }, today))
+      .toEqual({ date: '2027-03-10', guests: '80', location: 'Shah Alam' })
+  })
+
+  it('leaves out past dates, empty values and nonsense', () => {
+    expect(bookingQuery({ date: '2027-02-01', guests: 'lots', location: '' }, today)).toEqual({})
+    expect(bookingQuery({ date: ['2027-03-10'], guests: '0' }, today)).toEqual({})
+    expect(bookingQuery(undefined, today)).toEqual({})
   })
 })

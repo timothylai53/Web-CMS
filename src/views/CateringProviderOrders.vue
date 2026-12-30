@@ -52,7 +52,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="order in visibleOrders" :key="order._id">
+          <tr v-for="order in pagedItems" :key="order._id">
             <td data-label="Order">
               <div>
                 <p class="pp-strong pp-nowrap">{{ orderNo(order) }}</p>
@@ -102,6 +102,15 @@
                 >
                   Verify payment
                 </UiButton>
+                <a
+                  v-if="order.transferSlip && order.paymentStatus === 'pending_verification'"
+                  :href="assetUrl(order.transferSlip.url)"
+                  target="_blank"
+                  rel="noopener"
+                  class="orders__slip"
+                >
+                  View slip
+                </a>
                 <UiButton
                   v-else-if="order.paymentStatus === 'refund_pending'"
                   size="sm"
@@ -130,6 +139,9 @@
           </tr>
         </tbody>
       </table>
+    </div>
+    <div v-if="moreLabel" class="cf-more">
+      <UiButton variant="secondary" @click="shown += pageSize">{{ moreLabel }}</UiButton>
     </div>
 
     <UiModal :open="Boolean(selected)" :title="selected ? `Order ${orderNo(selected)}` : ''" width="720px" @close="selectedId = ''">
@@ -191,6 +203,16 @@
               <div><dt>Method</dt><dd>{{ paymentMethodLabel(selected.paymentMethod) }}</dd></div>
               <div><dt>Status</dt><dd>{{ paymentLabel(selected.paymentStatus) }}</dd></div>
               <div><dt>Total</dt><dd>{{ formatRM(selected.totalAmount) }}</dd></div>
+              <div v-if="selected.paymentMethod === 'manual_transfer'">
+                <dt>Transfer slip</dt>
+                <dd>
+                  <a v-if="selected.transferSlip" :href="assetUrl(selected.transferSlip.url)" target="_blank" rel="noopener" class="orders__slip">
+                    View slip
+                  </a>
+                  <span v-if="selected.transferSlip" class="pp-muted"> · sent {{ formatDateTime(selected.transferSlip.uploadedAt) }}</span>
+                  <template v-else>Not sent yet</template>
+                </dd>
+              </div>
             </dl>
             <UiButton
               v-if="selected.paymentStatus === 'pending_verification' && selected.status !== 'cancelled'"
@@ -347,7 +369,7 @@
 </template>
 
 <script>
-import api, { orderAPI } from '@/services/api'
+import api, { assetUrl, orderAPI } from '@/services/api'
 import { useConfirmStore } from '@/stores/confirm'
 import { useProviderWorkStore } from '@/stores/providerWork'
 import { useToastStore } from '@/stores/toast'
@@ -356,6 +378,7 @@ import { completionBlocker, customerChatLink, matchesOrderTab, nextOrderStep, pr
 import { paymentStatus } from '@/utils/statusLabels.js'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import { firstPage, showMoreLabel } from '@/utils/paging.js'
 import UiEmptyState from '@/components/ui/UiEmptyState.vue'
 import UiIcon from '@/components/ui/UiIcon.vue'
 import UiModal from '@/components/ui/UiModal.vue'
@@ -393,6 +416,8 @@ export default {
   },
   data() {
     return {
+      pageSize: 25,
+      shown: 25,
       search: '',
       selectedId: '',
       // orderId -> 'status' | 'payment' | 'delivery' | 'refund' | 'decline' while a request for that order runs
@@ -420,6 +445,16 @@ export default {
     }
   },
   computed: {
+    pagedItems() {
+      return firstPage(this.visibleOrders, this.shown)
+    },
+    moreLabel() {
+      return showMoreLabel(this.visibleOrders.length, this.shown, this.pageSize)
+    },
+    // A new tab or search starts again from the first page
+    pageKey() {
+      return `${this.tab}|${this.search}`
+    },
     tab: {
       get() {
         const requested = this.$route.query.tab
@@ -460,6 +495,9 @@ export default {
     }
   },
   watch: {
+    pageKey() {
+      this.shown = this.pageSize
+    },
     // Once orders are in, pin the chosen tab in the address so it doesn't jump after an action.
     'work.loaded': {
       immediate: true,
@@ -474,6 +512,7 @@ export default {
   methods: {
     formatDate,
     formatRM,
+    assetUrl,
     customerChatLink,
     nextOrderStep,
     providerOrderStatus,
@@ -504,6 +543,7 @@ export default {
     cancelledByText(order) {
       if (order.cancelledBy === 'customer') return `${this.customerOf(order)} cancelled this order`
       if (order.cancelledBy === 'caterer') return 'You cancelled this order'
+      if (order.cancelledBy === 'system') return 'Cancelled automatically'
       return 'This order was cancelled'
     },
     refundNote(order) {
@@ -629,7 +669,9 @@ export default {
     async markPaid(order) {
       const ok = await this.confirm.ask({
         title: 'Mark this bank transfer as received?',
-        message: `Check that ${formatRM(order.totalAmount)} from ${this.customerOf(order)} has arrived in your account. The customer will be told their payment is confirmed.`,
+        message: `Check that ${formatRM(order.totalAmount)} from ${this.customerOf(order)} has arrived in your account. ${order.transferSlip
+          ? `They sent a transfer slip on ${formatDate(order.transferSlip.uploadedAt)}: match it against your bank.`
+          : "They haven't sent a transfer slip, so look for the payment by name and amount."} The customer will be told their payment is confirmed.`,
         confirmLabel: 'Mark as paid',
         cancelLabel: 'Not yet'
       })
@@ -817,6 +859,13 @@ export default {
   color: var(--cf-text);
   font-size: var(--cf-text-sm);
   overflow-wrap: anywhere;
+}
+
+.orders__slip {
+  color: var(--cf-green-700);
+  font-size: var(--cf-text-sm);
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .detail__request {

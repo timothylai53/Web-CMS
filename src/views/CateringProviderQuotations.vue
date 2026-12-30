@@ -53,7 +53,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="quotation in filteredQuotations" :key="quotation._id">
+            <tr v-for="quotation in pagedItems" :key="quotation._id">
               <td data-label="Request">
                 <div>
                   <p class="pp-strong pp-nowrap">
@@ -97,6 +97,9 @@
             </tr>
           </tbody>
         </table>
+      </div>
+      <div v-if="moreLabel" class="cf-more">
+        <UiButton variant="secondary" @click="shown += pageSize">{{ moreLabel }}</UiButton>
       </div>
     </template>
 
@@ -334,6 +337,7 @@ import { formatDate, formatRM } from '@/utils/format.js'
 import RequirementGroups from '@/components/portal/RequirementGroups.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import { firstPage, showMoreLabel } from '@/utils/paging.js'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiEmptyState from '@/components/ui/UiEmptyState.vue'
 import UiIcon from '@/components/ui/UiIcon.vue'
@@ -347,7 +351,7 @@ const TABS = [
   { value: 'new', label: 'Needs a quote' },
   { value: 'sent', label: 'Quote sent' },
   { value: 'accepted', label: 'Accepted' },
-  { value: 'declined', label: 'Declined' },
+  { value: 'declined', label: 'Declined or expired' },
   { value: 'all', label: 'All' }
 ]
 
@@ -355,7 +359,7 @@ const EMPTY = {
   new: { title: 'No requests waiting', message: 'New quote requests from customers appear here.' },
   sent: { title: 'No quotes waiting on customers', message: 'Quotes you send stay here until the customer answers.' },
   accepted: { title: 'No accepted quotes yet', message: 'Quotes customers accept move here and become orders.' },
-  declined: { title: 'No declined quotes', message: 'Quotes customers turn down are kept here.' },
+  declined: { title: 'No declined quotes', message: 'Quotes customers turn down, and requests that expired unpriced, are kept here.' },
   all: { title: 'No quote requests yet', message: 'Customers request quotes from your shop page. They appear here.' }
 }
 
@@ -367,6 +371,8 @@ export default {
   },
   data() {
     return {
+      pageSize: 25,
+      shown: 25,
       search: '',
       loaded: false,
       sending: false,
@@ -418,6 +424,16 @@ export default {
     }
   },
   computed: {
+    pagedItems() {
+      return firstPage(this.filteredQuotations, this.shown)
+    },
+    moreLabel() {
+      return showMoreLabel(this.filteredQuotations.length, this.shown, this.pageSize)
+    },
+    // A new tab or search starts again from the first page
+    pageKey() {
+      return `${this.tab}|${this.search}`
+    },
     quotationsStore() {
       return useQuotationsStore()
     },
@@ -496,6 +512,9 @@ export default {
     }
   },
   watch: {
+    pageKey() {
+      this.shown = this.pageSize
+    },
     additionalItemsTotal() {
       this.applyAutoCalculatedTotal()
     }

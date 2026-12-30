@@ -234,6 +234,7 @@ import { dateIssue, closedDays } from '@/utils/availability.js'
 import { useAuthStore } from '@/stores/auth'
 import { useQuotationsStore } from '@/stores/quotations'
 import { useToastStore } from '@/stores/toast'
+import { useConfirmStore } from '@/stores/confirm'
 import { formatRM } from '@/utils/format.js'
 import { estimateQuote, isLumpSumPackage, paxLimitError } from '@/utils/pricing.js'
 import { clearQuoteDraft, loadQuoteDraft, saveQuoteDraft } from '@/utils/quoteDraft.js'
@@ -497,14 +498,32 @@ export default {
       }
       if (this.isStaff) return
 
+      await this.sendRequest()
+    },
+    async sendRequest(confirmDuplicate = false) {
       this.submitting = true
       try {
-        await this.quotationsStore.submitQuotation(buildQuotationRequest(this.pkg, this.form, this.authStore.user))
+        const request = buildQuotationRequest(this.pkg, this.form, this.authStore.user)
+        await this.quotationsStore.submitQuotation(confirmDuplicate ? { ...request, confirmDuplicate } : request)
         clearQuoteDraft(this.packageId)
         this.toastStore.show('Quote request sent — the caterer usually replies within 24 hours')
         this.$router.push('/quotations')
       } catch (error) {
-        this.submitError = error.response?.data?.message || 'We couldn\'t send your request. Please try again.'
+        const data = error.response?.data
+        this.submitting = false
+        // An open request for the same package and day: ask before sending a second one
+        if (data?.code === 'duplicate-request') {
+          const again = await useConfirmStore().ask({
+            title: 'You already asked for this quote',
+            message: `${data.message} Send another request anyway, for example for a second event that day?`,
+            confirmLabel: 'Send another',
+            cancelLabel: 'Not now'
+          })
+          if (again) return this.sendRequest(true)
+          this.submitError = data.message
+          return
+        }
+        this.submitError = data?.message || 'We couldn\'t send your request. Please try again.'
       } finally {
         this.submitting = false
       }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { paymentMoveProblem, statusMoveProblem, existingOrderDecision, payBy, PAY_WITHIN_HOURS } from '../utils/orderRules.js';
+import { paymentMoveProblem, statusMoveProblem, existingOrderDecision, payBy, slipProblem, PAY_WITHIN_HOURS } from '../utils/orderRules.js';
 
 const order = (fields = {}) => ({ status: 'confirmed', paymentStatus: 'paid', paymentMethod: 'card', eventDate: new Date('2027-03-10'), ...fields });
 
@@ -64,4 +64,14 @@ test('an accepted quote is paid within 48 hours, or by the start of the event da
   assert.equal(payBy(accepted, new Date('2027-03-02')).toISOString(), '2027-03-01T16:00:00.000Z');
   // Quotes accepted before this rule have no deadline
   assert.equal(payBy(null, new Date('2027-03-20')), null);
+});
+
+test('a transfer slip is taken only for a bank transfer that is still waiting to be checked', () => {
+  const transfer = { paymentMethod: 'manual_transfer', status: 'pending', paymentStatus: 'pending_verification' };
+  assert.equal(slipProblem(transfer), null);
+  assert.equal(slipProblem({ ...transfer, paymentStatus: 'pending' }), null, 'after the caterer found no money');
+  assert.equal(slipProblem({ ...transfer, status: 'confirmed' }), null);
+  assert.match(slipProblem({ ...transfer, paymentMethod: 'card' }), /bank transfer/);
+  assert.match(slipProblem({ ...transfer, status: 'cancelled' }), /cancelled/);
+  assert.match(slipProblem({ ...transfer, paymentStatus: 'paid' }), /already/);
 });

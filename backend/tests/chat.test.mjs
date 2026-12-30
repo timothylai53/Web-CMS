@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { API, call, login, ACCOUNTS, createProvider, createCustomer, cleanupTestData, withDb } from './helpers.mjs';
+import { API, call, upload, login, ACCOUNTS, createProvider, createCustomer, cleanupTestData, withDb } from './helpers.mjs';
 
 after(cleanupTestData);
 
@@ -11,14 +11,6 @@ before(async () => {
   customerId = (await call('GET', '/users/profile', customer)).data._id;
   caterer = await createProvider(admin);
 });
-
-const upload = async (path, token, field, { name, type, content }, extra = {}) => {
-  const form = new FormData();
-  for (const [key, value] of Object.entries(extra)) form.append(key, value);
-  form.append(field, new Blob([content], { type }), name);
-  const res = await fetch(API + path, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
-  return { status: res.status, data: await res.json() };
-};
 
 test('a long conversation shows its newest messages', async () => {
   const start = Date.now() - 1000 * 60 * 60;
@@ -100,4 +92,26 @@ test('the super admin can message anyone, and be replied to', async () => {
   const adminId = (await call('GET', '/users/profile', admin)).data._id;
   assert.equal((await send(admin, someone.id)).status, 201);
   assert.equal((await send(someone.token, adminId)).status, 201);
+});
+
+test('the conversation list shows each contact once, newest first, with the last message and unread count', async () => {
+  const me = await createCustomer({ fullName: 'Lists Customer' });
+  const first = await createProvider(admin, { businessName: 'First Chat Kitchen' });
+  const second = await createProvider(admin, { businessName: 'Second Chat Kitchen' });
+  const send = (token, receiverId, message) => call('POST', '/chat/send', token, { receiverId, message });
+
+  await send(me.token, first.id, 'Hello first');
+  await send(first.token, me.id, 'Hi! How many guests?');
+  await send(first.token, me.id, 'And which date?');
+  await send(me.token, second.id, 'Hello second');
+
+  const list = (await call('GET', '/chat/conversations', me.token)).data;
+  assert.deepEqual(list.map(c => c.user.businessName), ['Second Chat Kitchen', 'First Chat Kitchen']);
+  assert.equal(list[0].lastMessage.message, 'Hello second');
+  assert.equal(list[0].unreadCount, 0);
+  assert.equal(list[1].lastMessage.message, 'And which date?');
+  assert.equal(list[1].lastMessage.messageType, 'text');
+  assert.equal(String(list[1].lastMessage.sender), first.id);
+  assert.equal(list[1].unreadCount, 2);
+  for (const key of ['password', 'bankAccount']) assert.ok(!(key in list[1].user), `leaked ${key}`);
 });

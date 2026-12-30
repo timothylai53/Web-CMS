@@ -9,6 +9,7 @@
     <BottomTabs v-if="!isStaff" />
     <AIChatWidget v-if="isCustomer" />
     <UiToast />
+    <UiConfirmHost />
   </div>
 </template>
 
@@ -22,10 +23,11 @@ import SiteFooter from '@/components/storefront/SiteFooter.vue'
 import BottomTabs from '@/components/storefront/BottomTabs.vue'
 import AIChatWidget from '@/components/AIChatWidget.vue'
 import UiToast from '@/components/ui/UiToast.vue'
+import UiConfirmHost from '@/components/ui/UiConfirmHost.vue'
 
 export default {
   name: 'CustomerLayout',
-  components: { TopBar, SiteFooter, BottomTabs, AIChatWidget, UiToast },
+  components: { TopBar, SiteFooter, BottomTabs, AIChatWidget, UiToast, UiConfirmHost },
   setup() {
     return { authStore: useAuthStore(), chatStore: useChatStore(), quotationsStore: useQuotationsStore(), notifications: useNotificationsStore() }
   },

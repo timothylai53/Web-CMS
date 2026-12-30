@@ -1,7 +1,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { call, login, ACCOUNTS, createProvider, cleanupTestData } from './helpers.mjs';
+import { call, login, ACCOUNTS, createProvider, cleanupTestData, withDb } from './helpers.mjs';
 import { deriveArea } from '../utils/area.js';
+import { dayKey, addDays } from '../utils/availability.js';
 
 after(cleanupTestData);
 
@@ -84,4 +85,22 @@ test('stats are non-negative integers', async () => {
 test('bad caterer id returns 400', async () => {
   const { status } = await call('GET', '/caterers/not-an-id');
   assert.equal(status, 400);
+});
+
+test('searching with a date marks who is free that day, without showing their calendar settings', async () => {
+  const caterer = await createProvider(admin, { businessName: 'Date Search Kitchen' });
+  await call('PUT', '/provider/availability', caterer.token, { blockedDates: ['2027-11-13'] });
+  await withDb(async () => {
+    const { default: User } = await import('../models/User.js');
+    await User.updateOne({ _id: caterer.id }, { leadTimeDays: 3 });
+  });
+  const find = async date => (await call('GET', `/caterers${date ? `?date=${date}` : ''}`)).data.find(c => c._id === caterer.id);
+
+  const closed = await find('2027-11-13');
+  assert.equal(closed.availableOnDate, false);
+  for (const key of ['blockedDates', 'leadTimeDays', 'maxEventsPerDay']) assert.ok(!(key in closed), `leaked ${key}`);
+  assert.equal((await find('2027-11-14')).availableOnDate, true);
+  assert.equal((await find(addDays(dayKey(new Date()), 1))).availableOnDate, false, 'not enough notice');
+  assert.equal((await find('')).availableOnDate, undefined);
+  assert.equal((await find('not-a-date')).availableOnDate, undefined);
 });
