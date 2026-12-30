@@ -78,6 +78,11 @@ const quotationSchema = new mongoose.Schema({
     type: String,
     default: null
   },
+  // When the customer accepted; they then have 48 hours to pay (utils/orderRules.js payBy)
+  acceptedAt: {
+    type: Date,
+    default: null
+  },
   createdAt: {
     type: Date,
     default: Date.now

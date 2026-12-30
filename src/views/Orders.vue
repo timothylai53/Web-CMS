@@ -56,7 +56,7 @@
             <span class="order__number">{{ orderNumber(order) }}</span>
             <div class="order__badges">
               <UiBadge :tone="orderStatus(order.status).tone">{{ orderStatus(order.status).label }}</UiBadge>
-              <UiBadge v-if="order.status !== 'cancelled'" :tone="paymentStatus(order.paymentStatus).tone">
+              <UiBadge v-if="showPaymentBadge(order)" :tone="paymentStatus(order.paymentStatus).tone">
                 {{ paymentStatus(order.paymentStatus).label }}
               </UiBadge>
             </div>
@@ -80,10 +80,20 @@
             </div>
           </dl>
 
+          <p v-if="order.status === 'cancelled' && order.cancellationReason" class="order__note">
+            {{ cancelledByText(order) }}: “{{ order.cancellationReason }}”
+          </p>
+          <p v-else-if="order.cancellationRequest" class="order__note">
+            You asked {{ catererName(order) }} to cancel this order. They'll accept or reply soon.
+          </p>
+
           <div class="order__actions">
             <UiButton variant="secondary" size="sm" @click="selectedOrder = order">View details</UiButton>
-            <UiButton v-if="order.status === 'pending'" variant="ghost" size="sm" @click="cancelTarget = order">
+            <UiButton v-if="cancelOption(order) === 'cancel'" variant="ghost" size="sm" @click="openCancel(order)">
               Cancel order
+            </UiButton>
+            <UiButton v-else-if="cancelOption(order) === 'request'" variant="ghost" size="sm" @click="openCancel(order)">
+              Request cancellation
             </UiButton>
             <UiButton v-if="hasReceipt(order)" variant="ghost" size="sm" :loading="downloading === order._id" @click="getReceipt(order)">
               <UiIcon name="download" :size="16" /> Receipt
@@ -132,6 +142,20 @@
           </dl>
         </section>
 
+        <section v-if="selectedOrder.status === 'cancelled'" class="detail">
+          <h3 class="detail__title">Cancellation</h3>
+          <p class="detail__text">
+            {{ cancelledByText(selectedOrder) }}<template v-if="selectedOrder.cancelledAt"> on {{ formatDate(selectedOrder.cancelledAt) }}</template>.
+            <template v-if="selectedOrder.cancellationReason"> Reason: “{{ selectedOrder.cancellationReason }}”</template>
+          </p>
+          <p v-if="selectedOrder.paymentStatus === 'refund_pending'" class="detail__text">
+            {{ catererName(selectedOrder) }} owes you a refund of {{ formatRM(selectedOrder.totalAmount) }}. You'll be told when it's sent.
+          </p>
+          <p v-else-if="selectedOrder.paymentStatus === 'refunded'" class="detail__text">
+            Your {{ formatRM(selectedOrder.totalAmount) }} was refunded<template v-if="selectedOrder.refundedAt"> on {{ formatDate(selectedOrder.refundedAt) }}</template>.
+          </p>
+        </section>
+
         <section v-if="selectedOrder.specialRequests" class="detail">
           <h3 class="detail__title">Special requests</h3>
           <p class="detail__text">{{ selectedOrder.specialRequests }}</p>
@@ -153,14 +177,30 @@
       </template>
     </UiModal>
 
-    <UiModal :open="Boolean(cancelTarget)" title="Cancel this order?" @close="cancelTarget = null">
-      <p v-if="cancelTarget" class="detail__text">
-        {{ orderNumber(cancelTarget) }} with {{ catererName(cancelTarget) }} on {{ formatDate(cancelTarget.eventDate) }} will be cancelled.
-        This can't be undone.
-      </p>
+    <UiModal :open="Boolean(cancelTarget)" :title="cancelMode === 'request' ? 'Ask to cancel this order?' : 'Cancel this order?'" @close="cancelTarget = null">
+      <template v-if="cancelTarget">
+        <p v-if="cancelMode === 'request'" class="detail__text">
+          {{ catererName(cancelTarget) }} has already confirmed {{ orderNumber(cancelTarget) }} for {{ formatDate(cancelTarget.eventDate) }},
+          so they decide. Tell them why; if they cancel it, any payment is refunded.
+        </p>
+        <p v-else class="detail__text">
+          {{ orderNumber(cancelTarget) }} with {{ catererName(cancelTarget) }} on {{ formatDate(cancelTarget.eventDate) }} will be cancelled.
+          This can't be undone.
+        </p>
+        <UiTextarea
+          v-model="cancelReason"
+          :label="cancelMode === 'request' ? 'Why do you want to cancel?' : 'Reason (optional)'"
+          rows="3"
+          maxlength="500"
+          :error="cancelError"
+          class="detail__reason"
+        />
+      </template>
       <template #footer>
         <UiButton variant="secondary" :disabled="cancelling" @click="cancelTarget = null">Keep order</UiButton>
-        <UiButton variant="danger" :loading="cancelling" @click="confirmCancel">Cancel order</UiButton>
+        <UiButton variant="danger" :loading="cancelling" @click="confirmCancel">
+          {{ cancelMode === 'request' ? 'Send request' : 'Cancel order' }}
+        </UiButton>
       </template>
     </UiModal>
 
@@ -184,6 +224,8 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiEmptyState from '@/components/ui/UiEmptyState.vue'
 import UiModal from '@/components/ui/UiModal.vue'
+import UiTextarea from '@/components/ui/UiTextarea.vue'
+import { customerCancelOption } from '@/utils/orderActions.js'
 import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 
 const EMPTY = {
@@ -193,7 +235,7 @@ const EMPTY = {
 }
 
 export default {
-  components: { ReviewForm, UiBadge, UiButton, UiCard, UiEmptyState, UiIcon, UiModal, UiSkeleton },
+  components: { ReviewForm, UiBadge, UiButton, UiCard, UiEmptyState, UiIcon, UiModal, UiSkeleton, UiTextarea },
   data() {
     return {
       activeTab: 'active',
@@ -206,6 +248,8 @@ export default {
       loadError: false,
       selectedOrder: null,
       cancelTarget: null,
+      cancelReason: '',
+      cancelError: '',
       cancelling: false,
       reviewTarget: null,
       reviewsLoaded: false,
@@ -227,6 +271,9 @@ export default {
     },
     visibleOrders() {
       return this.orders.filter(order => orderTab(order.status) === this.activeTab)
+    },
+    cancelMode() {
+      return this.cancelTarget ? customerCancelOption(this.cancelTarget) : null
     },
     emptyCopy() {
       if (!this.orders.length) {
@@ -292,12 +339,36 @@ export default {
     menuItems(order) {
       return [...(order.selectedFoods || []), ...(order.selectedDrinks || []), ...(order.selectedCakes || [])]
     },
+    cancelOption: customerCancelOption,
+    showPaymentBadge(order) {
+      return order.status !== 'cancelled' || ['refund_pending', 'refunded'].includes(order.paymentStatus)
+    },
+    cancelledByText(order) {
+      if (order.cancelledBy === 'customer') return 'You cancelled this order'
+      if (order.cancelledBy === 'caterer') return `${this.catererName(order)} cancelled this order`
+      return 'This order was cancelled'
+    },
+    openCancel(order) {
+      this.cancelTarget = order
+      this.cancelReason = ''
+      this.cancelError = ''
+    },
     async confirmCancel() {
       const order = this.cancelTarget
+      const reason = this.cancelReason.trim()
+      if (this.cancelMode === 'request' && !reason) {
+        this.cancelError = 'Tell the caterer why you want to cancel.'
+        return
+      }
       this.cancelling = true
       try {
-        await this.ordersStore.cancelOrder(order._id)
-        useToastStore().show(`Order ${this.orderNumber(order)} was cancelled.`)
+        if (this.cancelMode === 'request') {
+          await this.ordersStore.requestCancellation(order._id, reason)
+          useToastStore().show(`We've asked ${this.catererName(order)} to cancel ${this.orderNumber(order)}.`)
+        } else {
+          await this.ordersStore.cancelOrder(order._id, reason)
+          useToastStore().show(`Order ${this.orderNumber(order)} was cancelled.`)
+        }
         this.cancelTarget = null
       } catch (error) {
         useToastStore().show(error.response?.data?.message || "We couldn't cancel this order. Please try again.", 'error')
@@ -455,6 +526,20 @@ export default {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.order__note {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: var(--cf-radius-sm);
+  background: var(--cf-surface);
+  color: var(--cf-text);
+  font-size: var(--cf-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.detail__reason {
+  margin-top: 12px;
 }
 
 .order__reviewed {

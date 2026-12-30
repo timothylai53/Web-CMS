@@ -6,6 +6,7 @@ import {
   providerOrderStatus,
   providerQuotationStatus,
   nextOrderStep,
+  completionBlocker,
   matchesOrderTab,
   matchesQuotationTab,
   quoteMessageForEditing,
@@ -22,32 +23,35 @@ describe('actionItems', () => {
     { status: 'pending', paymentStatus: 'pending_verification' },
     { status: 'cancelled', paymentStatus: 'pending_verification' },
     { status: 'confirmed', eventDate: '2027-09-18' },
-    { status: 'confirmed', eventDate: '2027-09-30' }
+    { status: 'confirmed', eventDate: '2027-09-30', cancellationRequest: { reason: 'Guests halved' } },
+    { status: 'cancelled', paymentStatus: 'refund_pending' }
   ]
   const quotations = [{ status: 'pending' }, { status: 'reviewed' }, { status: 'quoted' }]
 
   it('counts the work waiting for the caterer', () => {
     const items = actionItems(orders, quotations, now)
     expect(items.map(i => [i.key, i.count])).toEqual([
-      ['quotes', 2], ['confirm', 2], ['verify', 1], ['events', 1]
+      ['quotes', 2], ['confirm', 2], ['verify', 2], ['refunds', 1], ['cancelRequests', 1], ['events', 1]
     ])
   })
 
   it('words each item for its count and links to the right list', () => {
     const items = actionItems(orders, quotations, now)
     expect(items.map(i => i.label)).toEqual([
-      '2 quotes to price', '2 orders to confirm', '1 bank transfer to verify', '1 event in the next 7 days'
+      '2 quotes to price', '2 orders to confirm', '2 bank transfers to verify', '1 refund to send',
+      '1 cancellation request', '1 event in the next 7 days'
     ])
     expect(items.map(i => i.to)).toEqual([
-      '/provider/quotations?tab=new', '/provider/orders?tab=new', '/provider/orders?tab=payment', '/provider/events'
+      '/provider/quotations?tab=new', '/provider/orders?tab=new', '/provider/orders?tab=payment',
+      '/provider/orders?tab=payment', '/provider/orders?tab=active', '/provider/events'
     ])
   })
 
-  it('returns all four items with zero counts when there is no work', () => {
+  it('returns every item with a zero count when there is no work', () => {
     const items = actionItems([], [], now)
-    expect(items).toHaveLength(4)
+    expect(items).toHaveLength(6)
     expect(items.every(i => i.count === 0)).toBe(true)
-    expect(actionItems(null, undefined, now).map(i => i.count)).toEqual([0, 0, 0, 0])
+    expect(actionItems(null, undefined, now).map(i => i.count)).toEqual([0, 0, 0, 0, 0, 0])
   })
 })
 
@@ -135,10 +139,11 @@ describe('matchesOrderTab', () => {
     expect(matchesOrderTab({ status: 'pending' }, 'active')).toBe(false)
   })
 
-  it('lists open bank transfers under payment as well as their status tab', () => {
+  it('lists bank transfers to check under payment as well as their status tab', () => {
     expect(matchesOrderTab(pendingTransfer, 'payment')).toBe(true)
     expect(matchesOrderTab(pendingTransfer, 'new')).toBe(true)
-    expect(matchesOrderTab(cancelledTransfer, 'payment')).toBe(false)
+    // Cancelled after saying they paid: the caterer still has to see whether the money came
+    expect(matchesOrderTab(cancelledTransfer, 'payment')).toBe(true)
     expect(matchesOrderTab({ status: 'confirmed', paymentStatus: 'paid' }, 'payment')).toBe(false)
   })
 
@@ -202,5 +207,29 @@ describe('customerChatLink', () => {
   it('returns null when the customer account is gone', () => {
     expect(customerChatLink({ userId: null, customerName: 'Deleted' })).toBe(null)
     expect(customerChatLink(null)).toBe(null)
+  })
+})
+
+describe('completionBlocker', () => {
+  const ready = { status: 'preparing', paymentStatus: 'paid', eventDate: '2027-09-15' }
+
+  it('lets a paid order be completed on or after its event day', () => {
+    expect(completionBlocker(ready, now)).toBe('')
+    expect(completionBlocker({ ...ready, eventDate: '2027-09-01' }, now)).toBe('')
+  })
+
+  it('waits for the payment first', () => {
+    expect(completionBlocker({ ...ready, paymentStatus: 'pending_verification' }, now)).toBe('Mark the payment as received first')
+  })
+
+  it('waits for the event day', () => {
+    expect(completionBlocker({ ...ready, eventDate: '2027-09-20' }, now)).toBe('You can complete it from 20 Sep 2027')
+  })
+})
+
+describe('payments tab', () => {
+  it('also holds refunds the caterer still has to send', () => {
+    expect(matchesOrderTab({ status: 'cancelled', paymentStatus: 'refund_pending' }, 'payment')).toBe(true)
+    expect(matchesOrderTab({ status: 'cancelled', paymentStatus: 'refunded' }, 'payment')).toBe(false)
   })
 })

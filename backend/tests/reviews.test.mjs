@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { call, login, uniq, ACCOUNTS, createProvider, cleanupTestData } from './helpers.mjs';
+import { call, login, uniq, ACCOUNTS, createProvider, cleanupTestData, readyToComplete } from './helpers.mjs';
 
 after(cleanupTestData);
 
@@ -29,6 +29,7 @@ test('cannot review an order that is not completed', async () => {
 });
 
 test('rating and comment are validated', async () => {
+  await readyToComplete(order._id);
   const done = await call('PUT', `/orders/${order._id}/status`, caterer.token, { status: 'completed' });
   assert.equal(done.status, 200);
   for (const rating of [0, 6, 4.5, 'five', undefined]) {

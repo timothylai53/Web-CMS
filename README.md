@@ -12,7 +12,7 @@ A multi-provider catering marketplace built solo as my Final Year Project at Uni
 - Customise a package's food, drinks and desserts within its limits, with the price updating live as the guest count (pax) changes
 - Request a quote with event details, dietary notes and special requests (anyone can browse caterers; opening a caterer or package asks visitors to sign in or register, then brings them back)
 - Accept a quote and pay online with Stripe (card, FPX, GrabPay) or by bank transfer / DuitNow QR
-- Order history with cancellation, PDF receipts and 1–5 star reviews, quotation tracking, and chat with the caterer
+- Order history with cancellation (or a cancellation request once confirmed) and refunds, PDF receipts and 1–5 star reviews, quotation tracking, and chat with the caterer
 - Dates a caterer can't take (too soon, closed or fully booked) are flagged before the request is sent; quotes are valid for 7 days
 - Notifications in the top bar for quotes, payments and order updates
 - **CaterFlow AI**: a Gemini-powered assistant that recommends caterers and packages based on budget, guest count and location
@@ -96,7 +96,8 @@ The backend refuses to start without `JWT_SECRET` and warns if it is still the e
 Stripe, SendGrid and Gemini keys are optional for local development:
 
 - Without SendGrid, emails are skipped and logged to the console.
-- Without Stripe, card, FPX and GrabPay are unavailable; bank transfer / QR still works.
+- Without Stripe, card, FPX and GrabPay are unavailable; bank transfer / QR still works. With Stripe,
+  set `STRIPE_WEBHOOK_SECRET` too so payments are confirmed even if the customer closes the page.
 - Without Gemini, the AI assistant replies with a fallback message.
 
 ### Test accounts
@@ -234,7 +235,7 @@ stacked cards (they also do this on tablets when the columns don't fit).
 | Caterer profile (packages, reviews) | `/caterers/:id` | everyone |
 | Package and quote request | `/packages/:id` | everyone (sign in to send) |
 | My quotations | `/quotations` | customers |
-| My orders (cancel, review) | `/orders` | customers |
+| My orders (cancel or request cancellation, refunds, review) | `/orders` | customers |
 | Payment / confirmation | `/payment`, `/payment/success/:orderId` | customers |
 | Messages | `/chat` | customers |
 | My account (details, password) | `/account` | customers |
@@ -264,7 +265,7 @@ in-page dialogs and messages instead of browser pop-ups.
 | Page | Route | What it's for |
 |---|---|---|
 | Dashboard | `/provider/dashboard` | To-do list (new quote requests, orders to confirm, transfers to verify, events in the next 7 days), revenue this month, upcoming events |
-| Orders | `/provider/orders` | Tabs by stage (new, active, payment to verify, completed, cancelled); the next step on each row: confirm, start preparing, mark paid, complete |
+| Orders | `/provider/orders` | Tabs by stage (new, active, payments, completed, cancelled); the next step on each row: confirm, start preparing, mark paid, complete, send a refund, answer a cancellation request |
 | Quotations | `/provider/quotations` | Price a request on a full-page editor with a PDF preview, edit a sent quote |
 | Reviews | `/provider/reviews` | Average rating and every review from completed orders |
 | Packages & dishes | `/provider/menu` | Packages (per guest or lump sum) and the dishes customers can pick in each |

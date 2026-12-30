@@ -47,6 +47,8 @@ app.use(cors({
   origin: /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/,
   credentials: true
 }));
+// Stripe signs the raw webhook body, so it must not be parsed as JSON first
+app.use('/api/payment/webhook', express.raw({ type: 'application/json' }));
 app.use(express.json({ limit: '50mb' })); // For image uploads (base64)
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 

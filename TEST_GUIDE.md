@@ -16,6 +16,7 @@ Unit tests for the logic behind the pages, in `src/**/__tests__/`:
 | Area | Test files |
 |---|---|
 | Prices and checkout | `pricing`, `checkout`, `quoteRequest`, `quoteDraft`, `receipt` |
+| Orders | `orderActions` (cancel or request, time to pay, card order before charge) |
 | Dates and quotes | `availability` (closed and full days), `quoteExpiry` |
 | Notifications | `stores/notifications`, `format` (time ago) |
 | Caterer search and display | `caterers`, `format`, `statusLabels`, `assets`, `richText` |
@@ -42,7 +43,9 @@ npm test                    # in another
 | `signInLimit.test.mjs` | Lock after 5 wrong passwords (30 per IP address), one reset email per minute |
 | `startup.test.mjs` | The server refuses to start without `JWT_SECRET` |
 | `account.test.mjs` | Customers edit their details and change their password |
-| `orders.test.mjs` | Orders use the accepted quote's details; completed and cancelled orders stay final; orders with a payment can't be deleted; quote PDF links; dishes stay on their own caterer's packages |
+| `orders.test.mjs` | Orders use the accepted quote's details; completed and cancelled orders stay final; completing needs payment and the event day; a paid order can't be marked unpaid; 48 hours to pay and resending; the date is checked again; the Stripe webhook refuses unsigned calls; orders with a payment can't be deleted; quote PDF links; dishes stay on their own caterer's packages |
+| `cancellations.test.mjs` | Cancelling with a reason, refunds due and sent, customer cancellation requests accepted or declined, a cancelled booking's quote can't be paid again |
+| `orderRules.test.mjs` | The order rules on their own: payment and status moves, replacing an unpaid online attempt, the time to pay |
 | `reviews.test.mjs` | Only the customer of a completed order can review it, once |
 | `availabilityRules.test.mjs`, `availability.test.mjs` | Notice period, closed days and bookings-per-day limits on quote requests and accepts; the caterer's availability settings and public calendar |
 | `quoteExpiry.test.mjs` | Quotes valid for 7 days or until the event day; expired quotes can't be accepted; re-sending restarts it |
@@ -96,6 +99,14 @@ Run `npm run seed` first. Accounts are in the [README](README.md#test-accounts);
 - [ ] Once the order is paid, **Receipt** in **My orders** downloads a PDF with the subtotal, service
       fee, delivery fee and total.
 - [ ] A priced quote shows "Valid until …"; after that date it shows **Expired** and can't be accepted.
+- [ ] An accepted quote shows "Pay by …" (48 hours, or the event day if sooner).
+- [ ] As the customer, cancel a pending order with a reason; the caterer sees who cancelled and why.
+- [ ] On a confirmed order, **Request cancellation**: the caterer sees **Wants to cancel**. Try
+      **Keep the order** (the customer gets the message), then request again and **Cancel the order**.
+- [ ] Cancel a paid order as the caterer: it shows **Refund to send** under **Payments**; **Send
+      refund** marks it refunded and the customer sees the date.
+- [ ] A quote whose booking was cancelled shows "Booking cancelled" instead of **Pay now**.
+- [ ] **Mark completed** before the event day, or before the payment is in, explains why it can't yet.
 
 ### Caterer calendar and logistics
 

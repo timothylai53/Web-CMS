@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { call, login, ACCOUNTS, createProvider, cleanupTestData, withDb } from './helpers.mjs';
+import { API, call, login, ACCOUNTS, createProvider, cleanupTestData, withDb, readyToComplete } from './helpers.mjs';
 
 after(cleanupTestData);
 
@@ -25,7 +25,8 @@ const placeOrder = async (body = {}) => {
   assert.equal(r.status, 201, r.data?.message);
   return r.data.order;
 };
-const setStatus = (order, status) => call('PUT', `/orders/${order._id}/status`, caterer.token, { status });
+const setStatus = (order, status) => call('PUT', `/orders/${order._id}/status`, caterer.token,
+  status === 'cancelled' ? { status, reason: 'Our kitchen is closed that week' } : { status });
 
 before(async () => {
   admin = await login(...ACCOUNTS.admin);
@@ -50,6 +51,7 @@ test('caterers can still step an order back before it is finished', async () => 
   const order = await placeOrder();
   assert.equal((await setStatus(order, 'confirmed')).status, 200);
   assert.equal((await setStatus(order, 'pending')).status, 200);
+  await readyToComplete(order._id);
   assert.equal((await setStatus(order, 'completed')).status, 200);
 });
 
@@ -63,7 +65,8 @@ test('a cancelled order cannot be reopened', async () => {
 
 test('a completed order cannot go back or be cancelled', async () => {
   const order = await placeOrder();
-  await setStatus(order, 'completed');
+  await readyToComplete(order._id);
+  assert.equal((await setStatus(order, 'completed')).status, 200);
   for (const status of ['pending', 'cancelled']) {
     const r = await setStatus(order, status);
     assert.equal(r.status, 400, status);
@@ -137,4 +140,110 @@ test('an unpaid order can still be deleted', async () => {
     await Order.updateOne({ _id: order._id }, { paymentStatus: 'pending' });
   });
   assert.equal((await call('DELETE', `/orders/${order._id}`, caterer.token)).status, 200);
+});
+
+test('an order is completed only once it is paid and the event day has come', async () => {
+  const order = await placeOrder();
+  const unpaid = await setStatus(order, 'completed');
+  assert.equal(unpaid.status, 400);
+  assert.match(unpaid.data.message, /payment as received/);
+
+  await call('PUT', `/orders/${order._id}/payment`, caterer.token, { paymentStatus: 'paid' });
+  const early = await setStatus(order, 'completed');
+  assert.equal(early.status, 400);
+  assert.match(early.data.message, /from the event day \(1 Sep 2027\)/);
+
+  await readyToComplete(order._id);
+  assert.equal((await setStatus(order, 'completed')).status, 200);
+});
+
+test('a paid order cannot be marked unpaid', async () => {
+  const order = await placeOrder();
+  await call('PUT', `/orders/${order._id}/payment`, caterer.token, { paymentStatus: 'paid' });
+  for (const paymentStatus of ['pending', 'pending_verification', 'refunded']) {
+    const r = await call('PUT', `/orders/${order._id}/payment`, caterer.token, { paymentStatus });
+    assert.equal(r.status, 400, paymentStatus);
+  }
+  assert.equal((await call('GET', `/orders/${order._id}`, caterer.token)).data.paymentStatus, 'paid');
+});
+
+test('accepting a quote records when, and the order can be placed within 48 hours', async () => {
+  const quotation = (await call('POST', '/quotations', customer, { providerId: caterer.id, packageId: pkg._id, ...QUOTE })).data.quotation;
+  await call('PUT', `/quotations/${quotation._id}`, caterer.token, { status: 'quoted', quotedAmount: 600 });
+  const accepted = await call('PUT', `/quotations/${quotation._id}/accept`, customer);
+  const acceptedAt = new Date(accepted.data.quotation.acceptedAt);
+  assert.ok(Date.now() - acceptedAt.getTime() < 60 * 1000, 'acceptedAt is now');
+});
+
+test('after 48 hours the quote goes back to the caterer to send again', async () => {
+  const quotation = await acceptedQuote();
+  await withDb(async () => {
+    const { default: Quotation } = await import('../models/Quotation.js');
+    await Quotation.updateOne({ _id: quotation._id }, { acceptedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000) });
+  });
+  const late = await call('POST', '/orders', customer, { quotationId: quotation._id, paymentMethod: 'manual_transfer' });
+  assert.equal(late.status, 400);
+  assert.match(late.data.message, /time to pay for this quote ran out/);
+
+  const quotes = (await call('GET', '/quotations/my-quotations', customer)).data;
+  const back = (Array.isArray(quotes) ? quotes : quotes.quotations).find(q => q._id === quotation._id);
+  assert.equal(back.status, 'quotedEdited');
+  assert.ok(new Date(back.validUntil) <= new Date(), 'shown as expired');
+
+  // The caterer sends it again and the customer can go ahead
+  assert.equal((await call('PUT', `/quotations/${quotation._id}`, caterer.token, { status: 'quotedEdited', quotedAmount: 600 })).status, 200);
+  assert.equal((await call('PUT', `/quotations/${quotation._id}/accept`, customer)).status, 200);
+  assert.equal((await call('POST', '/orders', customer, { quotationId: quotation._id, paymentMethod: 'manual_transfer' })).status, 201);
+});
+
+const backdateAcceptance = quotationId => withDb(async () => {
+  const { default: Quotation } = await import('../models/Quotation.js');
+  await Quotation.updateOne({ _id: quotationId }, { acceptedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000) });
+});
+const listedFor = async (token, path, id) => {
+  const data = (await call('GET', path, token)).data;
+  return (Array.isArray(data) ? data : data.quotations).find(q => q._id === id);
+};
+
+test('a quote whose time to pay ran out shows as expired on both lists, so the caterer can resend it', async () => {
+  const quotation = await acceptedQuote();
+  await backdateAcceptance(quotation._id);
+
+  const forCaterer = await listedFor(caterer.token, '/quotations', quotation._id);
+  assert.equal(forCaterer.status, 'quotedEdited');
+  assert.ok(new Date(forCaterer.validUntil) <= new Date());
+  assert.equal(forCaterer.acceptedAt, null);
+  assert.equal((await listedFor(customer, '/quotations/my-quotations', quotation._id)).status, 'quotedEdited');
+  assert.equal((await call('PUT', `/quotations/${quotation._id}`, caterer.token, { status: 'quotedEdited', quotedAmount: 650 })).status, 200);
+});
+
+test('a quote that was booked in time stays accepted after 48 hours', async () => {
+  const quotation = await acceptedQuote();
+  assert.equal((await call('POST', '/orders', customer, { quotationId: quotation._id, paymentMethod: 'manual_transfer' })).status, 201);
+  await backdateAcceptance(quotation._id);
+  assert.equal((await listedFor(customer, '/quotations/my-quotations', quotation._id)).status, 'accepted');
+  assert.equal((await listedFor(caterer.token, '/quotations', quotation._id)).status, 'accepted');
+});
+
+test('the date is checked again when the order is placed', async () => {
+  const quotation = await acceptedQuote();
+  await call('PUT', '/provider/availability', caterer.token, { blockedDates: ['2027-09-01'] });
+  try {
+    const r = await call('POST', '/orders', customer, { quotationId: quotation._id, paymentMethod: 'manual_transfer' });
+    assert.equal(r.status, 400);
+    assert.match(r.data.message, /isn't taking bookings on 1 Sep 2027/);
+  } finally {
+    await call('PUT', '/provider/availability', caterer.token, { blockedDates: [] });
+  }
+});
+
+test('the Stripe webhook ignores events it cannot verify', async () => {
+  const order = await placeOrder();
+  const res = await fetch(`${API}/payment/webhook`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Stripe-Signature': 't=1,v1=forged' },
+    body: JSON.stringify({ type: 'payment_intent.succeeded', data: { object: { id: order.paymentIntentId, amount: 1 } } })
+  });
+  assert.ok([400, 503].includes(res.status), `status ${res.status}`);
+  assert.equal((await call('GET', `/orders/${order._id}`, caterer.token)).data.paymentStatus, 'pending_verification');
 });

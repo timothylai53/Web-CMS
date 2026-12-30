@@ -81,8 +81,31 @@ const orderSchema = new mongoose.Schema({
   },
   paymentStatus: {
     type: String,
-    enum: ['pending', 'pending_verification', 'paid', 'refunded'],
+    // refund_pending: the order was cancelled after it was paid and the money is owed back
+    enum: ['pending', 'pending_verification', 'paid', 'refund_pending', 'refunded'],
     default: 'pending'
+  },
+  refundedAt: {
+    type: Date,
+    default: null
+  },
+  cancellationReason: {
+    type: String,
+    default: null
+  },
+  cancelledBy: {
+    type: String,
+    enum: ['customer', 'caterer', null],
+    default: null
+  },
+  cancelledAt: {
+    type: Date,
+    default: null
+  },
+  // A customer asking to cancel a confirmed order; the caterer accepts (cancels) or declines
+  cancellationRequest: {
+    type: new mongoose.Schema({ reason: String, requestedAt: Date }, { _id: false }),
+    default: null
   },
   paymentMethod: {
     type: String,

@@ -15,6 +15,7 @@ import { bookingDateProblem, AVAILABILITY_FIELDS } from '../services/availabilit
 import { quoteValidUntil, isQuoteExpired } from '../utils/quoteExpiry.js';
 import { dayKey, formatDay } from '../utils/availability.js';
 import { notify, money, eventDay } from '../services/notifications.js';
+import { reopenLapsedQuotes } from '../services/quoteLapse.js';
 
 const router = express.Router();
 router.param('id', validateObjectId);
@@ -214,6 +215,7 @@ router.get('/my-quotations', authenticate, async (req, res) => {
       .populate('providerId', 'businessName email phone')
       .populate('packageId', PACKAGE_POPULATE_FIELDS)
       .sort({ createdAt: -1 });
+    await reopenLapsedQuotes(quotations);
     res.json(quotations);
   } catch (error) {
     sendError(res, error, { message: 'Server error', error: error.message });
@@ -249,7 +251,7 @@ router.get('/', authenticate, async (req, res) => {
       .populate('providerId', 'businessName email phone')
       .populate('packageId', PACKAGE_POPULATE_FIELDS)
       .sort({ createdAt: -1 });
-      
+    await reopenLapsedQuotes(quotations);
     res.json(quotations);
   } catch (error) {
     sendError(res, error, { message: 'Server error', error: error.message });
@@ -380,7 +382,8 @@ router.put('/:id/accept', authenticate, async (req, res) => {
       }
     }
 
-    // Update status to accepted
+    // Update status to accepted; accepting again doesn't restart the time to pay
+    if (quotation.status !== 'accepted') quotation.acceptedAt = new Date();
     quotation.status = 'accepted';
     quotation.updatedAt = Date.now();
     await quotation.save();
