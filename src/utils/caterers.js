@@ -7,6 +7,8 @@ export function filterCaterers(list, { location, guests, maxPrice, minRating } =
   const ratingFloor = isSet(minRating) ? Number(minRating) : null
 
   return (list || []).filter(caterer => {
+    // Set by the server when the search has a date
+    if (caterer.availableOnDate === false) return false
     if (term) {
       const haystack = `${caterer.area || ''} ${caterer.businessName || ''}`.toLowerCase()
       if (!haystack.includes(term)) return false
@@ -36,6 +38,17 @@ const nullsLast = (a, b, compare) => {
   if (aMissing) return 1
   if (bMissing) return -1
   return compare(a, b)
+}
+
+// The search a customer made (date, guests, area), carried from the caterer list to the quote
+// form so they don't type it twice. Only values the form would accept are kept.
+export function bookingQuery(query, today) {
+  const { date, guests, location } = query || {}
+  const result = {}
+  if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= today) result.date = date
+  if (typeof guests === 'string' && Number.isInteger(Number(guests)) && Number(guests) > 0) result.guests = guests
+  if (typeof location === 'string' && location.trim()) result.location = location.trim().slice(0, 300)
+  return result
 }
 
 export function sortCaterers(list, sort) {

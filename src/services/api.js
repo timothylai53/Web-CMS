@@ -68,7 +68,7 @@ export const authAPI = {
 
 // Public storefront API (no sign-in needed)
 export const catererAPI = {
-  list: () => api.get('/caterers'),
+  list: (params = {}) => api.get('/caterers', { params }),
   stats: () => api.get('/caterers/stats'),
   get: (id) => api.get(`/caterers/${id}`),
   reviews: (id, page = 1) => api.get(`/caterers/${id}/reviews`, { params: { page } })

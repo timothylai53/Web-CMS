@@ -31,6 +31,7 @@
             <template v-if="state === 'ready'">
               {{ results.length }} caterer{{ results.length === 1 ? '' : 's' }}
               <span v-if="filters.location" class="cf-muted">in “{{ filters.location }}”</span>
+              <span v-if="searchDate" class="cf-muted">free on {{ formatDate(searchDate) }}</span>
             </template>
             <template v-else>Caterers</template>
           </h2>
@@ -49,6 +50,11 @@
             </label>
           </div>
         </div>
+
+        <p v-if="state === 'ready' && searchDate && busyCount > 0" class="list-busy">
+          {{ busyCount }} more caterer{{ busyCount === 1 ? " isn't" : "s aren't" }} available on {{ formatDate(searchDate) }}.
+          <button type="button" class="list-busy__clear" @click="updateQuery({ date: '' })">Show all dates</button>
+        </p>
 
         <div v-if="state === 'loading'" class="results-grid">
           <UiCard v-for="n in 6" :key="n" :padding="false">
@@ -73,12 +79,12 @@
           v-else-if="!results.length"
           icon="search"
           title="No caterers match your filters"
-          message="Try a nearby area, fewer guests or a higher price limit."
+          :message="searchDate ? 'Try another date, a nearby area or fewer guests.' : 'Try a nearby area, fewer guests or a higher price limit.'"
         >
           <UiButton variant="secondary" @click="clearFilters">Clear filters</UiButton>
         </UiEmptyState>
         <div v-else class="results-grid">
-          <CatererCard v-for="caterer in results" :key="caterer._id" :caterer="caterer" />
+          <CatererCard v-for="caterer in results" :key="caterer._id" :caterer="caterer" :query="searchQuery" />
         </div>
       </section>
     </div>
@@ -96,7 +102,9 @@
 
 <script>
 import { catererAPI } from '@/services/api'
-import { filterCaterers, sortCaterers } from '@/utils/caterers.js'
+import { bookingQuery, filterCaterers, sortCaterers } from '@/utils/caterers.js'
+import { dayKeyOf } from '@/utils/availability.js'
+import { formatDate } from '@/utils/format.js'
 import CatererCard from '@/components/storefront/CatererCard.vue'
 import CatererFilters from '@/components/storefront/CatererFilters.vue'
 import SearchBar from '@/components/storefront/SearchBar.vue'
@@ -134,21 +142,37 @@ export default {
     searchInitial() {
       return { location: this.filters.location, guests: this.filters.guests, date: text(this.$route.query.date) }
     },
+    searchQuery() {
+      return bookingQuery(this.$route.query, dayKeyOf(new Date()))
+    },
+    searchDate() {
+      return this.searchQuery.date || ''
+    },
     results() {
       return sortCaterers(filterCaterers(this.caterers, this.filters), this.sort)
     },
+    // Caterers hidden only because they aren't free on the searched date
+    busyCount() {
+      return filterCaterers(this.caterers.map(c => ({ ...c, availableOnDate: undefined })), this.filters).length - this.results.length
+    },
     activeCount() {
       return FILTER_KEYS.filter(key => this.filters[key]).length
+    }
+  },
+  watch: {
+    searchDate() {
+      this.load()
     }
   },
   mounted() {
     this.load()
   },
   methods: {
+    formatDate,
     async load() {
       this.state = 'loading'
       try {
-        const { data } = await catererAPI.list()
+        const { data } = await catererAPI.list(this.searchDate ? { date: this.searchDate } : {})
         this.caterers = Array.isArray(data) ? data : data.caterers || []
         this.state = 'ready'
       } catch {
@@ -173,7 +197,7 @@ export default {
       this.updateQuery({ sort: value })
     },
     clearFilters() {
-      this.updateQuery({ location: '', guests: '', maxPrice: '', minRating: '' })
+      this.updateQuery({ location: '', guests: '', maxPrice: '', minRating: '', date: '' })
     }
   }
 }
@@ -184,6 +208,21 @@ export default {
   padding: 28px 0 32px;
   background: linear-gradient(180deg, var(--cf-green-50) 0%, var(--cf-white) 100%);
   border-bottom: 1px solid var(--cf-border-soft);
+}
+
+.list-busy {
+  margin: -4px 0 16px;
+  color: var(--cf-muted);
+  font-size: var(--cf-text-sm);
+}
+
+.list-busy__clear {
+  border: 0;
+  background: none;
+  color: var(--cf-green-700);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .crumbs {

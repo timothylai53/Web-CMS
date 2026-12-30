@@ -1,5 +1,5 @@
 <template>
-  <RouterLink :to="`/caterers/${caterer._id}`" class="caterer-card">
+  <RouterLink :to="{ path: `/caterers/${caterer._id}`, query }" class="caterer-card">
     <div class="caterer-card__media">
       <img
         v-if="bannerSrc && !bannerFailed"
@@ -55,7 +55,9 @@ export default {
   name: 'CatererCard',
   components: { UiAvatar, UiBadge, UiIcon, UiRating },
   props: {
-    caterer: { type: Object, required: true }
+    caterer: { type: Object, required: true },
+    // The customer's search (date, guests, area), passed on to the quote form
+    query: { type: Object, default: () => ({}) }
   },
   data() {
     return { bannerFailed: false }

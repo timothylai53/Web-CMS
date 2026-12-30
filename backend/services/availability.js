@@ -39,6 +39,30 @@ export const bookingDateProblem = async (provider, date, { checkNotice = true, n
 };
 
 /**
+ * Which caterers can take a new booking on this day, as a Map of providerId -> true/false.
+ * One query for the whole list; `providers` need AVAILABILITY_FIELDS.
+ */
+export const availabilityOnDay = async (providers, day, now = new Date()) => {
+  const limited = providers.filter(provider => provider.maxEventsPerDay).map(provider => provider._id);
+  const { start, end } = dayRange(day);
+  const counts = limited.length
+    ? await Order.aggregate([
+        { $match: { providerId: { $in: limited }, ...ACTIVE_ORDER, eventDate: { $gte: start, $lt: end } } },
+        { $group: { _id: '$providerId', count: { $sum: 1 } } }
+      ])
+    : [];
+  const booked = new Map(counts.map(row => [String(row._id), row.count]));
+  const today = dayKey(now);
+  return new Map(providers.map(provider => [String(provider._id), !dateProblem({
+    day, today,
+    booked: booked.get(String(provider._id)) || 0,
+    leadTimeDays: leadTime(provider),
+    blockedDates: provider.blockedDates,
+    maxEventsPerDay: provider.maxEventsPerDay
+  })]));
+};
+
+/**
  * What a customer sees when picking a date: the first day they can book and the days that are
  * closed or full over the next year. How many events a day takes stays private.
  */

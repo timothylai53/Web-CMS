@@ -4,7 +4,8 @@ import Order from '../models/Order.js';
 import { Package } from '../models/Menu.js';
 import Review from '../models/Review.js';
 import { sendError, validateObjectId } from '../utils/errors.js';
-import { publicCalendar, AVAILABILITY_FIELDS } from '../services/availability.js';
+import { publicCalendar, availabilityOnDay, AVAILABILITY_FIELDS } from '../services/availability.js';
+import { isRealDay } from '../utils/availability.js';
 import {
   VISIBLE_PROVIDER_QUERY,
   PUBLIC_PROVIDER_FIELDS,
@@ -19,14 +20,21 @@ const router = express.Router();
 
 router.param('id', validateObjectId);
 
-// All visible caterers, newest first
+// All visible caterers, newest first. With ?date=YYYY-MM-DD each one says whether it can take a
+// booking that day (the calendar settings behind that stay private).
 router.get('/', async (req, res) => {
   try {
+    const date = isRealDay(req.query.date) ? req.query.date : null;
     const providers = await User.find(VISIBLE_PROVIDER_QUERY)
-      .select(PUBLIC_PROVIDER_FIELDS)
+      .select(date ? `${PUBLIC_PROVIDER_FIELDS} ${AVAILABILITY_FIELDS}` : PUBLIC_PROVIDER_FIELDS)
       .sort({ createdAt: -1 })
       .lean();
-    res.json(await buildCatererSummaries(providers));
+    const summaries = await buildCatererSummaries(providers);
+    if (date) {
+      const open = await availabilityOnDay(providers, date);
+      summaries.forEach(summary => { summary.availableOnDate = open.get(summary._id); });
+    }
+    res.json(summaries);
   } catch (error) {
     sendError(res, error, { message: 'Failed to load caterers' });
   }
