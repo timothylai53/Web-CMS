@@ -73,6 +73,24 @@ npm test                    # in another
 Test accounts use emails ending in `@test.local` and are deleted after each file, with their
 orders, messages and sign-in history. Run `npm run seed` afterwards for a clean demo database.
 
+### Browser tests (Playwright)
+
+A real Chromium clicks through the app against the running API and database. The first time,
+install the browser with `npx playwright install chromium`. With the seed loaded:
+
+```bash
+npm run test:e2e            # from the project root; starts the API and Vite if they aren't running
+```
+
+| File | What it checks |
+|---|---|
+| `e2e/booking.spec.js` | A customer and a caterer in two browsers: the customer requests a quote (estimate RM 1,250); the caterer sees the same suggested price and the remark, and sends the quote; the customer opens the quote PDF from its signed link (the bare link is refused) and accepts; pays by bank transfer (RM 1,362.50 with fees); the caterer marks the transfer received; the customer downloads a receipt with every amount |
+| `e2e/pages.spec.js` | Every customer, caterer and admin page opens for the demo accounts without a script error, a console error or an error message |
+
+The booking test makes its own `@test.local` accounts and removes them at the end. A failed run
+keeps a screenshot and a trace in `test-results/` (`npx playwright show-trace <file>`). CI runs
+these in their own job.
+
 ## Manual checklist
 
 Run `npm run seed` first. Accounts are in the [README](README.md#test-accounts); the

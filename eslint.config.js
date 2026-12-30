@@ -4,7 +4,7 @@ import vue from 'eslint-plugin-vue'
 import globals from 'globals'
 
 export default [
-  { ignores: ['dist/**', 'node_modules/**', 'backend/node_modules/**', 'backend/uploads/**', 'pdf-samples/**', 'coverage/**'] },
+  { ignores: ['dist/**', 'node_modules/**', 'backend/node_modules/**', 'backend/uploads/**', 'pdf-samples/**', 'coverage/**', 'test-results/**', 'playwright-report/**'] },
 
   js.configs.recommended,
   ...vue.configs['flat/essential'],
@@ -18,7 +18,7 @@ export default [
     }
   },
   {
-    files: ['backend/**/*.{js,mjs}', '*.config.js', 'scripts/**/*.{js,mjs}'],
+    files: ['backend/**/*.{js,mjs}', '*.config.js', 'scripts/**/*.{js,mjs}', 'e2e/**/*.js'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',
