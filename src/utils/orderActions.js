@@ -53,3 +53,19 @@ export async function payByCard({ createOrder, confirmCard, verify }) {
   }
   return order
 }
+
+// A transfer slip is for a bank transfer the caterer hasn't confirmed yet (matches the server)
+export function canSendSlip(order) {
+  return order?.paymentMethod === 'manual_transfer' && order.status !== 'cancelled'
+    && ['pending', 'pending_verification'].includes(order.paymentStatus)
+}
+
+export const SLIP_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
+const SLIP_MAX_BYTES = 5 * 1024 * 1024
+
+// Checked before uploading, so a wrong file is caught without a round trip
+export function slipFileProblem(file) {
+  if (!SLIP_TYPES.includes(file?.type)) return 'Choose a photo (JPG, PNG or WebP) or a PDF of your transfer.'
+  if (file.size > SLIP_MAX_BYTES) return 'The slip must be 5 MB or smaller.'
+  return ''
+}

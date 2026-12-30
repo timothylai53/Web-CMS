@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { customerCancelOption, payDeadline, payByCard } from '../orderActions.js'
+import { customerCancelOption, payDeadline, payByCard, canSendSlip, slipFileProblem } from '../orderActions.js'
 
 describe('what a customer can do to cancel', () => {
   it('cancels a pending order straight away', () => {
@@ -69,5 +69,27 @@ describe('paying by card', () => {
       verify: async () => { throw new Error('Network Error') }
     })
     expect(order._id).toBe('o1')
+  })
+})
+
+describe('transfer slips', () => {
+  const transfer = { paymentMethod: 'manual_transfer', status: 'pending', paymentStatus: 'pending_verification' }
+
+  it('can be sent for a bank transfer the caterer has not confirmed', () => {
+    expect(canSendSlip(transfer)).toBe(true)
+    expect(canSendSlip({ ...transfer, paymentStatus: 'pending' })).toBe(true)
+  })
+
+  it('are not asked for once paid, cancelled or paid online', () => {
+    expect(canSendSlip({ ...transfer, paymentStatus: 'paid' })).toBe(false)
+    expect(canSendSlip({ ...transfer, status: 'cancelled' })).toBe(false)
+    expect(canSendSlip({ ...transfer, paymentMethod: 'card' })).toBe(false)
+  })
+
+  it('accepts photos and PDFs up to 5 MB', () => {
+    expect(slipFileProblem({ type: 'image/jpeg', size: 1000 })).toBe('')
+    expect(slipFileProblem({ type: 'application/pdf', size: 5 * 1024 * 1024 })).toBe('')
+    expect(slipFileProblem({ type: 'image/heic', size: 1000 })).toMatch(/photo .* or a PDF/)
+    expect(slipFileProblem({ type: 'image/png', size: 5 * 1024 * 1024 + 1 })).toMatch(/5 MB/)
   })
 })

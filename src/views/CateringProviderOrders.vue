@@ -102,6 +102,15 @@
                 >
                   Verify payment
                 </UiButton>
+                <a
+                  v-if="order.transferSlip && order.paymentStatus === 'pending_verification'"
+                  :href="assetUrl(order.transferSlip.url)"
+                  target="_blank"
+                  rel="noopener"
+                  class="orders__slip"
+                >
+                  View slip
+                </a>
                 <UiButton
                   v-else-if="order.paymentStatus === 'refund_pending'"
                   size="sm"
@@ -191,6 +200,16 @@
               <div><dt>Method</dt><dd>{{ paymentMethodLabel(selected.paymentMethod) }}</dd></div>
               <div><dt>Status</dt><dd>{{ paymentLabel(selected.paymentStatus) }}</dd></div>
               <div><dt>Total</dt><dd>{{ formatRM(selected.totalAmount) }}</dd></div>
+              <div v-if="selected.paymentMethod === 'manual_transfer'">
+                <dt>Transfer slip</dt>
+                <dd>
+                  <a v-if="selected.transferSlip" :href="assetUrl(selected.transferSlip.url)" target="_blank" rel="noopener" class="orders__slip">
+                    View slip
+                  </a>
+                  <span v-if="selected.transferSlip" class="pp-muted"> · sent {{ formatDateTime(selected.transferSlip.uploadedAt) }}</span>
+                  <template v-else>Not sent yet</template>
+                </dd>
+              </div>
             </dl>
             <UiButton
               v-if="selected.paymentStatus === 'pending_verification' && selected.status !== 'cancelled'"
@@ -347,7 +366,7 @@
 </template>
 
 <script>
-import api, { orderAPI } from '@/services/api'
+import api, { assetUrl, orderAPI } from '@/services/api'
 import { useConfirmStore } from '@/stores/confirm'
 import { useProviderWorkStore } from '@/stores/providerWork'
 import { useToastStore } from '@/stores/toast'
@@ -474,6 +493,7 @@ export default {
   methods: {
     formatDate,
     formatRM,
+    assetUrl,
     customerChatLink,
     nextOrderStep,
     providerOrderStatus,
@@ -629,7 +649,9 @@ export default {
     async markPaid(order) {
       const ok = await this.confirm.ask({
         title: 'Mark this bank transfer as received?',
-        message: `Check that ${formatRM(order.totalAmount)} from ${this.customerOf(order)} has arrived in your account. The customer will be told their payment is confirmed.`,
+        message: `Check that ${formatRM(order.totalAmount)} from ${this.customerOf(order)} has arrived in your account. ${order.transferSlip
+          ? `They sent a transfer slip on ${formatDate(order.transferSlip.uploadedAt)}: match it against your bank.`
+          : "They haven't sent a transfer slip, so look for the payment by name and amount."} The customer will be told their payment is confirmed.`,
         confirmLabel: 'Mark as paid',
         cancelLabel: 'Not yet'
       })
@@ -817,6 +839,13 @@ export default {
   color: var(--cf-text);
   font-size: var(--cf-text-sm);
   overflow-wrap: anywhere;
+}
+
+.orders__slip {
+  color: var(--cf-green-700);
+  font-size: var(--cf-text-sm);
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .detail__request {

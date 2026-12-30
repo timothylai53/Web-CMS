@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { API, call, login, ACCOUNTS, createProvider, createCustomer, cleanupTestData, withDb } from './helpers.mjs';
+import { API, call, upload, login, ACCOUNTS, createProvider, createCustomer, cleanupTestData, withDb } from './helpers.mjs';
 
 after(cleanupTestData);
 
@@ -11,14 +11,6 @@ before(async () => {
   customerId = (await call('GET', '/users/profile', customer)).data._id;
   caterer = await createProvider(admin);
 });
-
-const upload = async (path, token, field, { name, type, content }, extra = {}) => {
-  const form = new FormData();
-  for (const [key, value] of Object.entries(extra)) form.append(key, value);
-  form.append(field, new Blob([content], { type }), name);
-  const res = await fetch(API + path, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
-  return { status: res.status, data: await res.json() };
-};
 
 test('a long conversation shows its newest messages', async () => {
   const start = Date.now() - 1000 * 60 * 60;

@@ -80,6 +80,14 @@
             </div>
           </dl>
 
+          <TransferSlipUpload
+            v-if="canSendSlip(order)"
+            :order="order"
+            :caterer-name="catererName(order)"
+            class="order__slip"
+            @uploaded="ordersStore.replaceOrder($event)"
+          />
+
           <p v-if="order.status === 'cancelled' && order.cancellationReason" class="order__note">
             {{ cancelledByText(order) }}: “{{ order.cancellationReason }}”
           </p>
@@ -225,7 +233,8 @@ import UiCard from '@/components/ui/UiCard.vue'
 import UiEmptyState from '@/components/ui/UiEmptyState.vue'
 import UiModal from '@/components/ui/UiModal.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
-import { customerCancelOption } from '@/utils/orderActions.js'
+import { canSendSlip, customerCancelOption } from '@/utils/orderActions.js'
+import TransferSlipUpload from '@/components/TransferSlipUpload.vue'
 import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 
 const EMPTY = {
@@ -235,7 +244,7 @@ const EMPTY = {
 }
 
 export default {
-  components: { ReviewForm, UiBadge, UiButton, UiCard, UiEmptyState, UiIcon, UiModal, UiSkeleton, UiTextarea },
+  components: { ReviewForm, TransferSlipUpload, UiBadge, UiButton, UiCard, UiEmptyState, UiIcon, UiModal, UiSkeleton, UiTextarea },
   data() {
     return {
       activeTab: 'active',
@@ -340,6 +349,7 @@ export default {
       return [...(order.selectedFoods || []), ...(order.selectedDrinks || []), ...(order.selectedCakes || [])]
     },
     cancelOption: customerCancelOption,
+    canSendSlip,
     showPaymentBadge(order) {
       return order.status !== 'cancelled' || ['refund_pending', 'refunded'].includes(order.paymentStatus)
     },
@@ -536,6 +546,10 @@ export default {
   color: var(--cf-text);
   font-size: var(--cf-text-sm);
   overflow-wrap: anywhere;
+}
+
+.order__slip {
+  margin: 0 0 12px;
 }
 
 .detail__reason {

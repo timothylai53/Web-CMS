@@ -1,4 +1,9 @@
 import express from 'express';
+import multer from 'multer';
+import path from 'path';
+import fs from 'fs';
+import crypto from 'crypto';
+import { fileURLToPath } from 'url';
 import Order from '../models/Order.js';
 import User from '../models/User.js';
 import { Package } from '../models/Menu.js';
@@ -11,11 +16,39 @@ import { notify, money, eventDay } from '../services/notifications.js';
 import { markOnlinePaid } from '../services/orderPayments.js';
 import { paymentDeadlinePassed, reopenQuote } from '../services/quoteLapse.js';
 import { AVAILABILITY_FIELDS, bookingDateProblem } from '../services/availability.js';
-import { paymentMoveProblem, statusMoveProblem, existingOrderDecision, ONLINE_METHODS } from '../utils/orderRules.js';
+import { paymentMoveProblem, statusMoveProblem, existingOrderDecision, slipProblem, ONLINE_METHODS } from '../utils/orderRules.js';
 import { dayKey, formatDay } from '../utils/availability.js';
+import { extensionFor } from '../utils/uploads.js';
 
 const router = express.Router();
 router.param('id', validateObjectId);
+
+// Bank transfer slips: photos or PDFs, saved under random names so links can't be guessed
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const SLIPS_DIR = path.join(__dirname, '..', 'uploads', 'slips');
+fs.mkdirSync(SLIPS_DIR, { recursive: true });
+const SLIP_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+const SLIP_PATH = /^\/uploads\/slips\/(slip-[a-f0-9]{32}\.(?:jpg|png|webp|pdf))$/;
+const slipUpload = multer({
+  storage: multer.diskStorage({
+    destination: SLIPS_DIR,
+    filename: (req, file, cb) => cb(null, `slip-${crypto.randomBytes(16).toString('hex')}${extensionFor(file.mimetype)}`)
+  }),
+  fileFilter: (req, file, cb) => cb(null, SLIP_TYPES.includes(file.mimetype)),
+  limits: { fileSize: 5 * 1024 * 1024 }
+}).single('slip');
+
+const receiveSlip = (req, res, next) => slipUpload(req, res, (error) => {
+  if (!error) return next();
+  res.status(400).json({
+    message: error.code === 'LIMIT_FILE_SIZE' ? 'The slip must be 5 MB or smaller.' : "We couldn't read that file. Please try again."
+  });
+});
+
+const removeSlipFile = (url) => {
+  const name = SLIP_PATH.exec(url || '')?.[1];
+  return name ? fs.promises.unlink(path.join(SLIPS_DIR, name)).catch(() => {}) : Promise.resolve();
+};
 
 const PAYMENT_METHODS = ['card', 'fpx', 'grabpay', 'manual_transfer'];
 
@@ -369,6 +402,43 @@ router.put('/:id/cancel', authenticate, async (req, res) => {
     });
     res.json({ message: 'Order cancelled', order });
   } catch (error) {
+    sendError(res, error, { message: 'Server error', error: error.message });
+  }
+});
+
+// Customer attaches a photo or PDF of their bank transfer. A new slip replaces the old one, and a
+// transfer the caterer found no money for goes back to be checked.
+router.post('/:id/transfer-slip', authenticate, receiveSlip, async (req, res) => {
+  const discard = () => (req.file ? fs.promises.unlink(req.file.path).catch(() => {}) : Promise.resolve());
+  try {
+    if (!req.file) {
+      return res.status(400).json({ message: 'Send the slip as a photo (JPG, PNG or WebP) or a PDF.' });
+    }
+    const order = await findCustomerOrder(req, res);
+    if (!order) return discard();
+    const problem = slipProblem(order);
+    if (problem) {
+      await discard();
+      return res.status(400).json({ message: problem });
+    }
+
+    const previous = order.transferSlip?.url;
+    const recheck = order.paymentStatus === 'pending';
+    order.transferSlip = { url: `/uploads/slips/${req.file.filename}`, uploadedAt: new Date() };
+    order.paymentStatus = 'pending_verification';
+    await order.save();
+    await removeSlipFile(previous);
+
+    await notify(order.providerId, {
+      type: 'transfer-slip',
+      title: `Transfer slip for ${order.orderNumber}`,
+      body: `${order.customerName} ${previous ? 'sent a new' : 'attached a'} transfer slip for ${money(order.totalAmount)}${recheck ? ' and asks you to check again' : ''}. Match it against your bank before marking it paid.`,
+      link: '/provider/orders?tab=payment',
+      refId: order._id
+    });
+    res.json({ message: 'Transfer slip sent', order });
+  } catch (error) {
+    await discard();
     sendError(res, error, { message: 'Server error', error: error.message });
   }
 });

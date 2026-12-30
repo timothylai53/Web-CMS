@@ -102,6 +102,11 @@ const orderSchema = new mongoose.Schema({
     type: Date,
     default: null
   },
+  // Proof of a bank transfer the customer attached, for the caterer to match against their bank
+  transferSlip: {
+    type: new mongoose.Schema({ url: String, uploadedAt: Date }, { _id: false }),
+    default: null
+  },
   // A customer asking to cancel a confirmed order; the caterer accepts (cancels) or declines
   cancellationRequest: {
     type: new mongoose.Schema({ reason: String, requestedAt: Date }, { _id: false }),

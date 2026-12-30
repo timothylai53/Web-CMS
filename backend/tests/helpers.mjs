@@ -2,12 +2,26 @@
 // The tests call the running backend: start it with `npm start` (after `npm run seed`)
 // and then run `npm test` in another terminal.
 
+import fs from 'fs';
+
 export const API = 'http://localhost:5000/api';
 
 export const ACCOUNTS = {
   customer: ['customer@example.com', 'customer123'],
   provider: ['provider@catering.com', 'provider123'],
   admin: ['superadmin@catering.com', 'superadmin123']
+};
+
+// A multipart upload, the way the browser sends files
+export const upload = async (path, token, field, { name, type, content }, extra = {}) => {
+  const form = new FormData();
+  for (const [key, value] of Object.entries(extra)) form.append(key, value);
+  form.append(field, new Blob([content], { type }), name);
+  const res = await fetch(API + path, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
+  const text = await res.text();
+  let data;
+  try { data = JSON.parse(text); } catch { data = text; }
+  return { status: res.status, data };
 };
 
 export const call = async (method, path, token, body) => {
@@ -101,6 +115,10 @@ export const cleanupTestData = async () => {
     // Notifications about test quotes and orders, including ones sent to the seed customer
     const [quotationIds, orderIds] = await Promise.all([Quotation.distinct('_id', byOwner), Order.distinct('_id', byOwner)]);
     await Notification.deleteMany({ $or: [{ userId: { $in: ids } }, { refId: { $in: [...quotationIds, ...orderIds] } }] });
+    // Transfer slips the tests uploaded
+    const slips = await Order.find({ _id: { $in: orderIds }, 'transferSlip.url': { $type: 'string' } }).select('transferSlip').lean();
+    await Promise.all(slips.map(({ transferSlip }) =>
+      fs.promises.unlink(new URL(`..${transferSlip.url}`, import.meta.url)).catch(() => {})));
     await Promise.all([
       Package.deleteMany({ providerId: { $in: ids } }),
       FoodItem.deleteMany({ providerId: { $in: ids } }),

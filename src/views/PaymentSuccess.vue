@@ -29,6 +29,14 @@
           <div><dt>Confirmation sent to</dt><dd>{{ userEmail }}</dd></div>
         </dl>
 
+        <TransferSlipUpload
+          v-if="order && canSendSlip(order)"
+          :order="order"
+          :caterer-name="order.providerId?.businessName || 'the caterer'"
+          class="done__slip"
+          @uploaded="order = { ...$event, providerId: order.providerId }"
+        />
+
         <div class="done__actions">
           <UiButton to="/orders" size="lg">View my orders</UiButton>
           <UiButton v-if="order && hasReceipt(order)" variant="secondary" size="lg" :loading="downloading" @click="getReceipt">
@@ -52,9 +60,11 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiIcon from '@/components/ui/UiIcon.vue'
 import UiSkeleton from '@/components/ui/UiSkeleton.vue'
+import TransferSlipUpload from '@/components/TransferSlipUpload.vue'
+import { canSendSlip } from '@/utils/orderActions.js'
 
 export default {
-  components: { UiBadge, UiButton, UiCard, UiIcon, UiSkeleton },
+  components: { TransferSlipUpload, UiBadge, UiButton, UiCard, UiIcon, UiSkeleton },
   data() {
     return {
       loading: true,
@@ -125,6 +135,7 @@ export default {
     sessionStorage.removeItem('quotationOrder')
   },
   methods: {
+    canSendSlip,
     hasReceipt,
     async getReceipt() {
       this.downloading = true
@@ -229,5 +240,8 @@ export default {
   .done__actions > * {
     width: 100%;
   }
+}
+.done__slip {
+  margin-bottom: 20px;
 }
 </style>

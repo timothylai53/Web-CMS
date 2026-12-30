@@ -61,6 +61,15 @@ export function existingOrderDecision(order, intentStatus) {
   return 'replace';
 }
 
+// Why a customer can't attach a transfer slip to this order, or null. A slip is for a bank
+// transfer the caterer hasn't confirmed yet, including one they found no money for.
+export function slipProblem(order) {
+  if (order.paymentMethod !== 'manual_transfer') return 'Only bank transfer orders need a transfer slip.';
+  if (order.status === 'cancelled') return "This order is cancelled, so there's nothing to pay.";
+  if (!['pending', 'pending_verification'].includes(order.paymentStatus)) return 'This payment has already been checked by the caterer.';
+  return null;
+}
+
 // When an accepted quote must be paid: 48 hours after accepting, or the start of the event day
 // if that comes first. Quotes accepted before this rule have no acceptedAt and no deadline.
 export function payBy(acceptedAt, eventDate) {
