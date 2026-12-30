@@ -2,6 +2,8 @@ import express from 'express';
 import mongoose from 'mongoose';
 import InventoryItem from '../models/InventoryItem.js';
 import PackList from '../models/PackList.js';
+import Order from '../models/Order.js';
+import { dayKey } from '../utils/availability.js';
 import { authenticate, isCateringProvider } from '../middleware/auth.js';
 import { sendError, validateObjectId, httpError } from '../utils/errors.js';
 
@@ -346,6 +348,7 @@ router.get('/pack-lists', async (req, res) => {
     
     const packLists = await PackList.find(query)
       .populate('equipment.equipmentId', 'itemName category')
+      .populate('orderId', 'orderNumber')
       .sort({ eventDate: -1 });
     
     res.json(packLists);
@@ -418,8 +421,9 @@ const validateEquipmentLines = async (providerId, lines) => {
   return { equipment, equipmentValue };
 };
 
+// orderId is not here: only /pack-lists/from-order links a pack list to an order, after checking it is the caterer's
 const PACK_LIST_FIELDS = [
-  'eventName', 'eventDate', 'eventLocation', 'guestCount', 'orderId', 'assignedStaff',
+  'eventName', 'eventDate', 'eventLocation', 'guestCount', 'assignedStaff',
   'packingDeadline', 'transportTime', 'setupTime', 'eventStartTime', 'eventEndTime',
   'teardownTime', 'returnTime', 'specialInstructions', 'internalNotes', 'clientBilled'
 ];
@@ -452,6 +456,46 @@ router.post('/pack-lists', async (req, res) => {
     res.status(201).json(packList);
   } catch (error) {
     console.error('Error creating pack list:', error.message);
+    sendError(res, error, { message: 'Failed to create pack list' });
+  }
+});
+
+// Start a draft pack list from one of the caterer's orders, with the event already filled in
+router.post('/pack-lists/from-order', async (req, res) => {
+  try {
+    const providerId = req.user.userId || req.user._id;
+    const { orderId } = req.body;
+    if (!mongoose.Types.ObjectId.isValid(orderId)) {
+      return res.status(400).json({ message: 'A valid order is required' });
+    }
+    const order = await Order.findOne({ _id: orderId, providerId });
+    if (!order) {
+      return res.status(404).json({ message: 'Order not found' });
+    }
+    if (order.status === 'cancelled') {
+      return res.status(400).json({ message: 'This order is cancelled, so it needs no pack list' });
+    }
+    const existing = await PackList.findOne({ orderId: order._id, providerId }).select('_id');
+    if (existing) {
+      return res.status(409).json({ message: 'This order already has a pack list', packListId: existing._id });
+    }
+
+    // The order's time is Malaysian local time on the event day
+    const time = /^\d{2}:\d{2}$/.test(order.eventTime || '') ? order.eventTime : null;
+    const packList = await PackList.create({
+      providerId,
+      orderId: order._id,
+      eventName: [order.customerName, order.packageName].filter(Boolean).join(' · ') || order.orderNumber,
+      eventDate: order.eventDate,
+      eventLocation: order.location,
+      guestCount: order.numberOfPax,
+      eventStartTime: time ? new Date(`${dayKey(order.eventDate)}T${time}:00+08:00`) : null,
+      specialInstructions: order.specialRequests || '',
+      status: 'draft'
+    });
+    res.status(201).json(packList);
+  } catch (error) {
+    console.error('Error creating pack list from order:', error.message);
     sendError(res, error, { message: 'Failed to create pack list' });
   }
 });
@@ -519,6 +563,10 @@ router.post('/pack-lists/:id/check-out', async (req, res) => {
     }
     if (!checkedOutBy?.name) {
       return res.status(400).json({ message: 'Name of the person checking out is required' });
+    }
+    // A draft made from an order starts empty
+    if (packList.equipment.length === 0) {
+      return res.status(400).json({ message: 'Add equipment to this pack list before checking it out' });
     }
 
     // Validate everything first so stock is never partially updated

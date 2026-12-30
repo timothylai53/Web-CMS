@@ -4,6 +4,7 @@ import Quotation from '../models/Quotation.js';
 import Order from '../models/Order.js';
 import Review, { publicCustomerName } from '../models/Review.js';
 import Message from '../models/Message.js';
+import { orderPrice, seededValidUntil } from './prices.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const daysFromNow = days => new Date(Date.now() + days * DAY);
@@ -42,7 +43,7 @@ export const seedCustomerJourney = async (customer) => {
       location: customer.address,
       ...contact,
       specialRequests: notes,
-      totalAmount: p.isLumpSumPackage ? p.price : p.price * guests,
+      ...orderPrice(p, guests),
       status,
       paymentStatus,
       paymentMethod: 'manual_transfer',
@@ -97,6 +98,7 @@ export const seedCustomerJourney = async (customer) => {
       additionalRequests: fields.notes,
       status: fields.status,
       quotedAmount: fields.quotedAmount ?? null,
+      validUntil: seededValidUntil(fields.status, created, daysFromNow(fields.inDays)),
       adminNotes: fields.message || '',
       createdAt: created,
       updatedAt: created

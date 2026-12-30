@@ -54,7 +54,7 @@
         <UiCard :class="['quote', { 'quote--action': isQuoted(quotation) }]">
           <div class="quote__top">
             <span class="quote__number">{{ quotation.quotationId || 'New request' }}</span>
-            <UiBadge :tone="quotationStatus(quotation.status).tone">{{ quotationStatus(quotation.status).label }}</UiBadge>
+            <UiBadge :tone="badgeOf(quotation).tone">{{ badgeOf(quotation).label }}</UiBadge>
           </div>
 
           <h2 class="quote__caterer">{{ providerName(quotation) }}</h2>
@@ -80,12 +80,15 @@
           <p v-if="tabOf(quotation) === 'awaiting'" class="quote__hint">
             The caterer usually replies within 24 hours.
           </p>
+          <p v-else-if="expiryOf(quotation).text" :class="['quote__hint', { 'quote__hint--expired': expiryOf(quotation).expired }]">
+            {{ expiryOf(quotation).text }}<template v-if="expiryOf(quotation).expired">. Message the caterer for an updated quote.</template>
+          </p>
 
           <div class="quote__actions">
             <UiButton variant="secondary" size="sm" @click="selected = quotation">View details</UiButton>
             <template v-if="isQuoted(quotation)">
               <UiButton variant="ghost" size="sm" @click="confirmAction = { type: 'reject', quotation }">Decline</UiButton>
-              <UiButton size="sm" @click="confirmAction = { type: 'accept', quotation }">Accept quote</UiButton>
+              <UiButton v-if="!expiryOf(quotation).expired" size="sm" @click="confirmAction = { type: 'accept', quotation }">Accept quote</UiButton>
             </template>
             <template v-else-if="quotation.status === 'accepted'">
               <span v-if="orderFor(quotation)" class="quote__paid">
@@ -100,7 +103,7 @@
 
     <UiModal :open="Boolean(selected)" :title="selected ? `Quotation ${selected.quotationId || ''}`.trim() : ''" width="640px" @close="selected = null">
       <template v-if="selected">
-        <UiBadge :tone="quotationStatus(selected.status).tone">{{ quotationStatus(selected.status).label }}</UiBadge>
+        <UiBadge :tone="badgeOf(selected).tone">{{ badgeOf(selected).label }}</UiBadge>
 
         <section class="detail">
           <h3 class="detail__title">Event</h3>
@@ -161,7 +164,7 @@
         <UiButton variant="secondary" @click="selected = null">Close</UiButton>
         <template v-if="selected && isQuoted(selected)">
           <UiButton variant="danger" @click="confirmAction = { type: 'reject', quotation: selected }">Decline</UiButton>
-          <UiButton @click="confirmAction = { type: 'accept', quotation: selected }">Accept quote</UiButton>
+          <UiButton v-if="!expiryOf(selected).expired" @click="confirmAction = { type: 'accept', quotation: selected }">Accept quote</UiButton>
         </template>
         <UiButton v-else-if="selected && selected.status === 'accepted' && !orderFor(selected)" @click="payNow(selected)">Pay now</UiButton>
       </template>
@@ -189,6 +192,7 @@ import { assetUrl } from '@/services/api'
 import { buildCheckoutData } from '@/utils/checkout.js'
 import { formatDate, formatRM } from '@/utils/format.js'
 import { quotationStatus, quotationTab } from '@/utils/statusLabels.js'
+import { quoteExpiry } from '@/utils/quoteExpiry.js'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -277,6 +281,12 @@ export default {
     quotationStatus,
     tabOf(quotation) {
       return quotationTab(quotation.status)
+    },
+    expiryOf(quotation) {
+      return quoteExpiry(quotation)
+    },
+    badgeOf(quotation) {
+      return this.expiryOf(quotation).expired ? { label: 'Expired', tone: 'gray' } : quotationStatus(quotation.status)
     },
     async load() {
       this.loading = true
@@ -668,6 +678,10 @@ export default {
   margin: -4px 0 14px;
   color: var(--cf-muted);
   font-size: var(--cf-text-sm);
+}
+
+.quote__hint--expired {
+  color: var(--cf-danger);
 }
 
 .quote__actions {

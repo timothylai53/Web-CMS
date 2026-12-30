@@ -108,3 +108,11 @@ test('a dish can still be edited after one of its packages is deleted', async ()
   assert.equal(r.status, 200, r.data?.message);
   assert.deepEqual((await call('GET', `/menu/foods?providerId=${caterer.id}`, null)).data.find(f => f._id === food._id).packageIds, [pkg._id]);
 });
+
+test('an order keeps its price breakdown for the receipt', async () => {
+  const order = await placeOrder();
+  assert.equal(order.subtotal, 600);
+  assert.equal(order.serviceFee, 30);
+  assert.equal(order.deliveryFee, 50);
+  assert.equal(order.totalAmount, 680);
+});

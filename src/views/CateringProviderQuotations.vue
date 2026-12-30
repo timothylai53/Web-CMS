@@ -83,6 +83,9 @@
               </td>
               <td data-label="Status">
                 <UiBadge :tone="providerQuotationStatus(quotation.status).tone">{{ providerQuotationStatus(quotation.status).label }}</UiBadge>
+                <p v-if="quoteExpiry(quotation).text" :class="['quotes__expiry', { 'quotes__expiry--expired': quoteExpiry(quotation).expired }]">
+                  {{ quoteExpiry(quotation).text }}
+                </p>
               </td>
               <td data-label="">
                 <div class="pp-row-actions">
@@ -268,6 +271,9 @@
         <div class="quotes__status">
           <UiBadge :tone="providerQuotationStatus(selectedQuotation.status).tone">{{ providerQuotationStatus(selectedQuotation.status).label }}</UiBadge>
           <span class="pp-muted">Sent {{ formatDate(selectedQuotation.createdAt) }}</span>
+          <span v-if="quoteExpiry(selectedQuotation).text" :class="['quotes__expiry', { 'quotes__expiry--expired': quoteExpiry(selectedQuotation).expired }]">
+            · {{ quoteExpiry(selectedQuotation).text }}<template v-if="quoteExpiry(selectedQuotation).expired">. Edit and send it again to give the customer another week.</template>
+          </span>
         </div>
         <div class="quotes__grid">
           <section class="quotes__box">
@@ -323,6 +329,7 @@ import autoTable from 'jspdf-autotable'
 import { useToastStore } from '@/stores/toast'
 import { useProviderWorkStore } from '@/stores/providerWork'
 import { customerChatLink, matchesQuotationTab, providerQuotationStatus, quoteMessageForEditing } from '@/utils/providerWork.js'
+import { quoteExpiry } from '@/utils/quoteExpiry.js'
 import { formatDate, formatRM } from '@/utils/format.js'
 import RequirementGroups from '@/components/portal/RequirementGroups.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
@@ -699,6 +706,7 @@ isNewQuotation(createdAt, status) {
     formatDate,
     formatRM,
     providerQuotationStatus,
+    quoteExpiry,
     requestNo(quotation) {
       if (!quotation) return ''
       return quotation.quotationId || `#${String(quotation._id || '').slice(-6).toUpperCase()}`
@@ -1809,5 +1817,15 @@ isNewQuotation(createdAt, status) {
     grid-column: 1 / -1;
     width: 100%;
   }
+}
+.quotes__expiry {
+  margin: 4px 0 0;
+  color: var(--cf-muted);
+  font-size: var(--cf-text-xs);
+}
+
+.quotes__expiry--expired {
+  color: var(--cf-danger);
+  font-weight: 600;
 }
 </style>

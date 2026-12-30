@@ -31,7 +31,10 @@
 
         <div class="done__actions">
           <UiButton to="/orders" size="lg">View my orders</UiButton>
-          <UiButton to="/" variant="secondary" size="lg">Back to home</UiButton>
+          <UiButton v-if="order && hasReceipt(order)" variant="secondary" size="lg" :loading="downloading" @click="getReceipt">
+            <UiIcon name="download" :size="18" /> Download receipt
+          </UiButton>
+          <UiButton v-else to="/" variant="secondary" size="lg">Back to home</UiButton>
         </div>
       </template>
     </UiCard>
@@ -42,6 +45,8 @@
 import { orderAPI } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { paymentStatus } from '@/utils/statusLabels.js'
+import { hasReceipt, downloadReceipt } from '@/utils/receipt.js'
+import { useToastStore } from '@/stores/toast'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -56,7 +61,9 @@ export default {
       notFound: false,
       orderNumber: '',
       userEmail: '',
-      paymentStatus: 'paid'
+      paymentStatus: 'paid',
+      order: null,
+      downloading: false
     }
   },
   computed: {
@@ -100,6 +107,7 @@ export default {
         // (needed after FPX / GrabPay redirects back to this page)
         const { data } = await orderAPI.verifyPayment(orderId)
         const order = data.order
+        this.order = order
         this.orderNumber = order.orderNumber || ''
         this.paymentStatus = order.paymentStatus || 'pending'
       } catch (error) {
@@ -115,6 +123,20 @@ export default {
     // Clear checkout data
     sessionStorage.removeItem('checkoutData')
     sessionStorage.removeItem('quotationOrder')
+  },
+  methods: {
+    hasReceipt,
+    async getReceipt() {
+      this.downloading = true
+      try {
+        await downloadReceipt(this.order)
+      } catch (error) {
+        console.error('Receipt failed:', error)
+        useToastStore().show("We couldn't create the receipt. Please try again.", 'error')
+      } finally {
+        this.downloading = false
+      }
+    }
   }
 }
 </script>

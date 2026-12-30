@@ -11,6 +11,8 @@
         <RouterLink to="/register?role=cateringProvider" class="topbar__link">Become a caterer</RouterLink>
       </nav>
 
+      <NotificationBell v-if="isCustomer" class="topbar__bell" />
+
       <div class="topbar__actions">
         <template v-if="!isSignedIn">
           <UiButton variant="ghost" to="/login">Sign in</UiButton>
@@ -93,10 +95,11 @@ import BrandLogo from './BrandLogo.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiAvatar from '@/components/ui/UiAvatar.vue'
 import UiIcon from '@/components/ui/UiIcon.vue'
+import NotificationBell from '@/components/NotificationBell.vue'
 
 export default {
   name: 'TopBar',
-  components: { BrandLogo, UiButton, UiAvatar, UiIcon },
+  components: { BrandLogo, UiButton, UiAvatar, UiIcon, NotificationBell },
   setup() {
     return { authStore: useAuthStore(), chatStore: useChatStore(), quotationsStore: useQuotationsStore() }
   },
@@ -223,6 +226,15 @@ export default {
 
 .account {
   position: relative;
+}
+
+/* The bell sits just left of the account menu, and stays visible on phones */
+.topbar__bell {
+  margin-left: auto;
+}
+
+.topbar__bell + .topbar__actions {
+  margin-left: -24px;
 }
 
 .account__trigger {
@@ -391,6 +403,14 @@ export default {
 
   .topbar__menu-btn {
     display: inline-flex;
+  }
+
+  .topbar__bell {
+    margin-right: -24px;
+  }
+
+  .topbar__bell ~ .topbar__menu-btn {
+    margin-left: 0;
   }
 }
 </style>

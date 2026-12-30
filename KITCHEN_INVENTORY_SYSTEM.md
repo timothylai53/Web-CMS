@@ -34,6 +34,12 @@ A pack list is the equipment for one event: the event's name, date, place and gu
 equipment and quantities, the staff going, the timings (packing deadline, transport, setup, event,
 teardown, return) and any instructions.
 
+A pack list can be started by hand in **Logistics**, or from an order: **Pack list** in the order's
+details (caterer **Orders**) creates a draft with the event's name, date, start time, place, guest
+count and special instructions filled in, linked to the order, and opens it for editing. An order
+gets one pack list; pressing the button again opens the existing one. A pack list needs at least
+one equipment item before it can be checked out.
+
 ```
 Packing:        draft → ready to pack → packed      (or cancelled)
                            │ check out (from any packing status)
@@ -67,6 +73,7 @@ All routes are under `/api/inventory` and need a signed-in caterer (`backend/rou
 | `GET /statistics` | Counts and stock value for the Inventory page |
 | `GET /pack-lists`, `GET /pack-lists/:id` | List or read pack lists |
 | `POST /pack-lists`, `PUT /pack-lists/:id`, `DELETE /pack-lists/:id` | Create, edit or delete a pack list |
+| `POST /pack-lists/from-order` | Start a draft from one of the caterer's orders (`409` with `packListId` if it already has one) |
 | `POST /pack-lists/:id/check-out`, `/check-in` | Move equipment out to an event and back |
 
 ## Where it lives in the code
@@ -76,9 +83,9 @@ All routes are under `/api/inventory` and need a signed-in caterer (`backend/rou
 | Pages | `src/views/CateringProviderInventory.vue`, `src/views/CateringProviderEquipmentLogistics.vue` |
 | API | `backend/routes/inventory.js` |
 | Data | `backend/models/InventoryItem.js`, `backend/models/PackList.js` |
+| Tests | `backend/tests/packLists.test.mjs` (pack lists from orders, check-out) |
 
 ## Not built yet
 
 - The data model has room for check-out signatures and photos, but the pages don't collect them.
-- Pack lists are created by hand; they aren't generated from an order.
-- There are no automated tests for inventory or logistics yet.
+- Inventory items and stock adjustments don't have automated tests yet.

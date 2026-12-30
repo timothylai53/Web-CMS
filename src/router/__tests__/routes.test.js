@@ -16,7 +16,7 @@ describe('routes', () => {
     const names = records(routes).map(record => record.name).filter(Boolean)
     expect(names).toEqual(expect.arrayContaining([
       'Login', 'CatererList', 'PackagePage', 'Payment', 'Account',
-      'CateringProviderDashboard', 'CateringProviderQuotations', 'CateringProviderReports',
+      'CateringProviderDashboard', 'CateringProviderQuotations', 'CateringProviderReports', 'ProviderNotifications',
       'AdminDashboard', 'AdminApplications', 'AdminSignIns'
     ]))
   })

@@ -21,7 +21,15 @@ any notes. Signed out, the form is kept in the browser while they sign in, then 
 `POST /api/quotations` (customers only). The server checks that:
 
 - the caterer is approved and active, and the package belongs to that caterer;
-- the event date is valid and not in the past.
+- the event date is valid and not in the past;
+- the caterer can take the date: it gives at least their notice period (**Shop profile → notice**,
+  3 days by default), it isn't a day they closed, and they haven't reached their bookings-per-day
+  limit on it (counting non-cancelled orders).
+
+The package page loads the caterer's calendar (`GET /api/caterers/:id/availability`), so the date
+field starts at the earliest bookable day, lists the next closed or full days, and shows the problem
+as soon as a date is picked. Caterers close days and set the limit under **Events** in their portal
+(`GET/PUT /api/provider/availability`).
 
 The quote is saved as `pending`, and both the customer and the caterer are emailed (when SendGrid
 is set up; otherwise the email is skipped and logged).
@@ -43,13 +51,19 @@ Rules: a caterer can only change their own quotes; the status can only be `pendi
 `quoted` or `quotedEdited`; the PDF link must be one uploaded through step 1; and nothing can change
 once the customer has accepted or declined. The customer is emailed when the quote changes.
 
+**Expiry:** a priced quote is valid for 7 days, or until the start of the event day if that comes
+sooner (`validUntil`, set in `backend/utils/quoteExpiry.js`). Re-sending a quote restarts the 7 days.
+Both sides see "Valid until …" or "Expired on …"; quotes sent before expiry existed never expire.
+
 ## 3. The customer accepts or declines
 
 **Where:** **My quotations** (`/quotations`), with tabs for All, Awaiting quote, Quoted, Accepted and
 Declined. Each quote shows the total, the price per guest and a link to the PDF.
 
 - **Accept** (`PUT /api/quotations/:id/accept`): only a quote that has been priced (`quoted` or
-  `quotedEdited`, amount above zero). The customer goes straight to payment.
+  `quotedEdited`, amount above zero) and hasn't expired. The date is checked again: if the caterer
+  has since closed it or filled it, the accept is refused with a message. The customer goes straight
+  to payment.
 - **Decline** (`PUT /api/quotations/:id/reject`): any quote not yet accepted or declined, including
   one still waiting for a price.
 
@@ -72,7 +86,9 @@ Stripe needs a key in `backend/.env`; without one, bank transfer still works.
 `POST /api/orders`. The server checks the quote is accepted and belongs to this customer, and allows
 only one active order per quote (a cancelled one can be replaced). The event date, time, place,
 guests, dishes and price always come from the quote, so they are exactly what the caterer priced;
-the customer can only correct their contact details and add special requests.
+the customer can only correct their contact details and add special requests. The order also
+stores the subtotal, service fee and delivery fee, so **My orders** and the payment page can offer a
+**receipt PDF** once it is paid (`src/utils/receipt.js`).
 
 ## 6. The caterer runs the order
 
@@ -83,6 +99,15 @@ the customer can only correct their contact details and add special requests.
   `pending → confirmed → preparing → completed`; delivery is tracked separately.
 - Completed and cancelled orders are final: their status can't change again.
 - The customer can cancel an order themselves while it is still `pending`.
+- **Pack list** starts a draft pack list in **Logistics** with the event filled in (one per order).
+
+## Notifications
+
+Each step above also adds a notification for the other side (`backend/services/notifications.js`):
+quote requested, quote ready or updated, accepted, declined, order placed or cancelled, payment
+received, order status changes and new reviews. Customers see them in the bell on the top bar;
+caterers in **Notifications** in the portal sidebar, with an unread badge. Both refresh every minute
+(`GET /api/notifications`, `PUT /api/notifications/:id/read`, `PUT /api/notifications/read-all`).
 
 ## 7. The customer reviews it
 
@@ -97,11 +122,12 @@ comment, once per order. The review appears on the caterer's profile and in thei
 | Customer quotes | `src/views/Quotations.vue`, `src/stores/quotations.js` |
 | Caterer quotes | `src/views/CateringProviderQuotations.vue` |
 | Payment | `src/views/Payment.vue`, `src/utils/checkout.js`, `backend/routes/payment.js`, `backend/services/pricing.js` |
+| Availability | `backend/utils/availability.js`, `backend/services/availability.js`, `src/utils/availability.js` |
+| Notifications | `backend/routes/notifications.js`, `src/stores/notifications.js`, `src/components/NotificationBell.vue` |
 | API | `backend/routes/quotation.js`, `backend/routes/order.js` |
-| Data | `backend/models/Quotation.js`, `backend/models/Order.js` |
-| Tests | `backend/tests/orders.test.mjs`, `backend/tests/reviews.test.mjs`, `src/utils/__tests__/pricing.test.js`, `quoteRequest.test.js` |
+| Data | `backend/models/Quotation.js`, `backend/models/Order.js`, `backend/models/Notification.js` |
+| Tests | `backend/tests/orders.test.mjs`, `reviews.test.mjs`, `availability.test.mjs`, `availabilityRules.test.mjs`, `quoteExpiry.test.mjs`, `notifications.test.mjs`; `src/utils/__tests__/pricing.test.js`, `quoteRequest.test.js`, `quoteExpiry.test.js`, `availability.test.js`, `receipt.test.js` |
 
 ## Not built yet
 
-- Quotes don't expire; a priced quote can be accepted at any time.
 - A customer compares quotes by requesting one from each caterer; there is no side-by-side view.

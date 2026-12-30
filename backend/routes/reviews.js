@@ -5,6 +5,7 @@ import Order from '../models/Order.js';
 import User from '../models/User.js';
 import { authenticate } from '../middleware/auth.js';
 import { sendError } from '../utils/errors.js';
+import { notify } from '../services/notifications.js';
 
 const router = express.Router();
 
@@ -47,6 +48,14 @@ router.post('/', authenticate, async (req, res) => {
       rating,
       comment,
       customerName: publicCustomerName(user?.fullName || user?.username)
+    });
+
+    await notify(order.providerId, {
+      type: 'review',
+      title: `New ${rating}-star review from ${review.customerName}`,
+      body: comment.trim().slice(0, 140),
+      link: '/provider/reviews',
+      refId: order._id
     });
 
     res.status(201).json({ message: 'Thanks for your review!', review });

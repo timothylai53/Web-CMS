@@ -46,6 +46,7 @@ const AdminSignIns = () => import('@/views/admin/AdminSignIns.vue')
 const Chat = () => import('@/views/Chat.vue')
 const CateringProviderChat = () => import('@/views/CateringProviderChat.vue')
 const ProviderReviews = () => import('@/views/provider/ProviderReviews.vue')
+const ProviderNotifications = () => import('@/views/provider/ProviderNotifications.vue')
 
 
 const customerOnly = { requiresAuth: true, role: 'customer' }
@@ -124,7 +125,8 @@ export const routes = [
       { path: 'reports', name: 'CateringProviderReports', component: CateringProviderReports, meta: providerOnly },
       { path: 'profile', name: 'CateringProviderProfile', component: CateringProviderProfile, meta: providerOnly },
       { path: 'chat', name: 'CateringProviderChat', component: CateringProviderChat, meta: { ...providerOnly, fullBleed: true } },
-      { path: 'reviews', name: 'ProviderReviews', component: ProviderReviews, meta: providerOnly }
+      { path: 'reviews', name: 'ProviderReviews', component: ProviderReviews, meta: providerOnly },
+      { path: 'notifications', name: 'ProviderNotifications', component: ProviderNotifications, meta: providerOnly }
     ]
   },
 

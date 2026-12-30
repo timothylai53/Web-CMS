@@ -3,7 +3,7 @@
     <header class="pp-head">
       <div>
         <h1 class="pp-title">Events</h1>
-        <p class="pp-sub">Confirmed bookings by event day. Pick a date to see who you're cooking for.</p>
+        <p class="pp-sub">Confirmed bookings by event day. Pick a date to see who you're cooking for, or close it to new bookings.</p>
       </div>
       <div class="pp-actions">
         <UiButton variant="secondary" to="/provider/orders">Go to orders</UiButton>
@@ -56,7 +56,8 @@
                 'cal__day--other': day.otherMonth,
                 'cal__day--today': day.isToday,
                 'cal__day--selected': isSelectedDate(day.date),
-                'cal__day--busy': day.eventCount > 0
+                'cal__day--busy': day.eventCount > 0,
+                'cal__day--closed': day.closed
               }]"
               :aria-pressed="isSelectedDate(day.date) ? 'true' : 'false'"
               :aria-label="dayLabel(day)"
@@ -71,12 +72,23 @@
           <p class="cal__legend pp-muted">
             <span class="cal__dot" aria-hidden="true"></span> Event booked
             <span class="cal__legend-today" aria-hidden="true"></span> Today
+            <span class="cal__legend-closed" aria-hidden="true"></span> Closed
           </p>
         </UiCard>
 
         <div class="events__side">
           <section>
             <h2 class="pp-section-title">{{ selectedDateDisplay }}</h2>
+            <div v-if="availabilityLoaded && !selectedIsPast" :class="['day-open', { 'day-open--closed': selectedIsClosed }]">
+              <p class="day-open__text">
+                <template v-if="selectedIsClosed">Closed. Customers can't request quotes for this day.</template>
+                <template v-else-if="selectedIsFull">Fully booked ({{ eventsForSelectedDate.length }} of {{ availability.maxEventsPerDay }} events).</template>
+                <template v-else>Open for new bookings.</template>
+              </p>
+              <UiButton size="sm" variant="secondary" :loading="savingDay" @click="toggleSelectedDay">
+                {{ selectedIsClosed ? 'Open this day again' : 'Close this day' }}
+              </UiButton>
+            </div>
             <div v-if="!loaded" class="events__stack">
               <UiSkeleton v-for="n in 2" :key="n" height="140px" />
             </div>
@@ -102,6 +114,30 @@
                 </div>
               </UiCard>
             </div>
+          </section>
+
+          <section>
+            <h2 class="pp-section-title">Bookings per day</h2>
+            <UiCard>
+              <form class="limit" novalidate @submit.prevent="saveLimit">
+                <UiInput
+                  id="events-per-day"
+                  v-model="limitInput"
+                  type="number"
+                  min="1"
+                  max="50"
+                  step="1"
+                  label="Most events you can cater on one day"
+                  placeholder="No limit"
+                  :error="limitError"
+                />
+                <UiButton type="submit" variant="secondary" :loading="savingLimit">Save</UiButton>
+              </form>
+              <p class="pp-muted limit__note">
+                When a day reaches this number, customers can't request it. Leave it empty for no limit.
+                You also need {{ noticeText }} notice; change that in <router-link to="/provider/profile">Shop profile</router-link>.
+              </p>
+            </UiCard>
           </section>
 
           <section>
@@ -169,6 +205,10 @@ import { providerOrderStatus, upcomingEvents, matchesOrderTab } from '@/utils/pr
 import { paymentStatus } from '@/utils/statusLabels.js'
 import { formatDate, formatRM } from '@/utils/format.js'
 import { orderRef } from '@/utils/providerReports.js'
+import { dayKeyOf } from '@/utils/availability.js'
+import { availabilityAPI } from '@/services/api'
+import { useToastStore } from '@/stores/toast'
+import UiInput from '@/components/ui/UiInput.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -182,7 +222,7 @@ const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() ==
 
 export default {
   name: 'CateringProviderEvents',
-  components: { UiBadge, UiButton, UiCard, UiEmptyState, UiIcon, UiModal, UiSkeleton },
+  components: { UiBadge, UiButton, UiCard, UiEmptyState, UiIcon, UiInput, UiModal, UiSkeleton },
   setup() {
     return { work: useProviderWorkStore() }
   },
@@ -191,7 +231,13 @@ export default {
       currentDate: new Date(),
       selectedDate: new Date(),
       selectedId: '',
-      daysOfWeek: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+      daysOfWeek: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+      availability: { blockedDates: [], maxEventsPerDay: null, leadTimeDays: 0 },
+      availabilityLoaded: false,
+      limitInput: '',
+      limitError: '',
+      savingDay: false,
+      savingLimit: false
     }
   },
   computed: {
@@ -241,7 +287,10 @@ export default {
       const daysInMonth = new Date(year, month + 1, 0).getDate()
       const days = []
       const countOn = date => this.allOrders.filter(o => sameDay(new Date(o.eventDate), date)).length
-      const push = (date, otherMonth) => days.push({ day: date.getDate(), date, otherMonth, isToday: sameDay(date, new Date()), eventCount: countOn(date) })
+      const closed = new Set(this.availability.blockedDates)
+      const push = (date, otherMonth) => days.push({
+        day: date.getDate(), date, otherMonth, isToday: sameDay(date, new Date()), eventCount: countOn(date), closed: closed.has(dayKeyOf(date))
+      })
 
       for (let i = startingDayOfWeek; i > 0; i--) push(new Date(year, month, 1 - i), true)
       for (let i = 1; i <= daysInMonth; i++) push(new Date(year, month, i), false)
@@ -258,10 +307,25 @@ export default {
     },
     selected() {
       return this.work.orders.find(o => o._id === this.selectedId) || null
+    },
+    selectedIsPast() {
+      return dayKeyOf(this.selectedDate) < dayKeyOf(new Date())
+    },
+    selectedIsClosed() {
+      return this.availability.blockedDates.includes(dayKeyOf(this.selectedDate))
+    },
+    selectedIsFull() {
+      const max = this.availability.maxEventsPerDay
+      return Boolean(max) && this.eventsForSelectedDate.length >= max
+    },
+    noticeText() {
+      const days = this.availability.leadTimeDays
+      return days === 1 ? "1 day's" : `${days} days'`
     }
   },
   mounted() {
     if (this.work.loaded) this.work.refresh()
+    this.loadAvailability()
   },
   methods: {
     formatDate,
@@ -274,7 +338,54 @@ export default {
     },
     dayLabel(day) {
       const events = day.eventCount ? `, ${day.eventCount} ${day.eventCount === 1 ? 'event' : 'events'}` : ''
-      return `${formatDate(day.date)}${day.isToday ? ', today' : ''}${events}`
+      return `${formatDate(day.date)}${day.isToday ? ', today' : ''}${events}${day.closed ? ', closed' : ''}`
+    },
+    applyAvailability(data) {
+      this.availability = {
+        blockedDates: data.blockedDates || [],
+        maxEventsPerDay: data.maxEventsPerDay ?? null,
+        leadTimeDays: data.leadTimeDays ?? 0
+      }
+      this.limitInput = this.availability.maxEventsPerDay ? String(this.availability.maxEventsPerDay) : ''
+      this.availabilityLoaded = true
+    },
+    async loadAvailability() {
+      try {
+        const { data } = await availabilityAPI.mine()
+        this.applyAvailability(data)
+      } catch (error) {
+        console.error('Could not load availability:', error)
+      }
+    },
+    async toggleSelectedDay() {
+      const day = dayKeyOf(this.selectedDate)
+      const closing = !this.selectedIsClosed
+      const blockedDates = closing
+        ? [...this.availability.blockedDates, day]
+        : this.availability.blockedDates.filter(d => d !== day)
+      this.savingDay = true
+      try {
+        const { data } = await availabilityAPI.save({ blockedDates })
+        this.applyAvailability(data)
+        useToastStore().show(closing ? `${formatDate(day)} is closed to new bookings.` : `${formatDate(day)} is open again.`)
+      } catch (error) {
+        useToastStore().show(error.response?.data?.message || "We couldn't save that. Please try again.", 'error')
+      } finally {
+        this.savingDay = false
+      }
+    },
+    async saveLimit() {
+      this.limitError = ''
+      this.savingLimit = true
+      try {
+        const { data } = await availabilityAPI.save({ maxEventsPerDay: String(this.limitInput).trim() === '' ? null : Number(this.limitInput) })
+        this.applyAvailability(data)
+        useToastStore().show(data.maxEventsPerDay ? `Up to ${data.maxEventsPerDay} events a day.` : 'No daily limit.')
+      } catch (error) {
+        this.limitError = error.response?.data?.message || "We couldn't save that. Please try again."
+      } finally {
+        this.savingLimit = false
+      }
     },
     previousMonth() {
       this.currentDate = new Date(this.currentDate.getFullYear(), this.currentDate.getMonth() - 1, 1)
@@ -468,6 +579,60 @@ export default {
   margin-left: 10px;
   border: 1px solid var(--cf-green-600);
   border-radius: 3px;
+}
+
+/* Days closed to new bookings */
+.cal__day--closed:not(.cal__day--selected) {
+  background: repeating-linear-gradient(135deg, #f1f5f9 0 6px, #e2e8f0 6px 8px);
+  color: var(--cf-muted);
+}
+
+.cal__legend-closed {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-left: 10px;
+  border-radius: 3px;
+  background: repeating-linear-gradient(135deg, #f1f5f9 0 3px, #cbd5e1 3px 4px);
+}
+
+.day-open {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--cf-border);
+  border-radius: var(--cf-radius);
+  background: var(--cf-white);
+}
+
+.day-open--closed {
+  border-color: #cbd5e1;
+  background: #f1f5f9;
+}
+
+.day-open__text {
+  margin: 0;
+  color: var(--cf-text);
+  font-size: var(--cf-text-sm);
+}
+
+.limit {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.limit > :first-child {
+  flex: 1;
+}
+
+.limit__note {
+  margin: 10px 0 0;
+  font-size: var(--cf-text-xs);
 }
 
 /* Event cards */

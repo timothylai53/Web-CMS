@@ -65,6 +65,11 @@ const quotationSchema = new mongoose.Schema({
     type: String,
     default: ''
   },
+  // A priced quote can be accepted until this time (utils/quoteExpiry.js); null = never expires
+  validUntil: {
+    type: Date,
+    default: null
+  },
   quotationPdfUrl: {
     type: String,
     default: null

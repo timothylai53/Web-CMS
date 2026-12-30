@@ -11,6 +11,10 @@ import { Package } from '../models/Menu.js';
 import { authenticate, isAdmin } from '../middleware/auth.js';
 import { sendEmail, sendQuotationStatusEmail } from '../services/emailService.js';
 import { sendError, validateObjectId, escapeHtml } from '../utils/errors.js';
+import { bookingDateProblem, AVAILABILITY_FIELDS } from '../services/availability.js';
+import { quoteValidUntil, isQuoteExpired } from '../utils/quoteExpiry.js';
+import { dayKey, formatDay } from '../utils/availability.js';
+import { notify, money, eventDay } from '../services/notifications.js';
 
 const router = express.Router();
 router.param('id', validateObjectId);
@@ -110,7 +114,7 @@ router.post('/', authenticate, async (req, res) => {
     if (!mongoose.Types.ObjectId.isValid(providerId)) {
       return res.status(400).json({ message: 'A valid catering provider is required' });
     }
-    const provider = await User.findOne({ _id: providerId, role: 'cateringProvider', approvalStatus: 'approved', isActive: true }).select('_id');
+    const provider = await User.findOne({ _id: providerId, role: 'cateringProvider', approvalStatus: 'approved', isActive: true }).select(AVAILABILITY_FIELDS);
     if (!provider) {
       return res.status(400).json({ message: 'This catering provider is not available' });
     }
@@ -128,6 +132,10 @@ router.post('/', authenticate, async (req, res) => {
     if (date < startOfToday) {
       return res.status(400).json({ message: 'Event date cannot be in the past' });
     }
+    const dateProblem = await bookingDateProblem(provider, date);
+    if (dateProblem) {
+      return res.status(400).json({ message: dateProblem });
+    }
 
     const quotation = new Quotation({
       ...pick(req.body, CUSTOMER_CREATE_FIELDS),
@@ -139,6 +147,14 @@ router.post('/', authenticate, async (req, res) => {
     const populatedQuotation = await Quotation.findById(quotation._id)
       .populate('userId', 'username email')
       .populate('providerId', 'businessName email');
+
+    await notify(provider._id, {
+      type: 'quote-requested',
+      title: 'New quote request',
+      body: `${quotation.customerName} · ${quotation.numberOfGuests} guests on ${eventDay(quotation.eventDate)}`,
+      link: '/provider/quotations',
+      refId: quotation._id
+    });
 
     const customerEmail = populatedQuotation?.email || populatedQuotation?.userId?.email;
     const customerName = populatedQuotation?.customerName || populatedQuotation?.userId?.username || 'Customer';
@@ -281,6 +297,11 @@ router.put('/:id', authenticate, isAdmin, async (req, res) => {
     if (['accepted', 'rejected'].includes(existing.status)) {
       return res.status(400).json({ message: `Quotation has already been ${existing.status} by the customer` });
     }
+    // A new price (or re-sending the quote) gives the customer a fresh week to accept it
+    const status = updates.status ?? existing.status;
+    if (updates.status !== undefined || updates.quotedAmount !== undefined) {
+      updates.validUntil = ['quoted', 'quotedEdited'].includes(status) ? quoteValidUntil(new Date(), existing.eventDate) : null;
+    }
     updates.updatedAt = Date.now();
 
     const quotation = await Quotation.findByIdAndUpdate(
@@ -294,6 +315,21 @@ router.put('/:id', authenticate, isAdmin, async (req, res) => {
 
     if (!quotation) {
       return res.status(404).json({ message: 'Quotation not found' });
+    }
+
+    // Tell the customer when there is a new price or a newly sent quote, not for every save
+    const PRICED = ['quoted', 'quotedEdited'];
+    const priceChanged = quotation.status !== existing.status || Number(quotation.quotedAmount) !== Number(existing.quotedAmount);
+    if (priceChanged && PRICED.includes(quotation.status)) {
+      const caterer = quotation.providerId?.businessName || 'Your caterer';
+      await notify(quotation.userId?._id || quotation.userId, {
+        type: 'quote-ready',
+        title: PRICED.includes(existing.status) ? `${caterer} updated your quote` : `Your quote from ${caterer} is ready`,
+        body: `${money(quotation.quotedAmount)} for ${quotation.numberOfGuests} guests on ${eventDay(quotation.eventDate)}.`
+          + (quotation.validUntil ? ` Accept it by ${eventDay(quotation.validUntil)}.` : ''),
+        link: '/quotations',
+        refId: quotation._id
+      });
     }
 
     await sendQuotationStatusEmail({
@@ -330,6 +366,20 @@ router.put('/:id/accept', authenticate, async (req, res) => {
       return res.status(400).json({ message: 'This quotation has not been priced by the provider yet' });
     }
 
+    if (quotation.status !== 'accepted') {
+      const provider = await User.findById(quotation.providerId).select(AVAILABILITY_FIELDS);
+      if (isQuoteExpired(quotation)) {
+        return res.status(400).json({
+          message: `This quote expired on ${formatDay(dayKey(quotation.validUntil))}. Ask ${provider?.businessName || 'the caterer'} to send you an updated one.`
+        });
+      }
+      // The caterer may have blocked the day, or filled it, since they priced the quote
+      const dateProblem = provider && await bookingDateProblem(provider, quotation.eventDate, { checkNotice: false });
+      if (dateProblem) {
+        return res.status(400).json({ message: dateProblem });
+      }
+    }
+
     // Update status to accepted
     quotation.status = 'accepted';
     quotation.updatedAt = Date.now();
@@ -339,6 +389,14 @@ router.put('/:id/accept', authenticate, async (req, res) => {
       .populate('userId', 'username email')
       .populate('providerId', 'businessName email phone')
       .populate('packageId', PACKAGE_POPULATE_FIELDS);
+
+    await notify(quotation.providerId, {
+      type: 'quote-accepted',
+      title: `${quotation.customerName} accepted your quote`,
+      body: `${quotation.quotationId} · ${money(quotation.quotedAmount)}. Waiting for their payment.`,
+      link: '/provider/quotations',
+      refId: quotation._id
+    });
 
     await sendEmail({
       to: updatedQuotation?.providerId?.email,
@@ -380,6 +438,14 @@ router.put('/:id/reject', authenticate, async (req, res) => {
       .populate('userId', 'username email')
       .populate('providerId', 'businessName email phone')
       .populate('packageId', PACKAGE_POPULATE_FIELDS);
+
+    await notify(quotation.providerId, {
+      type: 'quote-declined',
+      title: `${quotation.customerName} declined your quote`,
+      body: `${quotation.quotationId} · ${quotation.numberOfGuests} guests on ${eventDay(quotation.eventDate)}`,
+      link: '/provider/quotations',
+      refId: quotation._id
+    });
 
     await sendEmail({
       to: updatedQuotation?.providerId?.email,

@@ -16,6 +16,7 @@
 import { useAuthStore } from '@/stores/auth'
 import { useChatStore } from '@/stores/chat'
 import { useQuotationsStore } from '@/stores/quotations'
+import { useNotificationsStore } from '@/stores/notifications'
 import TopBar from '@/components/storefront/TopBar.vue'
 import SiteFooter from '@/components/storefront/SiteFooter.vue'
 import BottomTabs from '@/components/storefront/BottomTabs.vue'
@@ -26,7 +27,7 @@ export default {
   name: 'CustomerLayout',
   components: { TopBar, SiteFooter, BottomTabs, AIChatWidget, UiToast },
   setup() {
-    return { authStore: useAuthStore(), chatStore: useChatStore(), quotationsStore: useQuotationsStore() }
+    return { authStore: useAuthStore(), chatStore: useChatStore(), quotationsStore: useQuotationsStore(), notifications: useNotificationsStore() }
   },
   computed: {
     isCustomer() {
@@ -44,14 +45,17 @@ export default {
         if (signedIn) {
           this.chatStore.startPolling()
           this.quotationsStore.fetchMyQuotations()
+          this.notifications.start()
         } else {
           this.chatStore.stopPolling()
+          this.notifications.stop()
         }
       }
     }
   },
   beforeUnmount() {
     this.chatStore.stopPolling()
+    this.notifications.stop()
   }
 }
 </script>

@@ -69,7 +69,7 @@
               <td data-label="Event">
                 <div>
                   <p class="pp-strong">{{ packList.eventName }}</p>
-                  <p class="pp-muted">{{ packList.guestCount || '—' }} guests</p>
+                  <p class="pp-muted">{{ packList.guestCount || '—' }} guests<template v-if="packList.orderId && packList.orderId.orderNumber"> · Order {{ packList.orderId.orderNumber }}</template></p>
                 </div>
               </td>
               <td data-label="Date & place">
@@ -277,6 +277,7 @@
 
 <script>
 import { ref, computed, onMounted } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import api from '@/services/api';
 import { useToastStore } from '@/stores/toast';
 import { useConfirmStore } from '@/stores/confirm.js';
@@ -690,7 +691,24 @@ export default {
       return `${lines.length} ${lines.length === 1 ? 'item' : 'items'} · ${pieces} ${pieces === 1 ? 'piece' : 'pieces'}`;
     };
 
-    onMounted(refreshAll);
+    // Opened from an order's "Pack list" button: show that draft's editor straight away
+    const route = useRoute();
+    const router = useRouter();
+    const openRequestedPackList = () => {
+      const id = route.query.edit;
+      if (!id) return;
+      const packList = packLists.value.find(list => list._id === id);
+      if (packList && PACKABLE.includes(packList.status)) {
+        tab.value = 'packing';
+        editPackList(packList);
+      }
+      router.replace({ query: {} });
+    };
+
+    onMounted(async () => {
+      await refreshAll();
+      openRequestedPackList();
+    });
 
     return {
       loading,

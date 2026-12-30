@@ -85,6 +85,9 @@
             <UiButton v-if="order.status === 'pending'" variant="ghost" size="sm" @click="cancelTarget = order">
               Cancel order
             </UiButton>
+            <UiButton v-if="hasReceipt(order)" variant="ghost" size="sm" :loading="downloading === order._id" @click="getReceipt(order)">
+              <UiIcon name="download" :size="16" /> Receipt
+            </UiButton>
             <template v-if="order.status === 'completed'">
               <span v-if="reviewedRating(order)" class="order__reviewed">
                 Reviewed <span class="order__stars" :aria-label="`${reviewedRating(order)} out of 5 stars`">★{{ reviewedRating(order) }}</span>
@@ -134,6 +137,9 @@
           <p class="detail__text">{{ selectedOrder.specialRequests }}</p>
         </section>
 
+        <dl class="detail__rows detail__charges">
+          <div v-for="[label, value] in receiptRows(selectedOrder).charges" :key="label"><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+        </dl>
         <div class="detail__total">
           <span>Total</span>
           <span>{{ formatRM(selectedOrder.totalAmount) }}</span>
@@ -141,6 +147,9 @@
       </template>
       <template #footer>
         <UiButton variant="secondary" @click="selectedOrder = null">Close</UiButton>
+        <UiButton v-if="selectedOrder && hasReceipt(selectedOrder)" :loading="downloading === selectedOrder._id" @click="getReceipt(selectedOrder)">
+          <UiIcon name="download" :size="16" /> Download receipt
+        </UiButton>
       </template>
     </UiModal>
 
@@ -167,6 +176,8 @@ import { useToastStore } from '@/stores/toast'
 import { reviewAPI } from '@/services/api'
 import { formatDate, formatRM } from '@/utils/format.js'
 import { orderStatus, paymentStatus, orderTab } from '@/utils/statusLabels.js'
+import { hasReceipt, receiptRows, downloadReceipt } from '@/utils/receipt.js'
+import UiIcon from '@/components/ui/UiIcon.vue'
 import ReviewForm from '@/components/storefront/ReviewForm.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -182,7 +193,7 @@ const EMPTY = {
 }
 
 export default {
-  components: { ReviewForm, UiBadge, UiButton, UiCard, UiEmptyState, UiModal, UiSkeleton },
+  components: { ReviewForm, UiBadge, UiButton, UiCard, UiEmptyState, UiIcon, UiModal, UiSkeleton },
   data() {
     return {
       activeTab: 'active',
@@ -198,7 +209,8 @@ export default {
       cancelling: false,
       reviewTarget: null,
       reviewsLoaded: false,
-      reviewedByOrder: {}
+      reviewedByOrder: {},
+      downloading: null
     }
   },
   computed: {
@@ -231,6 +243,19 @@ export default {
     formatRM,
     orderStatus,
     paymentStatus,
+    hasReceipt,
+    receiptRows,
+    async getReceipt(order) {
+      this.downloading = order._id
+      try {
+        await downloadReceipt(order)
+      } catch (error) {
+        console.error('Receipt failed:', error)
+        useToastStore().show("We couldn't create the receipt. Please try again.", 'error')
+      } finally {
+        this.downloading = null
+      }
+    },
     async load() {
       this.loading = true
       this.loadError = false
@@ -510,6 +535,10 @@ export default {
   line-height: 1.6;
   white-space: pre-line;
   overflow-wrap: anywhere;
+}
+
+.detail__charges {
+  margin-top: 20px;
 }
 
 .detail__total {
