@@ -1,470 +1,107 @@
-# 📋 Quotation Request Workflow Guide
+# Quotation Workflow
 
-## Overview
-The quotation system allows customers to request custom catering quotes from providers. This document explains the complete workflow from request to order placement.
-
----
-
-## 🔄 Complete Workflow
-
-### **STEP 1: Customer Requests Quotation**
-
-**From:** Customer Dashboard → My Quotations Page  
-**Action:** Click "➕ New Request" button
-
-**Customer Fills Form:**
-- Customer Name * (pre-filled from profile)
-- Email * (pre-filled from profile)
-- Phone Number * (pre-filled from profile)
-- Event Date * (minimum 1 day ahead)
-- Event Time (optional)
-- Event Location *
-- Number of Guests *
-- Event Type (wedding, birthday, corporate, etc.)
-- Additional Requirements (dietary restrictions, special requests)
-
-**Submit:**
-- Customer clicks "Submit Request"
-- System creates quotation with status: `pending`
-- Customer sees confirmation: "✓ Quotation request submitted successfully!"
-- Quotation appears in customer's "Pending" tab
-
-**Database Record Created:**
-```javascript
-{
-  _id: "...",
-  userId: "customer_id",
-  customerName: "Jane Customer",
-  email: "customer@example.com",
-  phoneNumber: "012-3456789",
-  eventDate: "2026-02-15",
-  eventTime: "18:00",
-  location: "Grand Ballroom, KL",
-  numberOfGuests: 100,
-  eventType: "wedding",
-  additionalRequests: "Halal food required, vegetarian options needed",
-  status: "pending",
-  quotedAmount: null,
-  adminNotes: "",
-  createdAt: "2026-01-16T10:30:00Z",
-  updatedAt: "2026-01-16T10:30:00Z"
-}
-```
-
----
-
-### **STEP 2: Provider Reviews Request**
-
-**From:** Provider Dashboard → Quotations Management  
-**Access:** `/provider/quotations`
-
-**Provider Sees:**
-- List of all quotation requests
-- Tabs: Pending | Reviewed | Quoted | Accepted | Rejected
-- Request details:
-  - Customer name, email, phone
-  - Event date, time, location
-  - Number of guests
-  - Event type
-  - Special requirements
-
-**Provider Actions:**
-1. Review customer requirements
-2. Calculate costs based on:
-   - Number of guests
-   - Event complexity
-   - Special requirements
-   - Date availability
-
----
-
-### **STEP 3: Provider Sends Quotation**
-
-**Provider Fills:**
-- Quoted Amount (RM)
-- Admin Notes/Response (explanation of pricing, included items, terms)
-
-**Submit:**
-- Provider clicks "Send Quotation"
-- System updates quotation:
-  - Status: `pending` → `quoted`
-  - Sets `quotedAmount`
-  - Sets `adminNotes`
-  - Records `quotedAt` timestamp
-
-**Updated Database Record:**
-```javascript
-{
-  _id: "...",
-  userId: "customer_id",
-  customerName: "Jane Customer",
-  // ... other fields ...
-  status: "quoted",
-  quotedAmount: 2675.00,
-  adminNotes: "Package includes: Premium buffet setup, 5 main dishes, 3 sides, 2 drinks, dessert. Includes setup and cleanup. 10% discount for bookings 30+ days ahead.",
-  quotedAt: "2026-01-16T14:00:00Z",
-  updatedAt: "2026-01-16T14:00:00Z"
-}
-```
-
----
-
-### **STEP 4: Customer Reviews Quotation**
-
-**Notification:**
-- Customer sees quotation in "Quoted" tab
-- Quotation card shows:
-  - 💼 Admin Quotation section
-  - Quoted Price: RM 2,675.00
-  - Response/Notes from provider
-  - Quoted date
-
-**Customer Options:**
-
-#### **Option A: Accept Quotation** ✓
-**Action:** Click "✓ Accept Quotation"  
-**Confirmation:** "Accept this quotation and proceed to order?"  
-**Result:**
-- Status: `quoted` → `accepted`
-- Quotation moves to "Accepted" tab
-- "✓ Quotation accepted! Proceed to place your order." message shows
-- "🛒 Proceed to Checkout" button appears
-
-**Updated Record:**
-```javascript
-{
-  status: "accepted",
-  // All other fields remain same
-}
-```
-
-#### **Option B: Reject Quotation** ✗
-**Action:** Click "✗ Reject"  
-**Confirmation:** "Are you sure you want to reject this quotation?"  
-**Result:**
-- Status: `quoted` → `rejected`
-- Quotation archived
-- Customer can submit new request if needed
-
----
-
-### **STEP 5: Customer Proceeds to Order**
-
-**From:** Accepted Quotation Card  
-**Action:** Click "🛒 Proceed to Checkout"
-
-**System Process:**
-1. Clears existing cart
-2. Adds quotation as cart item:
-   ```javascript
-   {
-     id: packageId,
-     name: packageName,
-     price: quotedPrice / numberOfGuests, // Price per pax
-     quantity: numberOfGuests,
-     category: 'package',
-     quotationId: quotationId
-   }
-   ```
-3. Pre-fills event details:
-   - Event Date
-   - Event Time
-   - Event Location
-   - Special Requirements
-4. Redirects to `/checkout`
-
----
-
-### **STEP 6: Customer Completes Order**
-
-**Checkout Page:**
-- Order Summary shows quotation items
-- Event details pre-filled
-- Customer reviews and confirms
-- Submits order
-
-**Order Created:**
-```javascript
-{
-  userId: "customer_id",
-  items: [...],
-  totalAmount: 2675.00,
-  eventDate: "2026-02-15",
-  eventTime: "18:00",
-  eventLocation: "Grand Ballroom, KL",
-  specialRequirements: "Halal food required...",
-  quotationId: "quotation_id", // Link to original quotation
-  status: "pending",
-  createdAt: "2026-01-16T15:00:00Z"
-}
-```
-
----
-
-## 📊 Quotation Status Flow
+Every CaterFlow booking starts as a quote: the customer describes the event, the caterer prices it,
+and the customer accepts and pays. This page follows one quote from request to review, with the
+rules the server enforces at each step.
 
 ```
-CUSTOMER SUBMITS
-    ↓
-┌─────────────┐
-│   PENDING   │ ← Waiting for provider review
-└─────────────┘
-    ↓ Provider reviews
-┌─────────────┐
-│   QUOTED    │ ← Provider sent price & details
-└─────────────┘
-    ↓ Customer decides
-    ├──────────────────┬──────────────────┐
-    ↓                  ↓                  ↓
-┌─────────────┐   ┌──────────┐   ┌──────────┐
-│  ACCEPTED   │   │ REJECTED │   │ (timeout) │
-└─────────────┘   └──────────┘   └──────────┘
-    ↓
-🛒 PROCEED TO CHECKOUT
-    ↓
-📦 ORDER PLACED
+Customer requests ──► pending ──► (reviewed) ──► quoted / quotedEdited ──► accepted ──► order
+                         │                                │
+                         └──────── rejected ◄─────────────┘   (customer declines)
 ```
 
----
+## 1. The customer requests a quote
 
-## 🎯 User Journeys
+**Where:** a package page (`/packages/:id`), from **Browse caterers** or a caterer's profile.
 
-### **Customer Journey**
-1. Login → Dashboard
-2. Navigate to "My Quotations"
-3. Click "➕ New Request"
-4. Fill event details & requirements
-5. Submit request
-6. Wait for provider response (1-2 business days)
-7. Receive notification (check "Quoted" tab)
-8. Review quoted price & details
-9. Accept or reject quotation
-10. If accepted: Proceed to checkout
-11. Complete order placement
+The customer picks dishes, drinks and desserts within the package's limits, sets the guest count
+(the estimated price updates as they go), and fills in the event: date, time, place, event type and
+any notes. Signed out, the form is kept in the browser while they sign in, then they come back to it.
 
-### **Provider Journey**
-1. Login → Provider Dashboard
-2. Navigate to "Quotations" section
-3. View pending requests
-4. Review customer requirements
-5. Calculate pricing
-6. Enter quoted amount & response notes
-7. Send quotation to customer
-8. Wait for customer decision
-9. If accepted: Prepare order (moves to Orders page)
-10. Fulfill order on event date
+`POST /api/quotations` (customers only). The server checks that:
 
----
+- the caterer is approved and active, and the package belongs to that caterer;
+- the event date is valid and not in the past.
 
-## 🔧 Technical Details
+The quote is saved as `pending`, and both the customer and the caterer are emailed (when SendGrid
+is set up; otherwise the email is skipped and logged).
 
-### **API Endpoints**
+## 2. The caterer prices it
 
-**Create Quotation:**
-```
-POST /api/quotations
-Body: { customerName, email, phoneNumber, eventDate, eventTime, location, numberOfGuests, eventType, additionalRequests }
-Auth: Required (Customer token)
-Response: { message, quotation }
-```
+**Where:** **Quotations** in the caterer portal (`/provider/quotations`). New requests also show on
+the dashboard's to-do list and as a sidebar badge.
 
-**Get My Quotations:**
-```
-GET /api/quotations/my-quotations
-Auth: Required (Customer token)
-Response: [quotations]
-```
+The caterer opens a request on a full-page editor, sets the price and a message, and the quote PDF
+preview updates as they type. Sending it:
 
-**Get All Quotations (Provider):**
-```
-GET /api/quotations
-Auth: Required (Provider token)
-Response: [quotations]
-```
+1. uploads the PDF (`POST /api/quotations/upload-pdf`: PDF only, up to 10 MB, saved under a random
+   name so the link can't be guessed);
+2. saves the quote (`PUT /api/quotations/:id`) with the amount, message and PDF link, and the status
+   `quoted` (or `quotedEdited` when a sent quote is revised).
 
-**Update Quotation (Provider):**
-```
-PUT /api/quotations/:id
-Body: { status, quotedAmount, adminNotes }
-Auth: Required (Provider token)
-Response: { message, quotation }
-```
+Rules: a caterer can only change their own quotes; the status can only be `pending`, `reviewed`,
+`quoted` or `quotedEdited`; the PDF link must be one uploaded through step 1; and nothing can change
+once the customer has accepted or declined. The customer is emailed when the quote changes.
 
-**Accept Quotation:**
-```
-PUT /api/quotations/:id
-Body: { status: 'accepted' }
-Auth: Required (Customer token)
-Response: { message, quotation }
-```
+## 3. The customer accepts or declines
 
-**Reject Quotation:**
-```
-PUT /api/quotations/:id
-Body: { status: 'rejected' }
-Auth: Required (Customer token)
-Response: { message, quotation }
-```
+**Where:** **My quotations** (`/quotations`), with tabs for All, Awaiting quote, Quoted, Accepted and
+Declined. Each quote shows the total, the price per guest and a link to the PDF.
 
----
+- **Accept** (`PUT /api/quotations/:id/accept`): only a quote that has been priced (`quoted` or
+  `quotedEdited`, amount above zero). The customer goes straight to payment.
+- **Decline** (`PUT /api/quotations/:id/reject`): any quote not yet accepted or declined, including
+  one still waiting for a price.
 
-### **Database Model**
+The caterer is emailed either way.
 
-**Quotation Schema:**
-```javascript
-{
-  userId: ObjectId (ref: User),
-  customerName: String (required),
-  email: String (required),
-  phoneNumber: String (required),
-  eventDate: Date (required),
-  eventTime: String,
-  location: String,
-  numberOfGuests: Number (required),
-  eventType: String,
-  additionalRequests: String,
-  status: String (enum: ['pending', 'reviewed', 'quoted', 'accepted', 'rejected']),
-  quotedAmount: Number (default: null),
-  adminNotes: String (default: ''),
-  quotedAt: Date,
-  createdAt: Date (default: Date.now),
-  updatedAt: Date (default: Date.now)
-}
-```
+## 4. The customer pays
 
----
+**Where:** `/payment`. The total is worked out on the server from the accepted quote
+(`backend/services/pricing.js`): **quoted amount + 5% service fee + RM 50 delivery**.
 
-### **Frontend Components**
+| Method | How it works | Order's payment status |
+|---|---|---|
+| Card, FPX, GrabPay | A Stripe payment is created for the server's total (`POST /api/payment/create-payment-intent`); the server checks its amount, quote and customer before creating the order | `paid` once Stripe confirms it |
+| Bank transfer / DuitNow QR | The caterer's bank details (or QR) are shown with the exact amount | `pending_verification` until the caterer checks it |
 
-**Customer Side:**
-- `src/views/Quotations.vue` - Main quotations page
-  - New Request modal
-  - Quotation list with status tabs
-  - Accept/Reject actions
-  - Proceed to checkout
+Stripe needs a key in `backend/.env`; without one, bank transfer still works.
 
-**Provider Side:**
-- `src/views/CateringProviderQuotations.vue` - Provider quotations management
-  - Pending requests list
-  - Quotation form (amount + notes)
-  - Send quotation action
+## 5. The order is created
 
-**Store:**
-- `src/stores/quotations.js` - Pinia store
-  - State: quotations list, loading, error
-  - Actions: submitQuotation, fetchMyQuotations, updateQuotation, acceptQuotation, rejectQuotation
+`POST /api/orders`. The server checks the quote is accepted and belongs to this customer, and allows
+only one active order per quote (a cancelled one can be replaced). The event date, time, place,
+guests, dishes and price always come from the quote, so they are exactly what the caterer priced;
+the customer can only correct their contact details and add special requests.
 
-**API Service:**
-- `src/services/api.js` - quotationAPI
-  - createQuotation()
-  - getMyQuotations()
-  - getAllQuotations()
-  - updateQuotation()
+## 6. The caterer runs the order
 
----
+**Where:** **Orders** in the caterer portal.
 
-## 📝 Business Rules
+- **Verify payment** marks a bank transfer as received (`paid`).
+- **Confirm order**, **Start preparing** and **Mark completed** move it through
+  `pending → confirmed → preparing → completed`; delivery is tracked separately.
+- Completed and cancelled orders are final: their status can't change again.
+- The customer can cancel an order themselves while it is still `pending`.
 
-1. **Minimum Advance Notice:** Events must be at least 1 day ahead
-2. **Quotation Validity:** Quoted prices typically valid for 7-14 days
-3. **Response Time:** Providers should respond within 1-2 business days
-4. **Modification:** Once accepted, changes require new quotation
-5. **Cancellation:** Rejected quotations cannot be reopened
-6. **Order Link:** Accepted quotations auto-populate checkout
+## 7. The customer reviews it
 
----
+Once an order is `completed`, **My orders** shows **Write a review**: 1 to 5 stars and an optional
+comment, once per order. The review appears on the caterer's profile and in their **Reviews** page.
 
-## ✅ Testing Checklist
+## Where it lives in the code
 
-### **Customer Tests**
-- [ ] Can access quotations page
-- [ ] Can open "New Request" modal
-- [ ] Form validation works (required fields)
-- [ ] Event date cannot be in past
-- [ ] Form pre-fills user data
-- [ ] Submission creates pending quotation
-- [ ] Can view quotations in different tabs
-- [ ] Can accept quoted quotation
-- [ ] Can reject quoted quotation
-- [ ] Proceed to checkout works
-- [ ] Cart populates with quotation details
+| Part | Files |
+|---|---|
+| Request form | `src/views/storefront/PackagePage.vue`, `src/utils/quoteRequest.js`, `src/utils/quoteDraft.js` |
+| Customer quotes | `src/views/Quotations.vue`, `src/stores/quotations.js` |
+| Caterer quotes | `src/views/CateringProviderQuotations.vue` |
+| Payment | `src/views/Payment.vue`, `src/utils/checkout.js`, `backend/routes/payment.js`, `backend/services/pricing.js` |
+| API | `backend/routes/quotation.js`, `backend/routes/order.js` |
+| Data | `backend/models/Quotation.js`, `backend/models/Order.js` |
+| Tests | `backend/tests/orders.test.mjs`, `backend/tests/reviews.test.mjs`, `src/utils/__tests__/pricing.test.js`, `quoteRequest.test.js` |
 
-### **Provider Tests**
-- [ ] Can view all quotations
-- [ ] Can filter by status
-- [ ] Can update quotation with price
-- [ ] Can add response notes
-- [ ] Quotation status updates correctly
-- [ ] Customer receives updated quotation
+## Not built yet
 
-### **Integration Tests**
-- [ ] End-to-end: Submit → Quote → Accept → Order
-- [ ] Multiple quotations per customer
-- [ ] Quotation-to-order linking works
-- [ ] Status transitions are correct
-
----
-
-## 🐛 Common Issues & Solutions
-
-### Issue: "Cannot submit quotation"
-**Cause:** Missing required fields or invalid date  
-**Fix:** Ensure all * fields filled, event date is future
-
-### Issue: "Quotation not appearing"
-**Cause:** Wrong user ID or API fetch failure  
-**Fix:** Check browser console, verify authentication token
-
-### Issue: "Cannot accept quotation"
-**Cause:** Quotation not in 'quoted' status  
-**Fix:** Provider must send quotation first
-
-### Issue: "Checkout not pre-filling"
-**Cause:** quotationId not passed to cart  
-**Fix:** Verify proceedToOrder() method adds quotationId
-
----
-
-## 🚀 Future Enhancements
-
-1. **Email Notifications:**
-   - Customer receives email when quotation is sent
-   - Provider receives email when quotation is accepted
-
-2. **Quotation Comparison:**
-   - Allow customers to request from multiple providers
-   - Side-by-side comparison view
-
-3. **Chat Feature:**
-   - Real-time messaging for clarifications
-   - Negotiation support
-
-4. **Quotation History:**
-   - Track all revisions
-   - Version control
-
-5. **Template Quotations:**
-   - Save common packages
-   - Quick quote generation
-
-6. **Expiry Dates:**
-   - Auto-set quotation validity period
-   - Auto-reject after expiry
-
----
-
-## 📞 Support
-
-For quotation-related questions:
-1. Check this workflow document
-2. Review `src/views/Quotations.vue` code
-3. Check backend `routes/quotation.js`
-4. Verify database records in MongoDB
-5. Test with seed accounts:
-   - Customer: customer@example.com / customer123
-   - Provider: provider@catering.com / provider123
-
----
-
-**Last Updated:** January 16, 2026  
-**Status:** ✅ FULLY FUNCTIONAL
+- Quotes don't expire; a priced quote can be accepted at any time.
+- A customer compares quotes by requesting one from each caterer; there is no side-by-side view.
