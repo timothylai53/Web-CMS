@@ -7,13 +7,13 @@
         <!-- Conversation List Sidebar -->
         <div class="conversations-panel" :class="{ 'mobile-hidden': activeChat }">
           <div class="panel-header">
-            <h2>Messages</h2>
+            <h1>Messages</h1>
             <span v-if="totalUnread > 0" class="unread-total">{{ totalUnread }}</span>
           </div>
           
           <div class="search-bar">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-            <input v-model="searchQuery" placeholder="Search conversations..." />
+            <input v-model="searchQuery" placeholder="Search conversations..." aria-label="Search conversations" />
           </div>
 
           <div class="conversations-list">
@@ -104,12 +104,25 @@
                       :src="getFileUrl(msg.fileUrl)" 
                       :alt="msg.fileName" 
                       class="chat-image"
+                      role="button"
+                      tabindex="0"
                       @click="openImagePreview(msg)"
+                      @keydown.enter.prevent="openImagePreview(msg)"
+                      @keydown.space.prevent="openImagePreview(msg)"
                     />
                   </div>
 
                   <!-- Document Message -->
-                  <div v-else-if="msg.messageType === 'document'" class="document-message" @click="downloadFile(msg)">
+                  <div
+                    v-else-if="msg.messageType === 'document'"
+                    class="document-message"
+                    role="button"
+                    tabindex="0"
+                    :aria-label="`Download ${msg.fileName}`"
+                    @click="downloadFile(msg)"
+                    @keydown.enter.prevent="downloadFile(msg)"
+                    @keydown.space.prevent="downloadFile(msg)"
+                  >
                     <div class="doc-icon">
                       <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
                     </div>
@@ -212,15 +225,15 @@
     </div>
 
     <!-- Image Preview Modal -->
-    <div v-if="imagePreview" class="image-modal-overlay" @click="closeImagePreview">
-      <div class="image-modal" @click.stop>
+    <div v-if="imagePreview" class="image-modal-overlay" @click="closeImagePreview" @keydown.esc="closeImagePreview">
+      <div class="image-modal" role="dialog" aria-modal="true" :aria-label="imagePreview.fileName || 'Photo'" @click.stop>
         <div class="image-modal-header">
           <span class="image-modal-title">{{ imagePreview.fileName }}</span>
           <div class="image-modal-actions">
-            <a :href="getFileUrl(imagePreview.fileUrl)" download class="modal-action-btn" title="Download">
+            <a :href="getFileUrl(imagePreview.fileUrl)" download class="modal-action-btn" title="Download" aria-label="Download">
               <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
             </a>
-            <button @click="closeImagePreview" class="modal-action-btn" title="Close">
+            <button ref="previewClose" @click="closeImagePreview" class="modal-action-btn" title="Close" aria-label="Close">
               <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
             </button>
           </div>
@@ -253,6 +266,7 @@ export default {
       selectedFile: null,
       filePreview: null,
       imagePreview: null,
+      previewOpener: null,
       chatError: ''
     }
   },
@@ -479,10 +493,15 @@ export default {
       this.filePreview = null
     },
     openImagePreview(msg) {
+      this.previewOpener = document.activeElement
       this.imagePreview = msg
+      this.$nextTick(() => this.$refs.previewClose?.focus())
     },
     closeImagePreview() {
       this.imagePreview = null
+      const opener = this.previewOpener
+      this.previewOpener = null
+      if (opener?.isConnected) this.$nextTick(() => opener.focus())
     },
     downloadFile(msg) {
       const link = document.createElement('a')
@@ -555,7 +574,7 @@ export default {
   gap: 10px;
 }
 
-.panel-header h2 {
+.panel-header h1 {
   font-size: 22px;
   font-weight: 700;
   color: #0f172a;

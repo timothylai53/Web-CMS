@@ -34,6 +34,14 @@ import UiIcon from './UiIcon.vue'
 import { lockScroll, unlockScroll } from '@/utils/scrollLock.js'
 
 let modalCount = 0
+// The last thing focused outside a dialog. A button that opens a dialog is often disabled while it
+// works (Send, Save), which drops its focus; closing the dialog should still return there.
+let lastFocused = null
+if (typeof document !== 'undefined') {
+  document.addEventListener('focusin', (event) => {
+    if (!event.target.closest?.('.ui-modal')) lastFocused = event.target
+  }, true)
+}
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 export default {
@@ -64,7 +72,8 @@ export default {
   methods: {
     onOpen() {
       if (typeof document === 'undefined') return
-      this.returnFocusTo = document.activeElement
+      const active = document.activeElement
+      this.returnFocusTo = active && active !== document.body ? active : lastFocused
       this.locked = true
       lockScroll()
       this.$nextTick(() => {
@@ -81,7 +90,12 @@ export default {
       this.locked = false
       const target = this.returnFocusTo
       this.returnFocusTo = null
-      if (target && typeof target.focus === 'function') this.$nextTick(() => target.focus())
+      // After the dialog's own leave, once the opener has re-rendered (and is enabled again)
+      if (target && typeof target.focus === 'function') {
+        this.$nextTick(() => {
+          if (target.isConnected && !target.disabled) target.focus()
+        })
+      }
     },
     onKeydown(event) {
       if (event.key === 'Escape') {
