@@ -34,12 +34,15 @@ describe('quotation status labels', () => {
     expect(quotationStatus('quotedEdited')).toEqual({ label: 'Updated quote', tone: 'blue' })
     expect(quotationStatus('accepted')).toEqual({ label: 'Accepted', tone: 'green' })
     expect(quotationStatus('rejected')).toEqual({ label: 'Rejected', tone: 'red' })
+    expect(quotationStatus('expired')).toEqual({ label: 'Expired', tone: 'gray' })
   })
 
   it('sorts quotations into tabs', () => {
     expect(['pending', 'reviewed'].map(quotationTab)).toEqual(['awaiting', 'awaiting'])
     expect(['quoted', 'quotedEdited'].map(quotationTab)).toEqual(['quoted', 'quoted'])
     expect(quotationTab('accepted')).toBe('accepted')
+    // A request the caterer never priced in time is closed, with the declined ones
+    expect(quotationTab('expired')).toBe('rejected')
     expect(quotationTab('rejected')).toBe('rejected')
   })
 })

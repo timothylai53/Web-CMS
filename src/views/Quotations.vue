@@ -212,7 +212,7 @@ const EMPTY = {
   awaiting: { title: 'Nothing waiting', message: 'Requests the caterer hasn\'t answered yet will show up here.' },
   quoted: { title: 'No quotes to review', message: 'When a caterer sends you a price, you can accept or decline it here.' },
   accepted: { title: 'No accepted quotes', message: 'Quotes you accept show up here, ready to pay.' },
-  rejected: { title: 'No declined quotes', message: 'Quotes you decline show up here.' }
+  rejected: { title: 'No closed quotes', message: 'Quotes you decline, and requests that expire before the caterer prices them, show up here.' }
 }
 
 export default {
@@ -225,7 +225,7 @@ export default {
         { id: 'awaiting', label: 'Awaiting quote' },
         { id: 'quoted', label: 'Quoted' },
         { id: 'accepted', label: 'Accepted' },
-        { id: 'rejected', label: 'Declined' }
+        { id: 'rejected', label: 'Closed' }
       ],
       loading: true,
       loadError: false,

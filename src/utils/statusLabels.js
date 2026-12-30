@@ -21,7 +21,8 @@ const QUOTATION = {
   quoted: { label: 'Quote received', tone: 'blue' },
   quotedEdited: { label: 'Updated quote', tone: 'blue' },
   accepted: { label: 'Accepted', tone: 'green' },
-  rejected: { label: 'Rejected', tone: 'red' }
+  rejected: { label: 'Rejected', tone: 'red' },
+  expired: { label: 'Expired', tone: 'gray' }
 }
 
 export const orderStatus = (status) => ORDER[status] || ORDER.pending
@@ -36,5 +37,7 @@ export function orderTab(status) {
 export function quotationTab(status) {
   if (status === 'quoted' || status === 'quotedEdited') return 'quoted'
   if (status === 'accepted' || status === 'rejected') return status
+  // Never priced before the event day: closed, alongside the declined ones
+  if (status === 'expired') return 'rejected'
   return 'awaiting'
 }

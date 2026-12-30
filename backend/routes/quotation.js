@@ -296,6 +296,9 @@ router.put('/:id', authenticate, isAdmin, async (req, res) => {
     if (updates.quotationPdfUrl != null && !QUOTATION_PDF_PATH.test(String(updates.quotationPdfUrl))) {
       return res.status(400).json({ message: 'Upload the quotation PDF first' });
     }
+    if (existing.status === 'expired') {
+      return res.status(400).json({ message: 'This request expired because its event date has passed.' });
+    }
     if (['accepted', 'rejected'].includes(existing.status)) {
       return res.status(400).json({ message: `Quotation has already been ${existing.status} by the customer` });
     }
@@ -428,8 +431,8 @@ router.put('/:id/reject', authenticate, async (req, res) => {
       return res.status(403).json({ message: 'Not authorized to reject this quotation' });
     }
 
-    if (['accepted', 'rejected'].includes(quotation.status)) {
-      return res.status(400).json({ message: `This quotation has already been ${quotation.status}` });
+    if (['accepted', 'rejected', 'expired'].includes(quotation.status)) {
+      return res.status(400).json({ message: `This quotation has already been ${quotation.status === 'expired' ? 'closed' : quotation.status}` });
     }
 
     // Update status to rejected

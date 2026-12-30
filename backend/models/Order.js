@@ -95,13 +95,16 @@ const orderSchema = new mongoose.Schema({
   },
   cancelledBy: {
     type: String,
-    enum: ['customer', 'caterer', null],
+    // 'system': the tidy-up cancelled an order never confirmed by its event day
+    enum: ['customer', 'caterer', 'system', null],
     default: null
   },
   cancelledAt: {
     type: Date,
     default: null
   },
+  // When the caterer was reminded to mark the event completed
+  completionReminderAt: { type: Date, default: null },
   // Proof of a bank transfer the customer attached, for the caterer to match against their bank
   transferSlip: {
     type: new mongoose.Schema({ url: String, uploadedAt: Date }, { _id: false }),

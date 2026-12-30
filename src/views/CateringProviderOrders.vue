@@ -524,6 +524,7 @@ export default {
     cancelledByText(order) {
       if (order.cancelledBy === 'customer') return `${this.customerOf(order)} cancelled this order`
       if (order.cancelledBy === 'caterer') return 'You cancelled this order'
+      if (order.cancelledBy === 'system') return 'Cancelled automatically'
       return 'This order was cancelled'
     },
     refundNote(order) {

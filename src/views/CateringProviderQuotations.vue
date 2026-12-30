@@ -347,7 +347,7 @@ const TABS = [
   { value: 'new', label: 'Needs a quote' },
   { value: 'sent', label: 'Quote sent' },
   { value: 'accepted', label: 'Accepted' },
-  { value: 'declined', label: 'Declined' },
+  { value: 'declined', label: 'Declined or expired' },
   { value: 'all', label: 'All' }
 ]
 
@@ -355,7 +355,7 @@ const EMPTY = {
   new: { title: 'No requests waiting', message: 'New quote requests from customers appear here.' },
   sent: { title: 'No quotes waiting on customers', message: 'Quotes you send stay here until the customer answers.' },
   accepted: { title: 'No accepted quotes yet', message: 'Quotes customers accept move here and become orders.' },
-  declined: { title: 'No declined quotes', message: 'Quotes customers turn down are kept here.' },
+  declined: { title: 'No declined quotes', message: 'Quotes customers turn down, and requests that expired unpriced, are kept here.' },
   all: { title: 'No quote requests yet', message: 'Customers request quotes from your shop page. They appear here.' }
 }
 

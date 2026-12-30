@@ -92,7 +92,8 @@ const QUOTATION = {
   quoted: { label: 'Quote sent', tone: 'blue' },
   quotedEdited: { label: 'Updated quote sent', tone: 'blue' },
   accepted: { label: 'Accepted', tone: 'green' },
-  rejected: { label: 'Declined', tone: 'red' }
+  rejected: { label: 'Declined', tone: 'red' },
+  expired: { label: 'Expired', tone: 'gray' }
 }
 
 export const providerOrderStatus = status => ORDER[status] || ORDER.pending
@@ -134,7 +135,7 @@ const QUOTATION_TABS = {
   new: quotation => quotation.status === 'pending' || quotation.status === 'reviewed',
   sent: quotation => quotation.status === 'quoted' || quotation.status === 'quotedEdited',
   accepted: quotation => quotation.status === 'accepted',
-  declined: quotation => quotation.status === 'rejected'
+  declined: quotation => quotation.status === 'rejected' || quotation.status === 'expired'
 }
 
 export const matchesQuotationTab = (quotation, tab) => Boolean(QUOTATION_TABS[tab]?.(quotation))

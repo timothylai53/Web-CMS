@@ -356,6 +356,7 @@ export default {
     cancelledByText(order) {
       if (order.cancelledBy === 'customer') return 'You cancelled this order'
       if (order.cancelledBy === 'caterer') return `${this.catererName(order)} cancelled this order`
+      if (order.cancelledBy === 'system') return 'Cancelled automatically'
       return 'This order was cancelled'
     },
     openCancel(order) {
