@@ -313,6 +313,7 @@ Sign in as **superadmin@catering.com** / `superadmin123` to try it. The old link
 - [Quotation workflow](QUOTATION_WORKFLOW.md): one quote from request to review, with the rules at each step
 - [Kitchen inventory and logistics](KITCHEN_INVENTORY_SYSTEM.md): ingredients, equipment and pack lists
 - [Testing guide](TEST_GUIDE.md): the automated tests and a manual checklist
+- [API reference](API_REFERENCE.md): every endpoint, who may call it, and the limits
 
 ## Author
 
