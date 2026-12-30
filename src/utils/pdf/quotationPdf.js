@@ -46,7 +46,7 @@ const TERMS = [
 ]
 
 export function buildQuotationPdf({ jsPDF, autoTable }, data) {
-  const { quotation, caterer = {}, customer = {}, event = {}, packageName, guests, issuedText, validUntilText, requirements = [], message } = data
+  const { quotation, caterer = {}, customer = {}, event = {}, guests, issuedText, validUntilText, requirements = [], message } = data
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   const ref = quoteRef(quotation)
   const running = { title: 'Quotation', reference: ref }

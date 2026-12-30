@@ -682,38 +682,14 @@ export default {
       this.formErrorField = '';
       window.scrollTo({ top: 0 });
 
-      // STEP 1: Reset the manual edit flag immediately to prevent old logic from blocking
       this.isPriceManuallyEdited = false;
 
-      const pkg = quotation?.packageId || {};
-      const basePrice = Number(pkg.price || 0);
-      const guests = Number(quotation.numberOfGuests || 0);
-
-      // Correctly define packageName using pkg
-      const packageName = String(pkg.name || '').toLowerCase();
-
-      const isLumpSum = packageName.includes('lump sum') ||
-        packageName.includes('wedding premium') ||
-        packageName.includes('premium') ||
-        packageName.includes('wedding') ||
-        pkg.isLumpSumPackage === true;
-
-      // STEP 2: Explicitly calculate the reference without multiplication for Lump Sum
-      const initialRefPrice = isLumpSum ? basePrice : (basePrice * guests);
-
-      // STEP 3: Pass 0 as fallback to ensure breakdown uses its internal math only
-      const packageBreakdown = quotePricingBreakdown(quotation, 0);
-
-      // STEP 4: Force the baseQuoteAmount to the correct subtotal
-      const freshSubtotal = packageBreakdown.packageSubtotal;
+      // A sent quote opens at its price; a new request at the suggested package price
       this.baseQuoteAmount = Number(quotation?.quotedAmount || 0) > 0
         ? Number(quotation.quotedAmount)
-        : freshSubtotal;
-
-      // STEP 5: Set the form price to the NEW baseQuoteAmount
+        : quotePricingBreakdown(quotation, 0).packageSubtotal;
       this.quoteForm.price = this.baseQuoteAmount;
 
-      // ... rest of your form initialization ...
       this.quoteForm.validUntilDays = 7;
       this.quoteForm.additionalItems = [this.createEmptyAdditionalItem()];
 

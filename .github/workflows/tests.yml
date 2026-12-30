@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   frontend:
-    name: Frontend (Vitest + build)
+    name: Lint, Vitest and build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -20,6 +20,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Checks the Vue app and the API code (eslint.config.js)
+      - run: npm run lint
       - run: npm test
       - run: npm run build
 
