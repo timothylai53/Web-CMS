@@ -116,3 +116,25 @@ test('an order keeps its price breakdown for the receipt', async () => {
   assert.equal(order.deliveryFee, 50);
   assert.equal(order.totalAmount, 680);
 });
+
+test('an order with a payment on record cannot be deleted', async () => {
+  const transfer = await placeOrder();
+  assert.equal(transfer.paymentStatus, 'pending_verification');
+  const waiting = await call('DELETE', `/orders/${transfer._id}`, caterer.token);
+  assert.equal(waiting.status, 400);
+  assert.match(waiting.data.message, /payment on record/);
+
+  await call('PUT', `/orders/${transfer._id}/payment`, caterer.token, { paymentStatus: 'paid' });
+  await setStatus(transfer, 'cancelled');
+  assert.equal((await call('DELETE', `/orders/${transfer._id}`, caterer.token)).status, 400);
+  assert.equal((await call('GET', `/orders/${transfer._id}`, caterer.token)).status, 200, 'still there');
+});
+
+test('an unpaid order can still be deleted', async () => {
+  const order = await placeOrder();
+  await withDb(async () => {
+    const { default: Order } = await import('../models/Order.js');
+    await Order.updateOne({ _id: order._id }, { paymentStatus: 'pending' });
+  });
+  assert.equal((await call('DELETE', `/orders/${order._id}`, caterer.token)).status, 200);
+});

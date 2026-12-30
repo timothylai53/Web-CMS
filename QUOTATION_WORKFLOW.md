@@ -16,7 +16,9 @@ Customer requests ──► pending ──► (reviewed) ──► quoted / quot
 
 The customer picks dishes, drinks and desserts within the package's limits, sets the guest count
 (the estimated price updates as they go), and fills in the event: date, time, place, event type and
-any notes. Signed out, the form is kept in the browser while they sign in, then they come back to it.
+any notes. Caterer and package pages need an account: a signed-out visitor is sent to sign in or
+register and then brought back to the page they opened. (The home page and **Browse caterers** stay
+open to everyone.)
 
 `POST /api/quotations` (customers only). The server checks that:
 
@@ -99,6 +101,8 @@ stores the subtotal, service fee and delivery fee, so **My orders** and the paym
   `pending → confirmed → preparing → completed`; delivery is tracked separately.
 - Completed and cancelled orders are final: their status can't change again.
 - The customer can cancel an order themselves while it is still `pending`.
+- An order with a payment on record (a transfer to check, paid or refunded) can't be deleted, only
+  cancelled, so the money trail stays.
 - **Pack list** starts a draft pack list in **Logistics** with the event filled in (one per order).
 
 ## Notifications

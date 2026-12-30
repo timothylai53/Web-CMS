@@ -87,8 +87,9 @@ export const routes = [
     children: [
       { path: '', name: 'Landing', component: LandingPage, meta: { requiresAuth: false } },
       { path: 'caterers', name: 'CatererList', component: CatererListPage, meta: { requiresAuth: false } },
-      { path: 'caterers/:id', name: 'CatererProfile', component: CatererProfilePage, meta: { requiresAuth: false } },
-      { path: 'packages/:id', name: 'PackagePage', component: PackagePage, meta: { requiresAuth: false } },
+      // Browsing is open; a caterer's own page and its packages need an account (sign in, then come back)
+      { path: 'caterers/:id', name: 'CatererProfile', component: CatererProfilePage, meta: { requiresAuth: true } },
+      { path: 'packages/:id', name: 'PackagePage', component: PackagePage, meta: { requiresAuth: true } },
       { path: 'quotations', name: 'Quotations', component: Quotations, meta: customerOnly },
       { path: 'orders', name: 'Orders', component: Orders, meta: customerOnly },
       { path: 'payment', name: 'Payment', component: Payment, meta: customerOnly },

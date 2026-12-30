@@ -60,3 +60,23 @@ test('caterer bank details need sign-in', async () => {
   const signedIn = await call('GET', `/provider/public/${visible.id}`, customer);
   assert.equal(signedIn.status, 200);
 });
+
+test('a big-group price must be lower than the normal price per guest', async () => {
+  const discount = { discountEnabled: true, discountMinPax: 80 };
+  const higher = await call('POST', '/menu/packages', visible.token, { name: 'Pricey groups', price: 30, minPax: 20, maxPax: 200, ...discount, discountedPrice: 35 });
+  assert.equal(higher.status, 400);
+  assert.match(higher.data.message, /lower than the normal price/);
+
+  const edit = await call('PUT', `/menu/packages/${visiblePkg._id}`, visible.token, { ...discount, discountedPrice: 30 });
+  assert.equal(edit.status, 400, 'same as the normal price is no discount');
+
+  const lower = await call('PUT', `/menu/packages/${visiblePkg._id}`, visible.token, { ...discount, discountedPrice: 26 });
+  assert.equal(lower.status, 200, lower.data?.message);
+});
+
+test('a lump-sum package can charge extra guests less than the package price', async () => {
+  const r = await call('POST', '/menu/packages', visible.token, {
+    name: 'Lump extras', price: 1800, minPax: 100, maxPax: 150, isLumpSumPackage: true, discountEnabled: true, discountMinPax: 101, discountedPrice: 15
+  });
+  assert.equal(r.status, 201, r.data?.message);
+});

@@ -153,6 +153,11 @@ packageSchema.pre('validate', function(next) {
   if (this.discountEnabled && this.discountedPrice != null && this.discountedPrice < 0) {
     this.invalidate('discountedPrice', 'Discounted price cannot be negative');
   }
+  // On a per-guest package it's a big-group discount; on a lump sum it's the rate for extra guests
+  if (this.discountEnabled && !this.isLumpSumPackage && this.discountedPrice != null
+    && Number(this.discountedPrice) >= Number(this.price)) {
+    this.invalidate('discountedPrice', 'The big-group price must be lower than the normal price per guest');
+  }
   next();
 });
 

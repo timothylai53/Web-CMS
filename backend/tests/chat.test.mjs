@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { API, call, login, ACCOUNTS, createProvider, cleanupTestData, withDb } from './helpers.mjs';
+import { API, call, login, ACCOUNTS, createProvider, createCustomer, cleanupTestData, withDb } from './helpers.mjs';
 
 after(cleanupTestData);
 
@@ -56,4 +56,48 @@ test('package and dish photos are saved as images whatever the file is called', 
   assert.match(pkg.data.imagePath, /\.png$/);
   const dish = await upload('/menu/foods/upload-image', caterer.token, 'image', photo);
   assert.match(dish.data.imagePath, /\.png$/);
+});
+
+const send = (token, receiverId, message = 'Hello') => call('POST', '/chat/send', token, { receiverId, message });
+
+test('customers cannot message other customers, nor caterers other caterers', async () => {
+  const other = await createCustomer();
+  const r = await send(customer, other.id);
+  assert.equal(r.status, 403);
+  assert.match(r.data.message, /customers and caterers/);
+
+  const rival = await createProvider(admin);
+  assert.equal((await send(caterer.token, rival.id)).status, 403);
+});
+
+test('customers can message a live caterer, but not one waiting for approval', async () => {
+  const fresh = await createProvider(admin);
+  assert.equal((await send(customer, fresh.id)).status, 201);
+
+  const pending = await createProvider(admin, { approve: false });
+  assert.equal((await send(customer, pending.id)).status, 403);
+});
+
+test('a caterer can message a customer only once they have been in touch', async () => {
+  const shop = await createProvider(admin);
+  const stranger = await createCustomer();
+  const cold = await send(shop.token, stranger.id);
+  assert.equal(cold.status, 403);
+  assert.match(cold.data.message, /quote, order or message/);
+
+  assert.equal((await send(stranger.token, shop.id, 'Do you cater weddings?')).status, 201);
+  assert.equal((await send(shop.token, stranger.id, 'Yes we do')).status, 201);
+});
+
+test('a file follows the same rules as a text message', async () => {
+  const other = await createCustomer();
+  const r = await upload('/chat/send-file', customer, 'file', { name: 'note.txt', type: 'text/plain', content: 'hi' }, { receiverId: other.id });
+  assert.equal(r.status, 403);
+});
+
+test('the super admin can message anyone, and be replied to', async () => {
+  const someone = await createCustomer();
+  const adminId = (await call('GET', '/users/profile', admin)).data._id;
+  assert.equal((await send(admin, someone.id)).status, 201);
+  assert.equal((await send(someone.token, adminId)).status, 201);
 });

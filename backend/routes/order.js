@@ -380,11 +380,17 @@ router.put('/:id/payment', authenticate, isAdmin, providerFieldUpdate('paymentSt
 // Update delivery status (owning provider only)
 router.put('/:id/delivery', authenticate, isAdmin, providerFieldUpdate('deliveryStatus'));
 
-// Delete order (owning provider only)
+// Delete order (owning provider only). Orders with a payment on record (a transfer to check,
+// paid or refunded) are kept, so the money trail never disappears.
 router.delete('/:id', authenticate, isAdmin, async (req, res) => {
   try {
     const order = await findProviderOrder(req, res);
     if (!order) return;
+    if (order.paymentStatus !== 'pending') {
+      return res.status(400).json({
+        message: "This order has a payment on record, so it can't be deleted. Cancel it instead if the event is off."
+      });
+    }
 
     await order.deleteOne();
     res.json({ message: 'Order deleted' });

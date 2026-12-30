@@ -20,4 +20,15 @@ describe('routes', () => {
       'AdminDashboard', 'AdminApplications', 'AdminSignIns'
     ]))
   })
+
+  it('asks visitors to sign in before opening a caterer or a package', () => {
+    const byName = Object.fromEntries(records(routes).filter(record => record.name).map(record => [record.name, record]))
+    for (const name of ['CatererProfile', 'PackagePage']) {
+      expect(byName[name].meta.requiresAuth, name).toBe(true)
+      expect(byName[name].meta.role, `${name} is open to any signed-in account`).toBeUndefined()
+    }
+    for (const name of ['Landing', 'CatererList']) {
+      expect(byName[name].meta.requiresAuth, `${name} stays public`).toBe(false)
+    }
+  })
 })

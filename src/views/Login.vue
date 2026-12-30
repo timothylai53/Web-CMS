@@ -11,6 +11,7 @@
 <template>
   <AuthShell title="Welcome back" subtitle="Sign in to request quotes, track orders and chat with caterers.">
     <form class="auth-form" novalidate @submit.prevent="login">
+      <p v-if="reason" class="cf-alert cf-alert--info" role="status">{{ reason }}</p>
       <p v-if="error" class="cf-alert cf-alert--error" role="alert">{{ error }}</p>
 
       <UiInput
@@ -46,7 +47,7 @@
 
 <script>
 import { useAuthStore } from '@/stores/auth'
-import { safeRedirect } from '@/utils/redirect.js'
+import { safeRedirect, signInReason } from '@/utils/redirect.js'
 import AuthShell from '@/components/storefront/AuthShell.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiInput from '@/components/ui/UiInput.vue'
@@ -67,6 +68,9 @@ export default {
     },
     registerLink() {
       return this.redirect ? { path: '/register', query: { redirect: this.redirect } } : '/register'
+    },
+    reason() {
+      return signInReason(this.redirect)
     }
   },
   methods: {
