@@ -329,6 +329,7 @@ import { useAuthStore } from '@/stores/auth'
 import { quotationAPI } from '@/services/api'
 import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
+import { buildQuotationPdf } from '@/utils/pdf/quotationPdf.js'
 import { useToastStore } from '@/stores/toast'
 import { useProviderWorkStore } from '@/stores/providerWork'
 import { customerChatLink, matchesQuotationTab, providerQuotationStatus, quoteMessageForEditing } from '@/utils/providerWork.js'
@@ -1114,301 +1115,30 @@ isNewQuotation(createdAt, status) {
       }
     },
     async generateQuotationPdf(quotation, validUntilText) {
-      const doc = new jsPDF({ unit: 'mm', format: 'a4' })
-      const pageWidth = doc.internal.pageSize.getWidth()
-      const pageHeight = doc.internal.pageSize.getHeight()
-      const margin = 14
-      const contentWidth = pageWidth - (margin * 2)
-      let y = 0
-
       const provider = this.authStore?.user || {}
-      const providerName = provider.businessName || provider.fullName || 'Catering Provider'
-      const providerPhone = provider.phone || '-'
-      const providerEmail = provider.email || '-'
-      const providerAddress = provider.address || '-'
-      const quoteCode = (quotation?.quotationNumber || quotation?._id || '-').toString().slice(-8).toUpperCase()
-      const todayText = new Date().toLocaleDateString('en-MY', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric'
-      })
-      const guestsCount = Math.max(0, Number(quotation?.numberOfGuests) || 0)
       const quotedTotal = Math.max(0, Number(this.quoteForm.price) || 0)
       const additionalItems = this.getNormalizedAdditionalItems()
       const additionalTotal = additionalItems.reduce((sum, item) => sum + item.total, 0)
-      const basePackageTotal = Math.max(0, quotedTotal - additionalTotal)
-      const packageBreakdown = this.getPackagePricingBreakdown(quotation, basePackageTotal)
-      const basePerPax = guestsCount > 0 ? (packageBreakdown.discountedPackageSubtotal / guestsCount) : packageBreakdown.discountedPackageSubtotal
-
-      const formatCurrency = (value) => `RM ${Number(value || 0).toFixed(2)}`
-
-      const drawHeader = (firstPage = false) => {
-        doc.setFillColor(30, 58, 138)
-        doc.rect(0, 0, pageWidth, 28, 'F')
-
-        doc.setTextColor(255, 255, 255)
-        doc.setFont('helvetica', 'bold')
-        doc.setFontSize(14)
-        doc.text(providerName, margin, 11)
-
-        doc.setFont('helvetica', 'normal')
-        doc.setFontSize(9)
-        const contactLine = `${providerPhone}  |  ${providerEmail}`
-        const providerAddressLine = String(providerAddress || '-').replace(/\r?\n/g, ', ')
-        doc.text(doc.splitTextToSize(contactLine, contentWidth * 0.52), margin, 17)
-        doc.text(doc.splitTextToSize(providerAddressLine, contentWidth * 0.52), margin, 22)
-
-        doc.setFont('helvetica', 'bold')
-        doc.setFontSize(19)
-        doc.text('QUOTATION', pageWidth - margin, 12, { align: 'right' })
-
-        doc.setFont('helvetica', 'normal')
-        doc.setFontSize(9)
-        const subtitle = firstPage ? `Ref: ${quoteCode}` : `Quote Ref: ${quoteCode}`
-        doc.text(subtitle, pageWidth - margin, 18, { align: 'right' })
-
-        doc.setTextColor(0, 0, 0)
-        return 34
-      }
-
-      const drawSectionTitle = (title, topY) => {
-        doc.setFillColor(241, 245, 249)
-        doc.rect(margin, topY, contentWidth, 7, 'F')
-        doc.setDrawColor(203, 213, 225)
-        doc.rect(margin, topY, contentWidth, 7)
-        doc.setFont('helvetica', 'bold')
-        doc.setFontSize(10)
-        doc.text(title, margin + 3, topY + 4.8)
-      }
-
-      const ensureSpace = (requiredHeight) => {
-        if (y + requiredHeight > pageHeight - 16) {
-          doc.addPage()
-          y = drawHeader(false)
-        }
-      }
-
-      const renderParagraphBlock = (title, text, minHeight = 24) => {
-        const blockText = String(text || '-').trim() || '-'
-        ensureSpace(minHeight + 12)
-        drawSectionTitle(title, y)
-        y += 9
-
-        doc.setFont('helvetica', 'normal')
-        doc.setFontSize(9.5)
-        const wrapped = doc.splitTextToSize(blockText, contentWidth - 6)
-        const textHeight = Math.max(minHeight, wrapped.length * 4.8)
-
-        doc.setDrawColor(203, 213, 225)
-        doc.rect(margin, y - 2, contentWidth, textHeight + 4)
-        doc.text(wrapped, margin + 3, y + 2)
-        y += textHeight + 6
-      }
-
-      y = drawHeader(true)
-
-      autoTable(doc, {
-        startY: y,
-        theme: 'grid',
-        margin: { left: margin, right: margin },
-        head: [['Quotation Info', 'Details']],
-        body: [
-          ['Quotation Ref', quoteCode],
-          ['Issue Date', todayText],
-          ['Valid Until', validUntilText],
-          ['Event Date', this.formatDate(quotation?.eventDate)],
-          ['Guests', guestsCount > 0 ? `${guestsCount} Pax` : '-'],
-          ['Package', this.getPackageName(quotation)]
-        ],
-        headStyles: { fillColor: [30, 58, 138], textColor: 255, fontStyle: 'bold', fontSize: 9.5 },
-        bodyStyles: { fontSize: 9, cellPadding: 2.6 },
-        columnStyles: {
-          0: { cellWidth: 45, fontStyle: 'bold' },
-          1: { cellWidth: contentWidth - 45 }
-        }
-      })
-      y = (doc.lastAutoTable?.finalY || y) + 6
-
-      const providerBlock = [
-        providerName,
-        `Phone: ${providerPhone}`,
-        `Email: ${providerEmail}`,
-        `Address: ${String(providerAddress || '-').replace(/\r?\n/g, ', ')}`
-      ].join('\n')
-
-      const customerBlock = [
-        `${quotation?.customerName || '-'}`,
-        `Email: ${this.getCustomerEmail(quotation)}`,
-        `Phone: ${this.getCustomerPhone(quotation)}`,
-        `Location: ${this.getEventLocation(quotation)}`,
-        `Event Time: ${quotation?.eventTime || 'Not specified'}`
-      ].join('\n')
-
-      autoTable(doc, {
-        startY: y,
-        theme: 'grid',
-        margin: { left: margin, right: margin },
-        head: [['Provider Details', 'Customer & Event Details']],
-        body: [[providerBlock, customerBlock]],
-        headStyles: { fillColor: [51, 65, 85], textColor: 255, fontStyle: 'bold', fontSize: 9.5 },
-        bodyStyles: { fontSize: 9, cellPadding: 3, valign: 'top', lineColor: [203, 213, 225] },
-        columnStyles: {
-          0: { cellWidth: contentWidth / 2 },
-          1: { cellWidth: contentWidth / 2 }
-        }
-      })
-      y = (doc.lastAutoTable?.finalY || y) + 6
-
-      const requirementsGroups = this.getCategorizedRequirements(quotation)
-      const requirementsRows = requirementsGroups.length
-        ? requirementsGroups.map((group) => {
-          const items = Array.isArray(group?.items) ? group.items : []
-          const details = items.length
-            ? items.map((item, index) => `${index + 1}. ${item}`).join('\n')
-            : '-'
-          return [group.name, details]
-        })
-        : [['General', 'No special requirements submitted.']]
-
-      autoTable(doc, {
-        startY: y,
-        theme: 'grid',
-        margin: { left: margin, right: margin },
-        head: [['Customer Requirements', 'Details']],
-        body: requirementsRows,
-        headStyles: { fillColor: [51, 65, 85], textColor: 255, fontStyle: 'bold', fontSize: 9.5 },
-        bodyStyles: { fontSize: 8.8, cellPadding: 2.4, valign: 'top' },
-        columnStyles: {
-          0: { cellWidth: 48, fontStyle: 'bold' },
-          1: { cellWidth: contentWidth - 48 }
-        }
-      })
-      y = (doc.lastAutoTable?.finalY || y) + 6
-
-      const itemRows = [
-        [
-          `Catering Package - ${this.getPackageName(quotation)}`,
-          formatCurrency(basePerPax),
-          guestsCount > 0 ? String(guestsCount) : '-',
-          formatCurrency(packageBreakdown.discountedPackageSubtotal)
-        ]
-      ]
-
-      if (packageBreakdown.waiterServiceSubtotal > 0) {
-        itemRows.push([
-          'Waiter Service',
-          formatCurrency(packageBreakdown.waiterServiceSubtotal / packageBreakdown.waiterQuantityUsed),
-          String(packageBreakdown.waiterQuantityUsed),
-          formatCurrency(packageBreakdown.waiterServiceSubtotal)
-        ])
-      }
-
-      if (packageBreakdown.venueServiceSubtotal > 0) {
-        itemRows.push([
-          'Venue Service',
-          formatCurrency(packageBreakdown.venueServiceSubtotal),
-          '1',
-          formatCurrency(packageBreakdown.venueServiceSubtotal)
-        ])
-      }
-
-      additionalItems.forEach((item) => {
-        const qty = Math.max(1, Number(item.quantity) || 1)
-        const unitPrice = item.total / qty
-        itemRows.push([
-          item.name,
-          formatCurrency(unitPrice),
-          String(qty),
-          formatCurrency(item.total)
-        ])
-      })
-
-      autoTable(doc, {
-        startY: y,
-        theme: 'grid',
-        margin: { left: margin, right: margin },
-        head: [['Description', 'Unit Price', 'Qty', 'Amount']],
-        body: itemRows,
-        headStyles: { fillColor: [30, 58, 138], textColor: 255, fontStyle: 'bold', fontSize: 9.5 },
-        bodyStyles: { fontSize: 8.9, cellPadding: 2.4, valign: 'top' },
-        columnStyles: {
-          0: { cellWidth: contentWidth * 0.52 },
-          1: { cellWidth: contentWidth * 0.16, halign: 'right' },
-          2: { cellWidth: contentWidth * 0.12, halign: 'center' },
-          3: { cellWidth: contentWidth * 0.20, halign: 'right', fontStyle: 'bold' }
-        }
-      })
-      y = (doc.lastAutoTable?.finalY || y) + 6
-
-      autoTable(doc, {
-        startY: y,
-        theme: 'grid',
-        margin: { left: margin + (contentWidth * 0.42), right: margin },
-        body: [
-          ['Original Package Price', formatCurrency(packageBreakdown.originalPackageSubtotal)],
-          ['Discounted Package Price', formatCurrency(packageBreakdown.discountedPackageSubtotal)],
-          ['Waiter Service', formatCurrency(packageBreakdown.waiterServiceSubtotal)],
-          ['Venue Service', formatCurrency(packageBreakdown.venueServiceSubtotal)],
-          ['Package Subtotal (After Discount)', formatCurrency(packageBreakdown.packageSubtotal)],
-          ['Additional Items', formatCurrency(additionalTotal)],
-          ['Total Quoted Amount', formatCurrency(quotedTotal)],
-          ['Valid Until', validUntilText]
-        ],
-        bodyStyles: { fontSize: 9.1, cellPadding: 2.4 },
-        columnStyles: {
-          0: { cellWidth: contentWidth * 0.34, fontStyle: 'bold' },
-          1: { cellWidth: contentWidth * 0.24, halign: 'right' }
+      return buildQuotationPdf({ jsPDF, autoTable }, {
+        quotation,
+        caterer: {
+          name: provider.businessName || provider.fullName || 'Catering Provider',
+          phone: provider.phone,
+          email: provider.email,
+          address: provider.address && String(provider.address).replace(/\r?\n/g, ', ')
         },
-        didParseCell: (data) => {
-          if (data.row.index === 6) {
-            data.cell.styles.fontStyle = 'bold'
-            data.cell.styles.fillColor = [239, 246, 255]
-          }
-        }
-      })
-      y = (doc.lastAutoTable?.finalY || y) + 6
-
-      renderParagraphBlock('Message to Customer', this.quoteForm.message, 24)
-
-      if (this.quoteForm.notes) {
-        renderParagraphBlock('Internal Notes', this.quoteForm.notes, 16)
-      }
-
-      ensureSpace(22)
-      drawSectionTitle('Terms & Notes', y)
-      y += 9
-      doc.setDrawColor(203, 213, 225)
-      doc.rect(margin, y - 2, contentWidth, 18)
-      doc.setFont('helvetica', 'normal')
-      doc.setFontSize(9)
-      const terms = [
-        '1. This quotation remains valid until the stated validity date.',
-        '2. Final booking is confirmed upon customer acceptance and payment terms.',
-        '3. Additional changes requested after acceptance may affect final pricing.'
-      ]
-      doc.text(terms, margin + 3, y + 2.5)
-
-      const footerY = pageHeight - 10
-      doc.setFont('helvetica', 'italic')
-      doc.setFontSize(8.5)
-      doc.setTextColor(71, 85, 105)
-      doc.text('Generated by Catering Management System', margin, footerY)
-      doc.text(`Page 1 of ${doc.getNumberOfPages()}`, pageWidth - margin, footerY, { align: 'right' })
-      doc.setTextColor(0, 0, 0)
-
-      const totalPages = doc.getNumberOfPages()
-      for (let page = 1; page <= totalPages; page++) {
-        doc.setPage(page)
-        const pageFooterY = pageHeight - 10
-        doc.setFont('helvetica', 'italic')
-        doc.setFontSize(8.5)
-        doc.setTextColor(71, 85, 105)
-        doc.text('Generated by Catering Management System', margin, pageFooterY)
-        doc.text(`Page ${page} of ${totalPages}`, pageWidth - margin, pageFooterY, { align: 'right' })
-      }
-      doc.setTextColor(0, 0, 0)
-
-      return doc.output('blob')
+        customer: { name: quotation?.customerName, email: this.getCustomerEmail(quotation), phone: this.getCustomerPhone(quotation) },
+        event: { date: this.formatDate(quotation?.eventDate), time: quotation?.eventTime, location: this.getEventLocation(quotation) },
+        packageName: this.getPackageName(quotation),
+        guests: Math.max(0, Number(quotation?.numberOfGuests) || 0),
+        breakdown: this.getPackagePricingBreakdown(quotation, Math.max(0, quotedTotal - additionalTotal)),
+        additionalItems,
+        quotedTotal,
+        issuedText: formatDate(new Date()),
+        validUntilText,
+        requirements: this.getCategorizedRequirements(quotation),
+        message: this.quoteForm.message
+      }).output('blob')
     },
     async sendQuotation() {
       if (this.sending) return
