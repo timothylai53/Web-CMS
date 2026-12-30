@@ -204,3 +204,21 @@ test('chat messages and request bodies have sensible size limits', async () => {
   const branding = await call('PUT', '/provider/profile/branding', caterer.token, { aboutUs: 'Fresh food.', logo: `data:image/png;base64,${huge}` });
   assert.notEqual(branding.status, 413);
 });
+
+test('no reply ever carries a password hash or reset token', async () => {
+  const secret = /"(password|resetPasswordTokenHash|resetPasswordExpiresAt)"\s*:/;
+  const reads = [
+    [admin, ['/admin/providers/pending', '/admin/providers/approved', '/admin/providers', '/admin/customers', '/admin/users',
+      `/admin/users/${caterer.id}`, `/admin/users/${customer.id}`, '/admin/caterers', '/admin/logs', '/admin/activity', '/users']],
+    [caterer.token, ['/provider/profile', '/orders', '/quotations', `/orders/${order._id}`, '/chat/conversations', `/chat/messages/${customer.id}`]],
+    [customer.token, ['/users/profile', '/orders/my-orders', '/quotations/my-quotations', `/provider/public/${caterer.id}`, `/payment/${caterer.id}`]],
+    [null, ['/caterers', `/caterers/${caterer.id}`, '/auth/providers', '/menu/packages', `/menu/packages/${pkg._id}`]]
+  ];
+  for (const [token, paths] of reads) {
+    for (const path of paths) {
+      const r = await call('GET', path, token);
+      assert.equal(r.status, 200, `${path}: ${r.data?.message}`);
+      assert.doesNotMatch(JSON.stringify(r.data), secret, path);
+    }
+  }
+});
