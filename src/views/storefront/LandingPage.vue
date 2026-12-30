@@ -24,8 +24,6 @@
           </ul>
         </div>
         <div class="hero__visual" aria-hidden="true">
-          <span class="hero__blob hero__blob--green"></span>
-          <span class="hero__blob hero__blob--amber"></span>
           <div class="hero__photo">
             <img :src="heroImage" alt="" width="560" height="640" />
           </div>
@@ -430,35 +428,6 @@ export default {
   to { transform: scale(1.12) translate(-2%, -2%); }
 }
 
-/* Soft colour behind the photo */
-.hero__blob {
-  position: absolute;
-  z-index: 0;
-  width: 260px;
-  height: 260px;
-  border-radius: 50%;
-  filter: blur(48px);
-  opacity: 0.55;
-  animation: blob-float 12s ease-in-out infinite alternate;
-}
-
-.hero__blob--green {
-  top: -40px;
-  right: -60px;
-  background: #86efac;
-}
-
-.hero__blob--amber {
-  bottom: -50px;
-  left: -70px;
-  background: #fcd34d;
-  animation-delay: -6s;
-}
-
-@keyframes blob-float {
-  from { transform: translate(0, 0) scale(1); }
-  to { transform: translate(-30px, 24px) scale(1.15); }
-}
 
 .hero__float {
   position: absolute;
@@ -729,47 +698,16 @@ export default {
 
 @media (prefers-reduced-motion: reduce) {
   .hero__photo img,
-  .hero__blob,
   .hero__float--top,
   .hero__float--bottom,
-  .ticker__track,
   .join::before {
     animation: none;
   }
 
-  /* Standing still: every event type on show, centred, nothing cut off at the edges */
-  .ticker {
-    -webkit-mask-image: none;
-    mask-image: none;
-  }
-
+  /* The event-type strip keeps scrolling even with reduced motion (owner's choice);
+     it is slow, pauses on hover, and outweighs the site-wide reduced-motion rule */
   .ticker__track {
-    width: auto;
-    justify-content: center;
-  }
-
-  .ticker__list {
-    flex: 1 1 100%;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 10px;
-    padding: 0 16px;
-  }
-
-  .ticker__list li {
-    padding: 6px 14px;
-    border-radius: 999px;
-    background: var(--cf-green-50);
-    color: var(--cf-green-700);
-    font-size: var(--cf-text-sm);
-  }
-
-  .ticker__list li::after {
-    display: none;
-  }
-
-  .ticker__list[aria-hidden='true'] {
-    display: none;
+    animation-duration: 45s !important;
   }
 }
 
