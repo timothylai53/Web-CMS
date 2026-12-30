@@ -737,9 +737,35 @@ export default {
     animation: none;
   }
 
+  /* Standing still: every event type on show, centred, nothing cut off at the edges */
+  .ticker {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
   .ticker__track {
-    flex-wrap: wrap;
     width: auto;
+    justify-content: center;
+  }
+
+  .ticker__list {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    padding: 0 16px;
+  }
+
+  .ticker__list li {
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: var(--cf-green-50);
+    color: var(--cf-green-700);
+    font-size: var(--cf-text-sm);
+  }
+
+  .ticker__list li::after {
+    display: none;
   }
 
   .ticker__list[aria-hidden='true'] {
