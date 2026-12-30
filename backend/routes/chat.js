@@ -21,6 +21,7 @@ router.param('userId', validateObjectId);
 
 // Both ways of sending share one count
 const chatLimit = limit('chatMessages');
+const MAX_MESSAGE_LENGTH = 5000;
 
 // Configure multer for chat file uploads
 const uploadsDir = path.join(__dirname, '..', 'uploads', 'chat');
@@ -138,6 +139,9 @@ router.post('/send', authenticate, chatLimit, async (req, res) => {
     }
     if (String(receiverId) === String(senderId)) {
       return res.status(400).json({ message: 'You cannot send a message to yourself' });
+    }
+    if (message.trim().length > MAX_MESSAGE_LENGTH) {
+      return res.status(400).json({ message: `Messages can be up to ${MAX_MESSAGE_LENGTH} characters. Split it into a few messages.` });
     }
 
     const receiver = await User.findById(receiverId).select('role approvalStatus isActive');

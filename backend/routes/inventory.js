@@ -28,11 +28,10 @@ router.get('/items', async (req, res) => {
     if (itemType) query.itemType = itemType;
     if (category) query.category = category;
     if (status) query.status = status;
-    if (search) {
-      query.$or = [
-        { itemName: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } }
-      ];
+    if (typeof search === 'string' && search.trim()) {
+      // Matched as typed: symbols like ( or .* are not patterns
+      const typed = new RegExp(search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      query.$or = [{ itemName: typed }, { description: typed }];
     }
     
     const items = await InventoryItem.find(query)

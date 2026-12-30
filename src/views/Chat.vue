@@ -197,6 +197,7 @@
                 @keyup.enter="sendMessage" 
                 placeholder="Type a message..." 
                 aria-label="Message"
+                maxlength="5000"
                 class="message-input"
                 :disabled="sending"
               />
