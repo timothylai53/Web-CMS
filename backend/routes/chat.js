@@ -1,4 +1,5 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import multer from 'multer';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -64,48 +65,37 @@ router.get('/conversations', authenticate, async (req, res) => {
   try {
     const userId = req.user.userId;
 
-    const sentMessages = await Message.distinct('receiver', { sender: userId });
-    const receivedMessages = await Message.distinct('sender', { receiver: userId });
-    const contactIds = [...new Set([...sentMessages.map(String), ...receivedMessages.map(String)])];
+    const me = new mongoose.Types.ObjectId(userId);
 
-    const conversations = [];
+    // One pass over this user's messages: per contact, the newest message and how many of theirs
+    // are unread. Then one lookup for the contacts themselves.
+    const rows = await Message.aggregate([
+      { $match: { $or: [{ sender: me }, { receiver: me }] } },
+      { $sort: { createdAt: -1 } },
+      { $group: {
+        _id: { $cond: [{ $eq: ['$sender', me] }, '$receiver', '$sender'] },
+        last: { $first: '$$ROOT' },
+        unreadCount: { $sum: { $cond: [{ $and: [{ $eq: ['$receiver', me] }, { $eq: ['$read', false] }] }, 1, 0] } }
+      } },
+      { $sort: { 'last.createdAt': -1 } }
+    ]);
+    const contacts = await User.find({ _id: { $in: rows.map(row => row._id) } })
+      .select('username fullName businessName role email');
+    const byId = new Map(contacts.map(contact => [String(contact._id), contact]));
 
-    for (const contactId of contactIds) {
-      const contact = await User.findById(contactId)
-        .select('username fullName businessName role email');
-      if (!contact) continue;
-
-      const lastMessage = await Message.findOne({
-        $or: [
-          { sender: userId, receiver: contactId },
-          { sender: contactId, receiver: userId }
-        ]
-      }).sort({ createdAt: -1 });
-
-      const unreadCount = await Message.countDocuments({
-        sender: contactId,
-        receiver: userId,
-        read: false
-      });
-
-      conversations.push({
-        user: contact,
-        lastMessage: lastMessage ? {
-          message: lastMessage.message,
-          messageType: lastMessage.messageType || 'text',
-          fileName: lastMessage.fileName,
-          createdAt: lastMessage.createdAt,
-          sender: lastMessage.sender
-        } : null,
+    const conversations = rows
+      .filter(row => byId.has(String(row._id)))
+      .map(({ _id, last, unreadCount }) => ({
+        user: byId.get(String(_id)),
+        lastMessage: {
+          message: last.message,
+          messageType: last.messageType || 'text',
+          fileName: last.fileName,
+          createdAt: last.createdAt,
+          sender: last.sender
+        },
         unreadCount
-      });
-    }
-
-    conversations.sort((a, b) => {
-      const timeA = a.lastMessage?.createdAt || 0;
-      const timeB = b.lastMessage?.createdAt || 0;
-      return new Date(timeB) - new Date(timeA);
-    });
+      }));
 
     res.json(conversations);
   } catch (error) {

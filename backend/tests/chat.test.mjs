@@ -93,3 +93,25 @@ test('the super admin can message anyone, and be replied to', async () => {
   assert.equal((await send(admin, someone.id)).status, 201);
   assert.equal((await send(someone.token, adminId)).status, 201);
 });
+
+test('the conversation list shows each contact once, newest first, with the last message and unread count', async () => {
+  const me = await createCustomer({ fullName: 'Lists Customer' });
+  const first = await createProvider(admin, { businessName: 'First Chat Kitchen' });
+  const second = await createProvider(admin, { businessName: 'Second Chat Kitchen' });
+  const send = (token, receiverId, message) => call('POST', '/chat/send', token, { receiverId, message });
+
+  await send(me.token, first.id, 'Hello first');
+  await send(first.token, me.id, 'Hi! How many guests?');
+  await send(first.token, me.id, 'And which date?');
+  await send(me.token, second.id, 'Hello second');
+
+  const list = (await call('GET', '/chat/conversations', me.token)).data;
+  assert.deepEqual(list.map(c => c.user.businessName), ['Second Chat Kitchen', 'First Chat Kitchen']);
+  assert.equal(list[0].lastMessage.message, 'Hello second');
+  assert.equal(list[0].unreadCount, 0);
+  assert.equal(list[1].lastMessage.message, 'And which date?');
+  assert.equal(list[1].lastMessage.messageType, 'text');
+  assert.equal(String(list[1].lastMessage.sender), first.id);
+  assert.equal(list[1].unreadCount, 2);
+  for (const key of ['password', 'bankAccount']) assert.ok(!(key in list[1].user), `leaked ${key}`);
+});

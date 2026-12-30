@@ -52,7 +52,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="order in visibleOrders" :key="order._id">
+          <tr v-for="order in pagedItems" :key="order._id">
             <td data-label="Order">
               <div>
                 <p class="pp-strong pp-nowrap">{{ orderNo(order) }}</p>
@@ -139,6 +139,9 @@
           </tr>
         </tbody>
       </table>
+    </div>
+    <div v-if="moreLabel" class="cf-more">
+      <UiButton variant="secondary" @click="shown += pageSize">{{ moreLabel }}</UiButton>
     </div>
 
     <UiModal :open="Boolean(selected)" :title="selected ? `Order ${orderNo(selected)}` : ''" width="720px" @close="selectedId = ''">
@@ -375,6 +378,7 @@ import { completionBlocker, customerChatLink, matchesOrderTab, nextOrderStep, pr
 import { paymentStatus } from '@/utils/statusLabels.js'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import { firstPage, showMoreLabel } from '@/utils/paging.js'
 import UiEmptyState from '@/components/ui/UiEmptyState.vue'
 import UiIcon from '@/components/ui/UiIcon.vue'
 import UiModal from '@/components/ui/UiModal.vue'
@@ -412,6 +416,8 @@ export default {
   },
   data() {
     return {
+      pageSize: 25,
+      shown: 25,
       search: '',
       selectedId: '',
       // orderId -> 'status' | 'payment' | 'delivery' | 'refund' | 'decline' while a request for that order runs
@@ -439,6 +445,16 @@ export default {
     }
   },
   computed: {
+    pagedItems() {
+      return firstPage(this.visibleOrders, this.shown)
+    },
+    moreLabel() {
+      return showMoreLabel(this.visibleOrders.length, this.shown, this.pageSize)
+    },
+    // A new tab or search starts again from the first page
+    pageKey() {
+      return `${this.tab}|${this.search}`
+    },
     tab: {
       get() {
         const requested = this.$route.query.tab
@@ -479,6 +495,9 @@ export default {
     }
   },
   watch: {
+    pageKey() {
+      this.shown = this.pageSize
+    },
     // Once orders are in, pin the chosen tab in the address so it doesn't jump after an action.
     'work.loaded': {
       immediate: true,
