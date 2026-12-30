@@ -51,7 +51,9 @@ is set up; otherwise the email is skipped and logged).
 the dashboard's to-do list and as a sidebar badge.
 
 The caterer opens a request on a full-page editor, sets the price and a message, and the quote PDF
-preview updates as they type. The PDF lists the package, waiters, venue and extra items; if the
+preview updates as they type. The suggested price uses the same rules as the estimate the customer
+saw on the package page (`src/utils/pricing.js`), including extra guests on fixed-price sets, and
+adds waiters or the venue only if the customer asked for them. The PDF lists the package, waiters, venue and extra items; if the
 price the caterer typed differs from those lines, the difference shows as a **Price adjustment** so
 the lines always add up to the total. The caterer's internal notes are never printed on it. Sending it:
 

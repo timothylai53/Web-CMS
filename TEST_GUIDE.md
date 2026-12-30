@@ -15,7 +15,7 @@ Unit tests for the logic behind the pages, in `src/**/__tests__/`:
 
 | Area | Test files |
 |---|---|
-| Prices and checkout | `pricing`, `checkout`, `quoteRequest`, `quoteDraft`, `receipt` |
+| Prices and checkout | `pricing`, `checkout`, `quoteRequest`, `quoteDraft`, `receipt`, `quotePricing` (the caterer's suggested price matches the customer's estimate; reading the customer's requests) |
 | PDFs | `pdfDocuments` (receipt, quotation and sales report: quote number, ringgit amounts, a price adjustment line when the quote differs from the package price, full names, one footer per page) |
 | Orders | `orderActions` (cancel or request, time to pay, card order before charge, transfer slips) |
 | Long lists | `paging` (Show more) |
