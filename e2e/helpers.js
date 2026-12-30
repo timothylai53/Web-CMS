@@ -30,7 +30,13 @@ export function watchErrors(page) {
   const errors = []
   page.on('pageerror', error => errors.push(`page error: ${error.message}`))
   page.on('console', message => {
-    if (message.type() === 'error') errors.push(`console: ${message.text()}`)
+    if (message.type() !== 'error') return
+    const where = message.location()?.url
+    errors.push(`console: ${message.text()}${where ? ` (${where})` : ''}`)
+  })
+  // The address behind a "Failed to load resource" message
+  page.on('response', response => {
+    if (response.status() >= 400) errors.push(`HTTP ${response.status()}: ${response.request().method()} ${response.url()}`)
   })
   return errors
 }
