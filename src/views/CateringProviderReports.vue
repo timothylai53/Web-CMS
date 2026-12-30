@@ -230,11 +230,11 @@ export default {
       this.dateFrom = from
       this.dateTo = to
     },
-    exportToPdf() {
+    async exportToPdf() {
       if (this.exporting) return
       this.exporting = true
       try {
-        this.buildPdf()
+        await this.buildPdf()
         this.toast.show('Your PDF report is downloading.', 'success')
       } catch (error) {
         console.error(error)
@@ -243,219 +243,22 @@ export default {
         this.exporting = false
       }
     },
-    buildPdf() {
-      const doc = new jsPDF()
-
-      const dateRange = this.periodLabel
-      
-      // Get provider details from auth store
-      const authStore = useAuthStore()
-      const provider = authStore.currentUser
-      
-      // Title
-      doc.setFontSize(20)
-      doc.setFont('helvetica', 'bold')
-      doc.text('SALES REPORT', 105, 15, { align: 'center' })
-      
-      // Provider Details Box
-      doc.setFillColor(22, 163, 74)
-      doc.rect(14, 22, 182, 18, 'F')
-      doc.setFontSize(10)
-      doc.setFont('helvetica', 'bold')
-      doc.setTextColor(255, 255, 255)
-      doc.text('PROVIDER DETAILS', 16, 27)
-      doc.setFont('helvetica', 'normal')
-      doc.text(`Business: ${provider?.businessName || provider?.fullName || 'N/A'}`, 16, 32)
-      doc.text(`Email: ${provider?.email || 'N/A'}`, 16, 36)
-      doc.text(`Phone: ${provider?.phone || 'N/A'}`, 100, 32)
-      doc.text(`Generated: ${new Date().toLocaleDateString('en-MY')} ${new Date().toLocaleTimeString('en-MY')}`, 100, 36)
-      
-      // Report Info
-      doc.setTextColor(0, 0, 0)
-      doc.setFontSize(9)
-      doc.text(`Report Period: ${dateRange}`, 14, 45)
-      
-      // Executive Summary Box
-      doc.setFillColor(240, 240, 240)
-      doc.rect(14, 50, 182, 30, 'F')
-      doc.setFontSize(12)
-      doc.setFont('helvetica', 'bold')
-      doc.text('EXECUTIVE SUMMARY', 16, 57)
-      
-      doc.setFontSize(10)
-      doc.setFont('helvetica', 'normal')
-      const completionRate = this.summary.count > 0 ? ((this.summary.completed / this.summary.count) * 100).toFixed(1) : 0
-      doc.text(`Total Orders: ${this.summary.count}`, 16, 63)
-      doc.text(`Booked Value: RM ${this.summary.booked.toFixed(2)} (paid RM ${this.summary.paid.toFixed(2)})`, 16, 68)
-      doc.text(`Average Order: RM ${this.summary.average.toFixed(2)}`, 16, 73)
-      doc.text(`Completed: ${this.summary.completed} (${completionRate}%)`, 16, 78)
-      
-      let yPos = 90
-      
-      // Order Status Breakdown
-      doc.setFontSize(12)
-      doc.setFont('helvetica', 'bold')
-      doc.text('ORDER STATUS BREAKDOWN', 14, yPos)
-      yPos += 7
-      
-      // Draw table manually
-      const statusHeaders = ['Status', 'Count', 'Percentage']
-      const colWidths = [80, 50, 50]
-      const rowHeight = 8
-      
-      // Header row
-      doc.setFillColor(22, 163, 74)
-      doc.rect(14, yPos, 182, rowHeight, 'F')
-      doc.setTextColor(255, 255, 255)
-      doc.setFontSize(10)
-      doc.setFont('helvetica', 'bold')
-      statusHeaders.forEach((header, i) => {
-        const x = 14 + colWidths.slice(0, i).reduce((a, b) => a + b, 0)
-        doc.text(header, x + 2, yPos + 5.5)
-      })
-      yPos += rowHeight
-      
-      // Data rows
-      doc.setTextColor(0, 0, 0)
-      doc.setFont('helvetica', 'normal')
-      this.summary.byStatus.map(row => [row.status, row.count]).forEach(([status, count], index) => {
-        const percentage = this.summary.count > 0 ? ((count / this.summary.count) * 100).toFixed(1) : 0
-        if (index % 2 === 0) {
-          doc.setFillColor(240, 240, 240)
-          doc.rect(14, yPos, 182, rowHeight, 'F')
-        }
-        doc.text(providerOrderStatus(status).label, 16, yPos + 5.5)
-        doc.text(count.toString(), 96, yPos + 5.5)
-        doc.text(`${percentage}%`, 146, yPos + 5.5)
-        yPos += rowHeight
-      })
-      
-      // Table border
-      doc.setDrawColor(200, 200, 200)
-      doc.rect(14, 97, 182, yPos - 97)
-      
-      yPos += 10
-      
-      // Top Packages
-      doc.setFontSize(12)
-      doc.setFont('helvetica', 'bold')
-      doc.text('TOP 5 PACKAGES BY REVENUE', 14, yPos)
-      yPos += 7
-      
-      const pkgHeaders = ['Rank', 'Package Name', 'Orders', 'Revenue', 'Avg/Order']
-      const pkgColWidths = [20, 70, 25, 35, 32]
-      
-      // Header
-      doc.setFillColor(22, 163, 74)
-      doc.rect(14, yPos, 182, rowHeight, 'F')
-      doc.setTextColor(255, 255, 255)
-      doc.setFont('helvetica', 'bold')
-      pkgHeaders.forEach((header, i) => {
-        const x = 14 + pkgColWidths.slice(0, i).reduce((a, b) => a + b, 0)
-        doc.text(header, x + 2, yPos + 5.5)
-      })
-      yPos += rowHeight
-      
-      // Data rows
-      doc.setTextColor(0, 0, 0)
-      doc.setFont('helvetica', 'normal')
-      const startY = yPos
-      this.summary.topPackages.forEach((pkg, index) => {
-        const avgPerOrder = pkg.count > 0 ? (pkg.revenue / pkg.count).toFixed(2) : 0
-        if (index % 2 === 0) {
-          doc.setFillColor(240, 240, 240)
-          doc.rect(14, yPos, 182, rowHeight, 'F')
-        }
-        doc.text((index + 1).toString(), 16, yPos + 5.5)
-        doc.text(pkg.name.substring(0, 30), 36, yPos + 5.5)
-        doc.text(pkg.count.toString(), 108, yPos + 5.5)
-        doc.text(`RM ${pkg.revenue.toFixed(2)}`, 119, yPos + 5.5)
-        doc.text(`RM ${avgPerOrder}`, 156, yPos + 5.5)
-        yPos += rowHeight
-      })
-      
-      // Table border
-      doc.setDrawColor(200, 200, 200)
-      doc.rect(14, startY - rowHeight, 182, (this.summary.topPackages.length + 1) * rowHeight)
-      
-      // New page for detailed orders
-      doc.addPage()
-      doc.setFontSize(14)
-      doc.setFont('helvetica', 'bold')
-      doc.text('DETAILED ORDER LIST', 105, 15, { align: 'center' })
-      
-      yPos = 25
-      const orderHeaders = ['Order #', 'Date', 'Package', 'Customer', 'Pax', 'Amount', 'Status']
-      const orderColWidths = [28, 22, 38, 32, 15, 25, 22]
-      
-      // Header
-      doc.setFillColor(22, 163, 74)
-      doc.rect(14, yPos, 182, rowHeight, 'F')
-      doc.setTextColor(255, 255, 255)
-      doc.setFontSize(9)
-      doc.setFont('helvetica', 'bold')
-      orderHeaders.forEach((header, i) => {
-        const x = 14 + orderColWidths.slice(0, i).reduce((a, b) => a + b, 0)
-        doc.text(header, x + 1, yPos + 5.5)
-      })
-      yPos += rowHeight
-      
-      // Data rows
-      doc.setTextColor(0, 0, 0)
-      doc.setFont('helvetica', 'normal')
-      doc.setFontSize(8)
-      this.filteredOrders.forEach((order, index) => {
-        // Add new page if needed
-        if (yPos > 270) {
-          doc.addPage()
-          yPos = 20
-          // Repeat header
-          doc.setFillColor(22, 163, 74)
-          doc.rect(14, yPos, 182, rowHeight, 'F')
-          doc.setTextColor(255, 255, 255)
-          doc.setFontSize(9)
-          doc.setFont('helvetica', 'bold')
-          orderHeaders.forEach((header, i) => {
-            const x = 14 + orderColWidths.slice(0, i).reduce((a, b) => a + b, 0)
-            doc.text(header, x + 1, yPos + 5.5)
-          })
-          yPos += rowHeight
-          doc.setTextColor(0, 0, 0)
-          doc.setFont('helvetica', 'normal')
-          doc.setFontSize(8)
-        }
-        
-        if (index % 2 === 0) {
-          doc.setFillColor(240, 240, 240)
-          doc.rect(14, yPos, 182, rowHeight, 'F')
-        }
-        
-        doc.text(orderRef(order), 15, yPos + 5.5)
-        doc.text(formatDate(order.eventDate || order.createdAt), 43, yPos + 5.5)
-        doc.text((order.packageName || 'N/A').substring(0, 14), 66, yPos + 5.5)
-        doc.text((order.customerName || '').substring(0, 11), 105, yPos + 5.5)
-        doc.text((order.numberOfPax || 0).toString(), 138, yPos + 5.5)
-        doc.text(`${Number(order.totalAmount || 0).toFixed(0)}`, 154, yPos + 5.5)
-        doc.text(providerOrderStatus(order.status).label, 173, yPos + 5.5)
-        
-        yPos += rowHeight
-      })
-      
-      // Footer with page numbers
-      const pageCount = doc.internal.getNumberOfPages()
-      for (let i = 1; i <= pageCount; i++) {
-        doc.setPage(i)
-        doc.setFontSize(8)
-        doc.setFont('helvetica', 'normal')
-        doc.setTextColor(100, 100, 100)
-        doc.text(`Page ${i} of ${pageCount}`, 105, 290, { align: 'center' })
-      }
-      
-      // Save PDF
-      const filename = `Sales_Report_${dateInputValue(new Date())}.pdf`
-      doc.save(filename)
-    }
-,
+    // jsPDF is loaded only when a report is asked for
+    async buildPdf() {
+      const [{ jsPDF }, { default: autoTable }, { buildSalesReportPdf }] = await Promise.all([
+        import('jspdf'),
+        import('jspdf-autotable'),
+        import('@/utils/pdf/salesReportPdf.js')
+      ])
+      const provider = useAuthStore().currentUser || {}
+      buildSalesReportPdf({ jsPDF, autoTable }, {
+        caterer: { name: provider.businessName || provider.fullName || 'Your business', email: provider.email, phone: provider.phone },
+        periodLabel: this.periodLabel,
+        generatedAt: new Date(),
+        summary: this.summary,
+        orders: this.filteredOrders
+      }).save(`Sales_Report_${dateInputValue(new Date())}.pdf`)
+    },
     exportToCSV() {
       if (!this.filteredOrders.length) return
       const blob = new Blob([ordersToCsv(this.filteredOrders)], { type: 'text/csv;charset=utf-8' })
