@@ -9,6 +9,7 @@ import User from '../models/User.js';
 import { authenticate } from '../middleware/auth.js';
 import { sendError, validateObjectId } from '../utils/errors.js';
 import { extensionFor } from '../utils/uploads.js';
+import { limit } from '../middleware/security.js';
 import { chatRefusal } from '../services/chatRules.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -16,6 +17,9 @@ const __dirname = path.dirname(__filename);
 
 const router = express.Router();
 router.param('userId', validateObjectId);
+
+// Both ways of sending share one count
+const chatLimit = limit('chatMessages');
 
 // Configure multer for chat file uploads
 const uploadsDir = path.join(__dirname, '..', 'uploads', 'chat');
@@ -134,7 +138,7 @@ router.get('/messages/:userId', authenticate, async (req, res) => {
 });
 
 // Send a text message
-router.post('/send', authenticate, async (req, res) => {
+router.post('/send', authenticate, chatLimit, async (req, res) => {
   try {
     const { receiverId, message } = req.body;
     const senderId = req.user.userId;
@@ -171,7 +175,7 @@ router.post('/send', authenticate, async (req, res) => {
 });
 
 // Send a file (image or document)
-router.post('/send-file', authenticate, upload.single('file'), async (req, res) => {
+router.post('/send-file', authenticate, chatLimit, upload.single('file'), async (req, res) => {
   try {
     const { receiverId } = req.body;
     const senderId = req.user.userId;

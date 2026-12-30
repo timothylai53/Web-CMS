@@ -9,6 +9,7 @@ import Quotation from '../models/Quotation.js';
 import User from '../models/User.js';
 import { Package } from '../models/Menu.js';
 import { authenticate, isAdmin } from '../middleware/auth.js';
+import { limit } from '../middleware/security.js';
 import { sendEmail, sendQuotationStatusEmail } from '../services/emailService.js';
 import { sendError, validateObjectId, escapeHtml } from '../utils/errors.js';
 import { bookingDateProblem, AVAILABILITY_FIELDS } from '../services/availability.js';
@@ -105,7 +106,7 @@ router.post('/upload-pdf', authenticate, isAdmin, uploadQuotationPdf.single('pdf
 });
 
 // Create quotation request (customers only)
-router.post('/', authenticate, async (req, res) => {
+router.post('/', authenticate, limit('quoteRequests'), async (req, res) => {
   try {
     if (req.user.role !== 'customer') {
       return res.status(403).json({ message: 'Only customers can request quotations' });

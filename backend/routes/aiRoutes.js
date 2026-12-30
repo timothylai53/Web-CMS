@@ -2,11 +2,12 @@ import express from 'express';
 import { authenticate } from '../middleware/auth.js';
 import { generateCateringRecommendation } from '../services/geminiService.js';
 import { Package } from '../models/Menu.js'; // 确保路径正确
+import { limit } from '../middleware/security.js';
 
 const router = express.Router();
 
 // Login required: every request costs Gemini API quota
-router.post('/chat', authenticate, async (req, res) => {
+router.post('/chat', authenticate, limit('assistant'), async (req, res) => {
   try {
     const { message } = req.body;
 
