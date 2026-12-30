@@ -151,4 +151,11 @@ orderSchema.pre('save', async function(next) {
   next();
 });
 
+// My orders, a caterer's orders, bookings on a day, the order for a quote, and the tidy-up
+orderSchema.index({ userId: 1, createdAt: -1 });
+orderSchema.index({ providerId: 1, createdAt: -1 });
+orderSchema.index({ providerId: 1, eventDate: 1, status: 1 });
+orderSchema.index({ quotationId: 1 });
+orderSchema.index({ status: 1, eventDate: 1 });
+
 export default mongoose.model('Order', orderSchema);
