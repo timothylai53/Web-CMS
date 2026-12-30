@@ -28,6 +28,15 @@ open to everyone.)
   3 days by default), it isn't a day they closed, and they haven't reached their bookings-per-day
   limit on it (counting non-cancelled orders).
 
+- the customer hasn't already got an open request for the same package on the same day. If they
+  have, the server answers 409 naming that request, and the form asks whether to send another
+  anyway (for example for a second event that day);
+- they haven't sent more than 60 quote requests in the last minute.
+
+Searching **Browse caterers** with a date (`GET /api/caterers?date=YYYY-MM-DD`) hides caterers who
+can't take that day, without revealing their calendar settings. The date, guests and area then follow
+the customer to the caterer and package pages, where the quote form fills them in.
+
 The package page loads the caterer's calendar (`GET /api/caterers/:id/availability`), so the date
 field starts at the earliest bookable day, lists the next closed or full days, and shows the problem
 as soon as a date is picked. Caterers close days and set the limit under **Events** in their portal
@@ -84,7 +93,7 @@ The caterer is emailed either way.
 | Method | How it works | Order's payment status |
 |---|---|---|
 | Card, FPX, GrabPay | A Stripe payment is created for the server's total (`POST /api/payment/create-payment-intent`); the server checks its amount, quote and customer. The order is saved **before** the card is charged or the bank page opens, so money never arrives without an order behind it | `pending`, then `paid` once Stripe confirms it |
-| Bank transfer / DuitNow QR | The caterer's bank details (or QR) are shown with the exact amount | `pending_verification` until the caterer checks it |
+| Bank transfer / DuitNow QR | The caterer's bank details (or QR) are shown with the exact amount. The customer can attach a photo or PDF of the transfer slip from the payment page or **My orders** (`POST /api/orders/:id/transfer-slip`); the caterer sees it under the order and when verifying | `pending_verification` until the caterer checks it |
 
 Stripe needs a key in `backend/.env`; without one, bank transfer still works.
 
@@ -133,12 +142,27 @@ a customer cancels after saying they transferred the money, the caterer checks w
 **It arrived, refund it** or **No money came**.
 - **Pack list** starts a draft pack list in **Logistics** with the event filled in (one per order).
 
+## Tidying up after the event day
+
+An hourly job (`backend/services/housekeeping.js`, started with the server) looks at records whose
+event day has passed:
+
+| Record | What happens |
+|---|---|
+| Quote request never priced | Becomes **Expired**; the customer is told and can request again |
+| Order never confirmed | Cancelled automatically; any payment becomes a refund; both sides are told |
+| Confirmed or preparing order | The caterer is reminded once, the day after, to mark it completed |
+| Paid order still not completed a week after the event | Completed for the caterer, so the customer can review it |
+
+Each change only applies if the record hasn't changed since it was read, so it is safe to run while
+people use the site, and a second run changes nothing.
+
 ## Notifications
 
 Each step above also adds a notification for the other side (`backend/services/notifications.js`):
-quote requested, quote ready or updated, accepted, declined, order placed or cancelled (with the
-reason), payment received, cancellation requested or declined, refund sent, order status changes and
-new reviews. Customers see them in the bell on the top bar;
+quote requested, quote ready or updated, accepted, declined, expired, order placed or cancelled (with
+the reason), transfer slip sent, payment received, cancellation requested or declined, refund sent,
+order status changes, reminders to complete an event, and new reviews. Customers see them in the bell on the top bar;
 caterers in **Notifications** in the portal sidebar, with an unread badge. Both refresh every minute
 (`GET /api/notifications`, `PUT /api/notifications/:id/read`, `PUT /api/notifications/read-all`).
 
@@ -155,12 +179,14 @@ comment, once per order. The review appears on the caterer's profile and in thei
 | Customer quotes | `src/views/Quotations.vue`, `src/stores/quotations.js` |
 | Caterer quotes | `src/views/CateringProviderQuotations.vue` |
 | Payment | `src/views/Payment.vue`, `src/utils/checkout.js`, `src/utils/orderActions.js`, `backend/routes/payment.js`, `backend/services/pricing.js`, `backend/services/orderPayments.js` |
-| Order rules | `backend/utils/orderRules.js` (status and payment moves, time to pay), `backend/services/quoteLapse.js`, `src/utils/orderActions.js`, `src/utils/providerWork.js` |
+| Order rules | `backend/utils/orderRules.js` (status and payment moves, time to pay, transfer slips), `backend/services/quoteLapse.js`, `src/utils/orderActions.js`, `src/utils/providerWork.js` |
+| Tidy-up | `backend/utils/housekeeping.js` (the rules), `backend/services/housekeeping.js` (the job) |
+| Transfer slips | `src/components/TransferSlipUpload.vue`, `backend/routes/order.js` |
 | Availability | `backend/utils/availability.js`, `backend/services/availability.js`, `src/utils/availability.js` |
 | Notifications | `backend/routes/notifications.js`, `src/stores/notifications.js`, `src/components/NotificationBell.vue` |
 | API | `backend/routes/quotation.js`, `backend/routes/order.js` |
 | Data | `backend/models/Quotation.js`, `backend/models/Order.js`, `backend/models/Notification.js` |
-| Tests | `backend/tests/orders.test.mjs`, `cancellations.test.mjs`, `orderRules.test.mjs`, `reviews.test.mjs`, `availability.test.mjs`, `availabilityRules.test.mjs`, `quoteExpiry.test.mjs`, `notifications.test.mjs`; `src/utils/__tests__/pricing.test.js`, `quoteRequest.test.js`, `quoteExpiry.test.js`, `availability.test.js`, `receipt.test.js`, `orderActions.test.js` |
+| Tests | `backend/tests/journey.test.mjs` (a whole booking), `orders.test.mjs`, `cancellations.test.mjs`, `orderRules.test.mjs`, `transferSlips.test.mjs`, `quoteRequests.test.mjs`, `housekeeping.test.mjs`, `reviews.test.mjs`, `availability.test.mjs`, `availabilityRules.test.mjs`, `quoteExpiry.test.mjs`, `notifications.test.mjs`; `src/utils/__tests__/pricing.test.js`, `quoteRequest.test.js`, `quoteExpiry.test.js`, `availability.test.js`, `receipt.test.js`, `orderActions.test.js` |
 
 ## Not built yet
 
