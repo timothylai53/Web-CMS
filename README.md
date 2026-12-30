@@ -68,7 +68,6 @@ backend/
   tests/             API tests (node:test)
   services/          SendGrid email and Gemini recommendation services
   middleware/        JWT authentication
-  migrations/        data migration scripts
 ```
 
 ## Running locally
@@ -296,12 +295,9 @@ Sign in as **superadmin@catering.com** / `superadmin123` to try it. The old link
 
 ## More documentation
 
-- [System documentation](SYSTEM_DOCUMENTATION.md)
-- [Full feature list](FEATURES_LIST.md)
-- [Quotation workflow](QUOTATION_WORKFLOW.md)
-- [Kitchen inventory system](KITCHEN_INVENTORY_SYSTEM.md)
-- [Role system](ROLE_SYSTEM_RESTRUCTURE.md)
-- [Test guide](TEST_GUIDE.md) and [test results](TEST_RESULTS.md)
+- [Quotation workflow](QUOTATION_WORKFLOW.md): one quote from request to review, with the rules at each step
+- [Kitchen inventory and logistics](KITCHEN_INVENTORY_SYSTEM.md): ingredients, equipment and pack lists
+- [Testing guide](TEST_GUIDE.md): the automated tests and a manual checklist
 
 ## Author
 

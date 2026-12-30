@@ -1,290 +1,99 @@
-# Quick Testing Guide
+# Testing Guide
 
-## 🚀 Servers Running
-- ✅ Backend: http://localhost:5000
-- ✅ Frontend: http://localhost:5173
+CaterFlow has two automated test suites and a manual checklist. Both suites run on GitHub Actions
+for every push and pull request ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)).
 
-## 🧪 Test Accounts
+## Automated tests
 
-| Role | Email | Password |
-|------|-------|----------|
-| Customer | customer@example.com | customer123 |
-| Provider | provider@catering.com | provider123 |
-| Super Admin | superadmin@catering.com | superadmin123 |
+### Frontend (Vitest)
 
----
-
-## 📋 Quick Test Checklist
-
-### Test 1: Customer Login ✅
-**Steps:**
-1. Open http://localhost:5173/
-2. Enter username: `customer@example.com`
-3. Enter password: `customer123`
-4. Click Login
-5. **Expected**: Redirect to `/dashboard`
-
-**Verify:**
-- [ ] Login successful
-- [ ] Redirected to customer dashboard
-- [ ] Press F12 → Console → Check user object has all fields
-- [ ] User should have: fullName="Jane Customer", phone="012-1234567", role="customer"
-
----
-
-### Test 2: Provider Login ✅
-**Steps:**
-1. Logout (if logged in)
-2. Enter username: `provider@catering.com`
-3. Enter password: `provider123`
-4. Click Login
-5. **Expected**: Redirect to `/provider/dashboard`
-
-**Verify:**
-- [ ] Login successful
-- [ ] Redirected to provider dashboard
-- [ ] Check console: approvalStatus="approved", businessName="Delicious Catering Services"
-- [ ] Can access provider menu, orders, etc.
-
----
-
-### Test 3: Super Admin Login ✅
-**Steps:**
-1. Logout
-2. Enter username: `superadmin@catering.com`
-3. Enter password: `superadmin123`
-4. Click Login
-5. **Expected**: Redirect to `/superadmin/dashboard`
-
-**Verify:**
-- [ ] Login successful
-- [ ] Redirected to super admin dashboard
-- [ ] Can see statistics (users, providers, customers)
-- [ ] Can navigate to Provider Approval page
-- [ ] Can navigate to User Management page
-
----
-
-### Test 4: Provider Registration & Approval ✅
-**Steps:**
-
-**Part A: Register New Provider**
-1. Logout
-2. Click "Create Account"
-3. Fill in:
-   - Username: `testprovider`
-   - Email: `test@provider.com`
-   - Password: `test123`
-   - Full Name: `Test Provider`
-   - Phone: `012-5555555`
-   - Address: `Test Address`
-   - Role: **Catering Provider**
-   - Business Name: `Test Catering Co`
-4. Upload a sample image (any JPG/PNG) as F&B License
-5. Click Register
-6. **Expected**: Message "Application submitted. Awaiting approval"
-
-**Part B: Try to Login (Should Fail)**
-7. Try to login with `test@provider.com` / `test123`
-8. **Expected**: Error "Your application is pending approval"
-
-**Part C: Approve as Super Admin**
-9. Logout and login as superadmin
-10. Go to `/superadmin/provider-approval`
-11. Click "Pending" tab
-12. Find "Test Provider" application
-13. Click "View F&B License" (verify image displays)
-14. Click "Approve"
-15. **Expected**: Success message, provider moves to "Approved" tab
-
-**Part D: Login as Approved Provider**
-16. Logout
-17. Login as `test@provider.com` / `test123`
-18. **Expected**: Successful login, redirect to `/provider/dashboard`
-
----
-
-### Test 5: User Management (Deactivate Account) ✅
-**Steps:**
-
-**Part A: Deactivate User**
-1. Login as superadmin
-2. Go to `/superadmin/user-management`
-3. Find "Test Provider" (test@provider.com)
-4. Click "Deactivate" button
-5. **Expected**: Status changes to "Inactive"
-
-**Part B: Try to Login (Should Fail)**
-6. Logout
-7. Try to login as `test@provider.com` / `test123`
-8. **Expected**: Error "Your account has been deactivated"
-
-**Part C: Reactivate User**
-9. Login as superadmin
-10. Go to User Management
-11. Click "Activate" on Test Provider
-12. **Expected**: Status changes to "Active"
-
-**Part D: Login Works Again**
-13. Logout
-14. Login as `test@provider.com` / `test123`
-15. **Expected**: Successful login
-
----
-
-### Test 6: Menu Management ✅
-**Steps:**
-1. Login as `provider@catering.com`
-2. Navigate to `/provider/menu`
-3. Open browser DevTools (F12) → Network tab
-4. Check API calls:
-   - Should see: `GET /api/menu/packages` (Status 200)
-   - Should see: `GET /api/menu/foods` (Status 200)
-5. **Expected**: Menu items display correctly
-
-**Verify:**
-- [ ] Packages list loads
-- [ ] Food items list loads
-- [ ] Can add new package
-- [ ] Can edit package
-- [ ] Can delete package
-
----
-
-### Test 7: Order System ✅
-**Steps:**
-
-**Part A: Create Order (Customer)**
-1. Login as `customer@example.com`
-2. Browse menu packages
-3. Add items to cart
-4. Go to cart/checkout
-5. Place order
-6. **Expected**: Order confirmation
-
-**Part B: View Order (Provider)**
-7. Logout and login as `provider@catering.com`
-8. Navigate to orders page
-9. **Expected**: See customer's order
-10. Update order status
-11. **Expected**: Status updates successfully
-
----
-
-### Test 8: Quotation System ✅
-**Steps:**
-
-**Part A: Request Quotation (Customer)**
-1. Login as customer
-2. Navigate to quotations
-3. Create new quotation request
-4. **Expected**: Quotation submitted
-
-**Part B: Respond to Quotation (Provider)**
-5. Logout and login as provider
-6. View pending quotations
-7. Respond to customer request
-8. **Expected**: Response sent successfully
-
----
-
-## 🔍 Debugging Tips
-
-### If Login Fails
-1. Open DevTools (F12) → Console tab
-2. Check for errors
-3. Go to Network tab
-4. Look for `POST /api/auth/login`
-5. Check response:
-   - Status 200 = Success
-   - Status 400/401 = Invalid credentials
-   - Status 500 = Server error
-
-### Check User Data
-After successful login, in console type:
-```javascript
-localStorage.getItem('user')
+```bash
+npm test                    # from the project root
 ```
-Should return user object with all fields:
-- id, username, email, fullName, phone, address
-- role, businessName (if provider)
-- approvalStatus, isActive
 
-### Check Token
-```javascript
-localStorage.getItem('token')
+Unit tests for the logic behind the pages, in `src/**/__tests__/`:
+
+| Area | Test files |
+|---|---|
+| Prices and checkout | `pricing`, `checkout`, `quoteRequest`, `quoteDraft` |
+| Caterer search and display | `caterers`, `format`, `statusLabels`, `assets`, `richText` |
+| Sign-in and sessions | `stores/auth`, `session`, `redirect`, `accountForm` |
+| Caterer portal | `providerWork` (util and store), `providerReports` |
+| Admin portal | `adminActivity`, `adminPeople`, `adminReview`, `stores/adminWork` |
+| Layout and loading | `fitTable` (tables that stack on small screens), `routes` (pages load on demand), `staleChunk`, `scrollLock`, `navPreference`, `confirm` |
+
+### Backend API (Node test runner)
+
+The API tests call a running backend, so start it first:
+
+```bash
+cd backend
+npm run seed                # the tests sign in as the seed accounts
+npm run dev                 # in one terminal
+npm test                    # in another
 ```
-Should return JWT token string
 
-### Clear Cache
-If weird behavior:
-```javascript
-localStorage.clear()
-```
-Then refresh page and login again
+| File | What it checks |
+|---|---|
+| `auth.test.mjs` | Sign-in with a username or an email, username rules |
+| `signInLimit.test.mjs` | Lock after 5 wrong passwords (30 per IP address), one reset email per minute |
+| `startup.test.mjs` | The server refuses to start without `JWT_SECRET` |
+| `account.test.mjs` | Customers edit their details and change their password |
+| `orders.test.mjs` | Orders use the accepted quote's details; completed and cancelled orders stay final; quote PDF links; dishes stay on their own caterer's packages |
+| `reviews.test.mjs` | Only the customer of a completed order can review it, once |
+| `caterers.test.mjs`, `packages.test.mjs` | Public caterer and package listings, package rules |
+| `provider.test.mjs` | The shop profile never changes the sign-in email; bank details only for live caterers |
+| `chat.test.mjs` | Newest messages first, uploads saved with a safe file type |
+| `admin.test.mjs` | Approvals, change requests, platform activity and paid value |
+| `cleanup.test.mjs`, `sampleDocument.test.mjs` | Test clean-up and the seed's sample PDFs |
 
----
+Test accounts use emails ending in `@test.local` and are deleted after each file, with their
+orders, messages and sign-in history. Run `npm run seed` afterwards for a clean demo database.
 
-## ✅ Expected Results Summary
+## Manual checklist
 
-| Test | Expected Outcome |
-|------|------------------|
-| Customer Login | Redirect to /dashboard |
-| Provider Login | Redirect to /provider/dashboard |
-| Super Admin Login | Redirect to /superadmin/dashboard |
-| Pending Provider Login | Error message "pending approval" |
-| Deactivated User Login | Error message "account deactivated" |
-| Provider Approval | Status changes, can login after |
-| Menu Load | API calls succeed, data displays |
-| Order Creation | Order saved, visible to provider |
-| Quotation Request | Request saved, visible to provider |
+Run `npm run seed` first. Accounts are in the [README](README.md#test-accounts); the
+[demo walkthrough](README.md#demo-walkthrough) is the full quote-to-review story.
 
----
+### Signing in
 
-## 🐛 Common Issues
+- [ ] Sign in as `customer@example.com` / `customer123`: you land on the home page.
+- [ ] Sign out and sign in with the username `customer` instead: same result.
+- [ ] `provider@catering.com` / `provider123` lands on `/provider/dashboard`;
+      `superadmin@catering.com` / `superadmin123` lands on `/superadmin/dashboard`.
+- [ ] Five wrong passwords for one account, then the right one: "Too many failed sign-ins. Try again
+      in 15 minutes."
+- [ ] `/orders` while signed out sends you to sign in, then back to `/orders`.
 
-### "White Page"
-- Check console for errors
-- Verify both servers running
-- Clear browser cache
-- Check router configuration
+### New caterers and suspended accounts
 
-### "Network Error"
-- Backend not running
-- Wrong API URL
-- CORS issues
-- Firewall blocking
+- [ ] Register as a caterer: the application waits for approval, and signing in says "Your catering
+      provider application is pending approval."
+- [ ] As the super admin, open **Applications**, review the documents and approve: the caterer can
+      now sign in and appears in **Browse caterers**.
+- [ ] In **Users**, suspend an account: it can no longer sign in ("Your account has been
+      deactivated"). Reactivate it and it works again.
 
-### "Invalid Token"
-- Token expired
-- Clear localStorage
-- Login again
+### Quote, order and review
 
-### "Approval Status Not Updating"
-- Check database directly in MongoDB Atlas
-- Verify API call succeeded (Network tab)
-- Refresh page
+- [ ] As a customer, open a package, choose dishes and request a quote (signed out, the form is kept
+      while you sign in).
+- [ ] As that caterer, price it in **Quotations**; as the customer, accept it and pay by bank transfer.
+- [ ] As the caterer, verify the transfer, then confirm, prepare and complete the order. Once it is
+      completed or cancelled, its status can no longer change.
+- [ ] As the customer, review the completed order in **My orders**; the review shows on the caterer's
+      page.
 
----
+### Phones and tablets
 
-## 🎯 What to Test Now
+- [ ] At 375 px wide (F12, then Ctrl+Shift+M), every page fits without sideways scrolling and wide
+      tables turn into cards.
 
-**Priority 1 (Critical):**
-1. ✅ Customer login
-2. ✅ Provider login  
-3. ✅ Super admin login
-4. ✅ Provider approval workflow
+## If something fails
 
-**Priority 2 (Important):**
-5. ✅ User deactivation
-6. ✅ Menu management
-7. ✅ Registration (customer & provider)
-
-**Priority 3 (Nice to Have):**
-8. ✅ Order system
-9. ✅ Quotation system
-10. ✅ Reports & analytics
-
----
-
-**Start with Test 1 (Customer Login) and work through the list!** 🚀
+- **API tests fail with `fetch failed`:** the backend isn't running on port 5000.
+- **Every sign-in in the tests returns 429:** an earlier run was stopped before its clean-up, so its
+  failed sign-ins still count against this machine. Wait 15 minutes, or let any test file finish:
+  its clean-up clears the sign-in history of `@test.local` accounts.
+- **The browser keeps an old session:** sessions live in `sessionStorage`, one per tab; sign out or
+  close the tab.
