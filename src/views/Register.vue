@@ -16,6 +16,7 @@
     :caption="isProvider ? 'Reach customers planning their next event.' : 'Great food makes the event.'"
   >
     <form class="reg" novalidate @submit.prevent="register">
+      <p v-if="reason && !isProvider" class="cf-alert cf-alert--info" role="status">{{ reason }}</p>
       <fieldset class="reg__roles">
         <legend class="cf-sr-only">Account type</legend>
         <label :class="['reg__role', { 'is-selected': formData.role === 'customer' }]">
@@ -111,7 +112,7 @@
 
 <script>
 import { useAuthStore } from '@/stores/auth'
-import { safeRedirect } from '@/utils/redirect.js'
+import { safeRedirect, signInReason } from '@/utils/redirect.js'
 import AuthShell from '@/components/storefront/AuthShell.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiInput from '@/components/ui/UiInput.vue'
@@ -162,6 +163,9 @@ export default {
     },
     loginLink() {
       return this.redirect ? { path: '/login', query: { redirect: this.redirect } } : '/login'
+    },
+    reason() {
+      return signInReason(this.redirect)
     }
   },
   created() {

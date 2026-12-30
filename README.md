@@ -10,7 +10,7 @@ A multi-provider catering marketplace built solo as my Final Year Project at Uni
 - Find caterers by area, guest count, price per guest and rating
 - Caterer profiles with packages, photos and reviews from completed orders
 - Customise a package's food, drinks and desserts within its limits, with the price updating live as the guest count (pax) changes
-- Request a quote with event details, dietary notes and special requests (guests can fill in the form first and sign in to send it)
+- Request a quote with event details, dietary notes and special requests (anyone can browse caterers; opening a caterer or package asks visitors to sign in or register, then brings them back)
 - Accept a quote and pay online with Stripe (card, FPX, GrabPay) or by bank transfer / DuitNow QR
 - Order history with cancellation, PDF receipts and 1–5 star reviews, quotation tracking, and chat with the caterer
 - Dates a caterer can't take (too soon, closed or fully booked) are flagged before the request is sent; quotes are valid for 7 days
@@ -154,11 +154,11 @@ the three can stay signed in side by side). Run the seed again afterwards to res
 
 1. Open http://localhost:5173. On the home page, search with a place, a date and a guest count.
 2. On **Browse caterers**, filter by area, price per guest or rating and sort the list.
-3. Open **Dapur Mak Long**: photos, packages, opening hours and reviews from completed orders.
+3. Open **Dapur Mak Long**. Signed out, you are asked to sign in or create an account first. Sign in
+   as Jane: you land on Dapur Mak Long's page, with photos, packages, opening hours and reviews.
 4. Open the **Kenduri Klasik** package, pick dishes within the package limits and change the guest
    count: the price updates as you go, and the group discount starts at 300 guests.
-5. Fill in the event details and press **Sign in to request quote**. Sign in as Jane: you come back
-   to the same form with your choices kept. Press **Request quote** to send it.
+5. Fill in the event details and press **Request quote** to send it.
 
 ### 2. Customer: accept a quote and pay (Jane)
 

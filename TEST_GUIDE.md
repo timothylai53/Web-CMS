@@ -83,8 +83,9 @@ Run `npm run seed` first. Accounts are in the [README](README.md#test-accounts);
 
 ### Quote, order and review
 
-- [ ] As a customer, open a package, choose dishes and request a quote (signed out, the form is kept
-      while you sign in).
+- [ ] Signed out, open a caterer or a package from the home page or **Browse caterers**: you are sent
+      to sign in (with a link to register) and come back to that page afterwards.
+- [ ] As a customer, open a package, choose dishes and request a quote.
 - [ ] As that caterer, price it in **Quotations**; as the customer, accept it and pay by bank transfer.
 - [ ] As the caterer, verify the transfer, then confirm, prepare and complete the order. Once it is
       completed or cancelled, its status can no longer change.

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { safeRedirect } from '../redirect.js'
+import { safeRedirect, signInReason } from '../redirect.js'
 
 describe('safeRedirect', () => {
   it('keeps same-site paths', () => {
@@ -15,5 +15,19 @@ describe('safeRedirect', () => {
 
   it('uses the given fallback', () => {
     expect(safeRedirect('//evil.com', '/caterers')).toBe('/caterers')
+  })
+})
+
+describe('why we ask you to sign in', () => {
+  it('explains that menus and prices need an account', () => {
+    expect(signInReason('/caterers/6b348fd46564107dfc6a913b')).toMatch(/menus and prices/)
+    expect(signInReason('/packages/abc')).toMatch(/menus and prices/)
+  })
+
+  it('says nothing special for other pages', () => {
+    expect(signInReason('/orders')).toBe('')
+    expect(signInReason('/caterers')).toBe('')
+    expect(signInReason('')).toBe('')
+    expect(signInReason(undefined)).toBe('')
   })
 })
