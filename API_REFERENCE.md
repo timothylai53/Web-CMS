@@ -136,7 +136,7 @@ write to customers, nor caterers to caterers (`backend/services/chatRules.js`).
 | Method | Path | Who | What it does |
 |---|---|---|---|
 | GET | `/provider/profile` | Caterer | Your full profile, including anything waiting for approval |
-| PUT | `/provider/profile/branding` | Caterer | Logo, banner, gallery and description (a new business name waits for approval) |
+| PUT | `/provider/profile/branding` | Caterer | Logo, banner, gallery (up to 12 photos) and description; pictures must be uploaded images or web links. A new business name waits for approval |
 | PUT | `/provider/profile/operations` | Caterer | Delivery area, notice (1–30 days), minimum order, open days and hours |
 | PUT | `/provider/profile/financial` | Caterer | Bank name, holder and QR (a new account number waits for approval) |
 | POST | `/provider/upload-document` | Caterer | Replace a business document (waits for approval) |

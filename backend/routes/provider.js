@@ -3,7 +3,7 @@ import User from '../models/User.js';
 import { authenticate, isCateringProvider } from '../middleware/auth.js';
 import { PRIVATE_FIELDS } from '../models/User.js';
 import { sendError, validateObjectId, isValidDocumentData } from '../utils/errors.js';
-import { operationsProblem, qrProblem, OPERATION_FIELDS } from '../utils/providerSettings.js';
+import { operationsProblem, qrProblem, brandingProblem, OPERATION_FIELDS } from '../utils/providerSettings.js';
 import { changePassword } from '../utils/password.js';
 import { VISIBLE_PROVIDER_QUERY } from '../services/caterers.js';
 import { cleanBlockedDates, cleanMaxEventsPerDay, dayKey } from '../utils/availability.js';
@@ -141,6 +141,11 @@ router.put('/profile/branding', authenticate, isCateringProvider, async (req, re
       businessName, address, phone,
       logo, banner, aboutUs, gallery
     } = req.body;
+
+    const pictures = brandingProblem({ logo, banner, gallery });
+    if (pictures) {
+      return res.status(400).json({ message: pictures });
+    }
 
     // The email is the caterer's sign-in, so it is never changed from the shop profile
     const updateData = {

@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { call, login, ACCOUNTS, createProvider, createCustomer, cleanupTestData } from './helpers.mjs';
-import { operationsProblem, qrProblem } from '../utils/providerSettings.js';
+import { operationsProblem, qrProblem, brandingProblem } from '../utils/providerSettings.js';
 
 after(cleanupTestData);
 
@@ -61,6 +61,19 @@ test('a payment QR must be a picture or a PDF', () => {
   }
 });
 
+test('shop pictures must be uploaded images or web links, and the gallery holds 12', () => {
+  const png = 'data:image/png;base64,AAAA';
+  assert.equal(brandingProblem({}), null);
+  assert.equal(brandingProblem({ logo: png, banner: 'https://images.unsplash.com/photo-1.jpg', gallery: [png, 'https://example.com/a.webp'] }), null);
+  assert.equal(brandingProblem({ logo: null, banner: '', gallery: [] }), null);
+  for (const bad of ['javascript:alert(1)', 'data:text/html;base64,PGI+', 'data:application/pdf;base64,JVBE', 'ftp://x/y.png', 42]) {
+    assert.match(brandingProblem({ logo: bad }) || '', /picture/, String(bad));
+    assert.match(brandingProblem({ gallery: [png, bad] }) || '', /picture/, String(bad));
+  }
+  assert.match(brandingProblem({ gallery: Array(13).fill(png) }) || '', /12 photos/);
+  assert.match(brandingProblem({ gallery: png }) || '', /12 photos/);
+});
+
 // --- Through the API ---
 
 let admin, caterer;
@@ -106,6 +119,16 @@ test('saving bank details keeps fields that were not sent, and refuses a bad QR'
   assert.equal(qr.status, 400);
   after = await profile();
   assert.notEqual(after.bankQr, 'javascript:alert(1)');
+});
+
+test('a bad shop picture is refused and the old one kept', async () => {
+  const png = 'data:image/png;base64,iVBORw0KGgo=';
+  assert.equal((await call('PUT', '/provider/profile/branding', caterer.token, { logo: png, aboutUs: 'Home cooking.' })).status, 200);
+  const bad = await call('PUT', '/provider/profile/branding', caterer.token, { logo: 'javascript:alert(1)', aboutUs: 'Changed' });
+  assert.equal(bad.status, 400);
+  const after = await profile();
+  assert.equal(after.logo, png);
+  assert.equal(after.aboutUs, 'Home cooking.');
 });
 
 test('a new account number waits for admin approval; customers keep seeing the old one until then', async () => {
