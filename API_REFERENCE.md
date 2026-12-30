@@ -37,7 +37,12 @@ endpoint and what it is for.
     pictures and documents inside the JSON.
   - File uploads: transfer slips 5 MB, chat files 10 MB.
 - **Query strings** are read as plain text only, so `?providerId[$ne]=x` is just a string.
-- **Uploaded files** are served from `/api/uploads/...` under random, unguessable names.
+- **Uploaded files** are served from `/api/uploads/...` under random, unguessable names. Package
+  and dish photos (`foods`, `packages`) are public. Transfer slips, quote PDFs and chat files
+  (`slips`, `quotations`, `chat`) open only from a signed link that lasts 12 hours: every API answer
+  that includes one of these paths adds `?expires=…&sig=…`, so anyone allowed to see the order,
+  quote or conversation gets a working link. A bare, changed or expired link answers `403`. The
+  signature uses `FILE_LINK_SECRET`, or `JWT_SECRET` when that isn't set.
 
 `GET /api/health` answers `200` when the server is up (CI uses it).
 
