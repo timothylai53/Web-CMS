@@ -47,6 +47,7 @@
 import { useAuthStore } from '@/stores/auth'
 import { useChatStore } from '@/stores/chat'
 import { useProviderWorkStore } from '@/stores/providerWork'
+import { useNotificationsStore } from '@/stores/notifications'
 import { assetUrl } from '@/services/api'
 import PortalSidebar from '@/components/portal/PortalSidebar.vue'
 import BrandLogo from '@/components/storefront/BrandLogo.vue'
@@ -60,7 +61,7 @@ export default {
   name: 'ProviderLayout',
   components: { PortalSidebar, BrandLogo, UiIcon, UiToast, UiConfirmHost },
   setup() {
-    return { authStore: useAuthStore(), chatStore: useChatStore(), work: useProviderWorkStore() }
+    return { authStore: useAuthStore(), chatStore: useChatStore(), work: useProviderWorkStore(), notifications: useNotificationsStore() }
   },
   data() {
     return { navOpen: false, navCollapsed: readNavCollapsed(browserStorage()) }
@@ -99,6 +100,7 @@ export default {
         {
           title: 'Account',
           links: [
+            { to: '/provider/notifications', label: 'Notifications', icon: 'bell', badge: this.notifications.unreadCount },
             { to: '/provider/chat', label: 'Messages', icon: 'chat', badge: this.chatStore.unreadCount },
             { to: '/provider/profile', label: 'Shop profile', icon: 'store' }
           ]
@@ -106,7 +108,7 @@ export default {
       ]
     },
     totalBadges() {
-      return this.work.badges.orders + this.work.badges.quotations + (this.chatStore.unreadCount || 0)
+      return this.work.badges.orders + this.work.badges.quotations + (this.chatStore.unreadCount || 0) + this.notifications.unreadCount
     }
   },
   watch: {
@@ -124,12 +126,14 @@ export default {
     this.chatStore.startPolling()
     this.work.startFor(this.authStore.user?.id)
     this.work.startPolling()
+    this.notifications.start()
   },
   beforeUnmount() {
     window.removeEventListener('keydown', this.onKeydown)
     if (this.navOpen) unlockScroll()
     this.chatStore.stopPolling()
     this.work.stopPolling()
+    this.notifications.stop()
   },
   methods: {
     toggleCollapsed() {
@@ -142,6 +146,7 @@ export default {
     signOut() {
       this.chatStore.stopPolling()
       this.work.reset()
+      this.notifications.stop()
       this.authStore.logout()
       this.$router.push('/')
     }

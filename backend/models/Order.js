@@ -66,6 +66,10 @@ const orderSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  // What the total is made of, for the receipt (orders from before this have only the total)
+  subtotal: Number,
+  serviceFee: Number,
+  deliveryFee: Number,
   totalAmount: {
     type: Number,
     required: true

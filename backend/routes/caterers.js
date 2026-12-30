@@ -4,6 +4,7 @@ import Order from '../models/Order.js';
 import { Package } from '../models/Menu.js';
 import Review from '../models/Review.js';
 import { sendError, validateObjectId } from '../utils/errors.js';
+import { publicCalendar, AVAILABILITY_FIELDS } from '../services/availability.js';
 import {
   VISIBLE_PROVIDER_QUERY,
   PUBLIC_PROVIDER_FIELDS,
@@ -65,6 +66,19 @@ router.get('/:id', async (req, res) => {
     });
   } catch (error) {
     sendError(res, error, { message: 'Failed to load caterer' });
+  }
+});
+
+// The days a customer can pick for an event with this caterer
+router.get('/:id/availability', async (req, res) => {
+  try {
+    const provider = await User.findOne({ _id: req.params.id, ...VISIBLE_PROVIDER_QUERY }).select(AVAILABILITY_FIELDS).lean();
+    if (!provider) {
+      return res.status(404).json({ message: 'Caterer not found' });
+    }
+    res.json(await publicCalendar(provider));
+  } catch (error) {
+    sendError(res, error, { message: 'Failed to load availability' });
   }
 });
 

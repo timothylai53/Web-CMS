@@ -15,7 +15,9 @@ Unit tests for the logic behind the pages, in `src/**/__tests__/`:
 
 | Area | Test files |
 |---|---|
-| Prices and checkout | `pricing`, `checkout`, `quoteRequest`, `quoteDraft` |
+| Prices and checkout | `pricing`, `checkout`, `quoteRequest`, `quoteDraft`, `receipt` |
+| Dates and quotes | `availability` (closed and full days), `quoteExpiry` |
+| Notifications | `stores/notifications`, `format` (time ago) |
 | Caterer search and display | `caterers`, `format`, `statusLabels`, `assets`, `richText` |
 | Sign-in and sessions | `stores/auth`, `session`, `redirect`, `accountForm` |
 | Caterer portal | `providerWork` (util and store), `providerReports` |
@@ -41,6 +43,10 @@ npm test                    # in another
 | `account.test.mjs` | Customers edit their details and change their password |
 | `orders.test.mjs` | Orders use the accepted quote's details; completed and cancelled orders stay final; quote PDF links; dishes stay on their own caterer's packages |
 | `reviews.test.mjs` | Only the customer of a completed order can review it, once |
+| `availabilityRules.test.mjs`, `availability.test.mjs` | Notice period, closed days and bookings-per-day limits on quote requests and accepts; the caterer's availability settings and public calendar |
+| `quoteExpiry.test.mjs` | Quotes valid for 7 days or until the event day; expired quotes can't be accepted; re-sending restarts it |
+| `notifications.test.mjs` | Each step of a booking notifies the other side; users only see and mark their own |
+| `packLists.test.mjs` | Pack lists from an order: event filled in, one per order, only the caterer's own, not for cancelled orders |
 | `caterers.test.mjs`, `packages.test.mjs` | Public caterer and package listings, package rules |
 | `provider.test.mjs` | The shop profile never changes the sign-in email; bank details only for live caterers |
 | `chat.test.mjs` | Newest messages first, uploads saved with a safe file type |
@@ -83,6 +89,20 @@ Run `npm run seed` first. Accounts are in the [README](README.md#test-accounts);
       completed or cancelled, its status can no longer change.
 - [ ] As the customer, review the completed order in **My orders**; the review shows on the caterer's
       page.
+- [ ] Each step above shows up in the other side's notifications (the customer's bell, the caterer's
+      **Notifications** page); clicking one marks it read and opens the page it is about.
+- [ ] Once the order is paid, **Receipt** in **My orders** downloads a PDF with the subtotal, service
+      fee, delivery fee and total.
+- [ ] A priced quote shows "Valid until …"; after that date it shows **Expired** and can't be accepted.
+
+### Caterer calendar and logistics
+
+- [ ] As Dapur Mak Long (`maklong@demo.caterflow.local`), open **Events**: two closed days are striped.
+      Close another day, then open one of its packages as a customer: that day is refused, as is any
+      day inside the 3-day notice period.
+- [ ] Set **Bookings per day** to 0: it is refused. Clear it: no limit.
+- [ ] In **Orders**, open an order's details and press **Pack list**: **Logistics** opens the new
+      draft with the event filled in. Pressing it again opens the same pack list.
 
 ### Phones and tablets
 

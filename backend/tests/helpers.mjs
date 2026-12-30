@@ -53,6 +53,17 @@ export const createProvider = async (adminToken, { approve = true, businessName 
   return { id: providerId, email };
 };
 
+// Registers a customer. Returns { id, email, token }.
+export const createCustomer = async ({ fullName = 'Test Customer' } = {}) => {
+  const id = uniq();
+  const email = `cust${id}@test.local`;
+  const r = await call('POST', '/auth/register', null, {
+    username: `cust${id}`, email, password: 'secret123', fullName, phone: '0123456789'
+  });
+  if (r.status !== 201) throw new Error(`Customer register failed: ${r.status} ${r.data?.message}`);
+  return { id: r.data.user.id, email, token: await login(email, 'secret123') };
+};
+
 // Runs fn with a MongoDB connection, for checks the API can't show (a stored reset token, say)
 // and for clean-up. Uses the backend's own .env; the connection string is never printed.
 export const withDb = async (fn) => {
@@ -73,10 +84,12 @@ export const withDb = async (fn) => {
 // to them, straight from MongoDB, so test runs don't leave "Test Provider" rows in the admin pages.
 export const cleanupTestData = async () => {
   const [{ default: User }, { Package, FoodItem }, { default: Order }, { default: Quotation }, { default: Review },
-    { default: Message }, { default: InventoryItem }, { default: PackList }, { default: LoginLog }] = await Promise.all([
+    { default: Message }, { default: InventoryItem }, { default: PackList }, { default: LoginLog },
+    { default: Notification }] = await Promise.all([
     import('../models/User.js'), import('../models/Menu.js'), import('../models/Order.js'),
     import('../models/Quotation.js'), import('../models/Review.js'), import('../models/Message.js'),
-    import('../models/InventoryItem.js'), import('../models/PackList.js'), import('../models/LoginLog.js')
+    import('../models/InventoryItem.js'), import('../models/PackList.js'), import('../models/LoginLog.js'),
+    import('../models/Notification.js')
   ]);
 
   return withDb(async () => {
@@ -85,6 +98,9 @@ export const cleanupTestData = async () => {
     const ids = (await User.find({ email: /@test\.local$/i }).select('_id').lean()).map(user => user._id);
     if (ids.length === 0) return { users: 0 };
     const byOwner = { $or: [{ providerId: { $in: ids } }, { userId: { $in: ids } }] };
+    // Notifications about test quotes and orders, including ones sent to the seed customer
+    const [quotationIds, orderIds] = await Promise.all([Quotation.distinct('_id', byOwner), Order.distinct('_id', byOwner)]);
+    await Notification.deleteMany({ $or: [{ userId: { $in: ids } }, { refId: { $in: [...quotationIds, ...orderIds] } }] });
     await Promise.all([
       Package.deleteMany({ providerId: { $in: ids } }),
       FoodItem.deleteMany({ providerId: { $in: ids } }),

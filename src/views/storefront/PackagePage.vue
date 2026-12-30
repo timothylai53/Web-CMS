@@ -120,9 +120,16 @@
             <p class="cf-muted cf-small">No payment now. The caterer replies with a final price.</p>
 
             <div class="quote__row">
-              <UiInput id="q-date" v-model="form.eventDate" label="Event date" type="date" :min="today" :error="errors.eventDate" />
+              <UiInput id="q-date" v-model="form.eventDate" label="Event date" type="date" :min="firstBookableDay" :error="errors.eventDate || dateProblem" />
               <UiInput id="q-time" v-model="form.eventTime" label="Time" type="time" :error="errors.eventTime" />
             </div>
+            <p v-if="closedSoon.length" class="quote__closed">
+              <UiIcon name="calendar" :size="14" />
+              <span>
+                Not available:
+                <template v-for="(day, index) in closedSoon" :key="day.date">{{ index ? ', ' : '' }}{{ day.label }} ({{ day.reason.toLowerCase() }})</template>
+              </span>
+            </p>
             <UiInput
               id="q-location"
               v-model.trim="form.location"
@@ -222,7 +229,8 @@
 </template>
 
 <script>
-import { assetUrl, menuAPI } from '@/services/api'
+import { assetUrl, menuAPI, availabilityAPI } from '@/services/api'
+import { dateIssue, closedDays } from '@/utils/availability.js'
 import { useAuthStore } from '@/stores/auth'
 import { useQuotationsStore } from '@/stores/quotations'
 import { useToastStore } from '@/stores/toast'
@@ -258,6 +266,8 @@ export default {
       state: 'loading',
       imageFailed: false,
       today: todayString(),
+      // The caterer's earliest bookable day and closed or full days (null while loading)
+      calendar: null,
       form: this.emptyForm(1),
       attempted: false,
       submitting: false,
@@ -285,6 +295,18 @@ export default {
     },
     catererLogo() {
       return assetUrl(this.pkg?.providerId?.logo)
+    },
+    firstBookableDay() {
+      const earliest = this.calendar?.earliestDate
+      return earliest && earliest > this.today ? earliest : this.today
+    },
+    // Shown as soon as a date is picked, so nobody fills in the whole form for a day that is taken
+    dateProblem() {
+      if (!this.form.eventDate || this.form.eventDate < this.today) return ''
+      return dateIssue(this.form.eventDate, this.calendar, this.catererName)
+    },
+    closedSoon() {
+      return closedDays(this.calendar, 5)
     },
     lumpSum() {
       return isLumpSumPackage(this.pkg)
@@ -352,6 +374,7 @@ export default {
       const errors = {}
       if (!this.form.eventDate) errors.eventDate = 'Choose your event date.'
       else if (this.form.eventDate < this.today) errors.eventDate = 'Event date cannot be in the past.'
+      else if (this.dateProblem) errors.eventDate = this.dateProblem
       if (!this.form.eventTime) errors.eventTime = 'Choose a time.'
       if (!this.form.location) errors.location = 'Enter where the event will be.'
       if (this.form.wantsVenue && this.venues.length && !this.form.selectedVenue) {
@@ -399,10 +422,21 @@ export default {
         this.pkg = data
         this.restoreForm()
         this.state = 'ready'
+        this.loadCalendar()
         document.title = `${data.name} · CaterFlow`
       } catch (error) {
         const status = error.response?.status
         this.state = status === 404 || status === 400 ? 'missing' : 'error'
+      }
+    },
+    async loadCalendar() {
+      this.calendar = null
+      if (!this.catererId) return
+      try {
+        const { data } = await availabilityAPI.forCaterer(this.catererId)
+        this.calendar = data
+      } catch {
+        // Without the calendar the form still works; the server checks the date when the request is sent
       }
     },
     // Defaults, then a saved draft (from before signing in), then the search values.
@@ -768,6 +802,20 @@ export default {
   display: grid;
   grid-template-columns: 1.3fr 1fr;
   gap: 12px;
+}
+
+.quote__closed {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: -6px 0 0;
+  color: var(--cf-muted);
+  font-size: var(--cf-text-xs);
+}
+
+.quote__closed .ui-icon {
+  flex-shrink: 0;
+  margin-top: 1px;
 }
 
 .stepper {

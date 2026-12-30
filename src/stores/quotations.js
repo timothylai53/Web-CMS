@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { quotationAPI } from '@/services/api'
 import { useAuthStore } from './auth'
+import { quoteExpiry } from '@/utils/quoteExpiry.js'
 
 export const useQuotationsStore = defineStore('quotations', {
   state: () => ({
@@ -20,8 +21,9 @@ export const useQuotationsStore = defineStore('quotations', {
       return state.quotations.filter(q => q.status === 'pending')
     },
 
+    // Priced quotes still waiting for the customer (an expired one can no longer be accepted)
     quotedQuotations: (state) => {
-      return state.quotations.filter(q => q.status === 'quoted' || q.status === 'quotedEdited')
+      return state.quotations.filter(q => (q.status === 'quoted' || q.status === 'quotedEdited') && !quoteExpiry(q).expired)
     }
   },
 

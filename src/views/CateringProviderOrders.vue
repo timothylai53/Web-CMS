@@ -219,6 +219,15 @@
         </UiButton>
         <UiButton variant="secondary" @click="print">Print</UiButton>
         <UiButton
+          v-if="selected && selected.status !== 'cancelled'"
+          variant="secondary"
+          :loading="busy[selected._id] === 'packList'"
+          :disabled="Boolean(busy[selected._id])"
+          @click="openPackList(selected)"
+        >
+          <UiIcon name="truck" :size="16" /> Pack list
+        </UiButton>
+        <UiButton
           v-if="selected && nextOrderStep(selected)"
           :loading="busy[selected._id] === 'status'"
           :disabled="Boolean(busy[selected._id])"
@@ -232,7 +241,7 @@
 </template>
 
 <script>
-import { orderAPI } from '@/services/api'
+import api, { orderAPI } from '@/services/api'
 import { useConfirmStore } from '@/stores/confirm'
 import { useProviderWorkStore } from '@/stores/providerWork'
 import { useToastStore } from '@/stores/toast'
@@ -451,6 +460,25 @@ export default {
     },
     print() {
       window.print()
+    },
+    // Starts a draft pack list with this event filled in, or opens the one the order already has
+    async openPackList(order) {
+      this.busy = { ...this.busy, [order._id]: 'packList' }
+      try {
+        const { data } = await api.post('/inventory/pack-lists/from-order', { orderId: order._id })
+        this.toast.show('Pack list started. Add the equipment you need.', 'success')
+        this.$router.push({ path: '/provider/logistics', query: { edit: data._id } })
+      } catch (error) {
+        const existing = error.response?.status === 409 && error.response.data?.packListId
+        if (existing) {
+          this.$router.push({ path: '/provider/logistics', query: { edit: existing } })
+        } else {
+          this.toast.show(error.response?.data?.message || "We couldn't start a pack list. Try again.", 'error')
+        }
+      } finally {
+        const { [order._id]: _done, ...rest } = this.busy
+        this.busy = rest
+      }
     }
   }
 }

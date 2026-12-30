@@ -5,6 +5,7 @@ import { PRIVATE_FIELDS } from '../models/User.js';
 import { sendError, validateObjectId, isValidDocumentData } from '../utils/errors.js';
 import { changePassword } from '../utils/password.js';
 import { VISIBLE_PROVIDER_QUERY } from '../services/caterers.js';
+import { cleanBlockedDates, cleanMaxEventsPerDay, dayKey } from '../utils/availability.js';
 
 /**
  * Provider Profile Routes
@@ -279,5 +280,45 @@ router.post('/upload-document', authenticate, isCateringProvider, async (req, re
 
 // Change password
 router.put('/change-password', authenticate, isCateringProvider, changePassword);
+
+// Availability: blocked days and how many events a day the caterer can take
+const availabilityOf = (user) => ({
+  blockedDates: (user.blockedDates || []).filter(day => day >= dayKey(new Date())),
+  maxEventsPerDay: user.maxEventsPerDay ?? null,
+  leadTimeDays: user.leadTimeDays ?? 0
+});
+
+router.get('/availability', authenticate, isCateringProvider, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.userId).select('blockedDates maxEventsPerDay leadTimeDays');
+    if (!user) return res.status(404).json({ message: 'Provider not found' });
+    res.json(availabilityOf(user));
+  } catch (error) {
+    sendError(res, error, { message: 'Failed to load availability' });
+  }
+});
+
+router.put('/availability', authenticate, isCateringProvider, async (req, res) => {
+  try {
+    const updates = {};
+    if (req.body.blockedDates !== undefined) {
+      const { dates, error } = cleanBlockedDates(req.body.blockedDates, dayKey(new Date()));
+      if (error) return res.status(400).json({ message: error });
+      updates.blockedDates = dates;
+    }
+    if (req.body.maxEventsPerDay !== undefined) {
+      const { value, error } = cleanMaxEventsPerDay(req.body.maxEventsPerDay);
+      if (error) return res.status(400).json({ message: error });
+      updates.maxEventsPerDay = value;
+    }
+
+    const user = await User.findByIdAndUpdate(req.user.userId, updates, { new: true })
+      .select('blockedDates maxEventsPerDay leadTimeDays');
+    if (!user) return res.status(404).json({ message: 'Provider not found' });
+    res.json({ message: 'Availability saved', ...availabilityOf(user) });
+  } catch (error) {
+    sendError(res, error, { message: 'Failed to save availability' });
+  }
+});
 
 export default router;

@@ -7,9 +7,12 @@ import Order from './models/Order.js';
 import Review, { publicCustomerName } from './models/Review.js';
 import Counter from './models/Counter.js';
 import Message from './models/Message.js';
+import Notification from './models/Notification.js';
 import { DEMO_CATERERS, DEMO_CUSTOMERS, DEMO_PASSWORD, BASE_PROVIDER_EXTRAS } from './seed/demoData.js';
 import { seedCustomerJourney } from './seed/customerJourney.js';
 import { seedAdminQueue } from './seed/adminQueue.js';
+import { orderPrice, seededValidUntil } from './seed/prices.js';
+import { seedCalendar, seedNotifications } from './seed/bellAndCalendar.js';
 
 dotenv.config();
 
@@ -28,6 +31,7 @@ const seedData = async () => {
     await Review.deleteMany({});
     await Counter.deleteMany({});
     await Message.deleteMany({});
+    await Notification.deleteMany({});
     console.log('🗑️  Cleared existing data');
 
     // Create super admin user
@@ -80,6 +84,9 @@ const seedData = async () => {
     console.log(`🧪 Demo data for local use: ${demo.caterers} caterers, ${demo.packages} packages, ${demo.reviews} reviews (demo password: ${DEMO_PASSWORD})`);
     await seedCustomerJourney(customer);
     console.log('🧾 Sample orders, quotes and a message for customer@example.com');
+    await seedCalendar();
+    await seedNotifications(customer);
+    console.log('🔔 Notifications for customer@example.com and Dapur Mak Long; two closed days on its calendar');
     await seedAdminQueue(DEMO_PASSWORD);
     console.log('📋 One caterer application and one name change waiting for the super admin');
 
@@ -157,7 +164,7 @@ const seedDemoData = async (baseProvider) => {
         customerName: customer.fullName,
         customerPhone: customer.phone,
         customerEmail: customer.email,
-        totalAmount: pkg.isLumpSumPackage ? pkg.price : pkg.price * guests,
+        ...orderPrice(pkg, guests),
         status: 'completed',
         paymentStatus: 'paid',
         paymentMethod: 'manual_transfer',
@@ -206,7 +213,7 @@ const seedHistory = async (caterer, packages, customers, index) => {
       customerName: customer.fullName,
       customerPhone: customer.phone,
       customerEmail: customer.email,
-      totalAmount: pkg.isLumpSumPackage ? pkg.price : pkg.price * guests,
+      ...orderPrice(pkg, guests),
       status: 'completed',
       paymentStatus: 'paid',
       paymentMethod: 'manual_transfer',
@@ -244,6 +251,7 @@ const seedLiveWork = async (caterer, packages, customers, entry) => {
       additionalRequests: q.notes,
       status: q.status || 'pending',
       quotedAmount: q.quotedAmount ?? null,
+      validUntil: seededValidUntil(q.status, created, daysFromNow(q.inDays)),
       adminNotes: q.message || '',
       createdAt: created,
       updatedAt: created
@@ -268,7 +276,7 @@ const seedLiveWork = async (caterer, packages, customers, entry) => {
       customerPhone: customer.phone,
       customerEmail: customer.email,
       specialRequests: o.notes,
-      totalAmount: pkg.isLumpSumPackage ? pkg.price : pkg.price * guests,
+      ...orderPrice(pkg, guests),
       status: o.status,
       paymentStatus: o.paymentStatus,
       paymentMethod: 'manual_transfer',

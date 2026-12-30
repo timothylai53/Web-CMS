@@ -113,6 +113,16 @@ const userSchema = new mongoose.Schema({
     type: [String],
     default: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']
   },
+  // Availability: days the caterer takes no bookings ('YYYY-MM-DD'), and how many events
+  // they can cater on one day (null = no limit). See utils/availability.js
+  blockedDates: {
+    type: [String],
+    default: []
+  },
+  maxEventsPerDay: {
+    type: Number,
+    default: null
+  },
   operatingHours: {
     type: Object,
     default: {

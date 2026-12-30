@@ -12,14 +12,17 @@ A multi-provider catering marketplace built solo as my Final Year Project at Uni
 - Customise a package's food, drinks and desserts within its limits, with the price updating live as the guest count (pax) changes
 - Request a quote with event details, dietary notes and special requests (guests can fill in the form first and sign in to send it)
 - Accept a quote and pay online with Stripe (card, FPX, GrabPay) or by bank transfer / DuitNow QR
-- Order history with cancellation and 1–5 star reviews, quotation tracking, and chat with the caterer
+- Order history with cancellation, PDF receipts and 1–5 star reviews, quotation tracking, and chat with the caterer
+- Dates a caterer can't take (too soon, closed or fully booked) are flagged before the request is sent; quotes are valid for 7 days
+- Notifications in the top bar for quotes, payments and order updates
 - **CaterFlow AI**: a Gemini-powered assistant that recommends caterers and packages based on budget, guest count and location
 
 **Catering providers**
 - Sign up with an F&B licence; super admin approval required
 - Menu and package management, isolated per provider
 - Order and quotation handling, event calendar, and delivery status tracking
-- Kitchen inventory, equipment and logistics tracking
+- Close days on the calendar and limit bookings per day; notifications for new requests, payments and reviews
+- Kitchen inventory, equipment and logistics tracking, with pack lists started from an order
 - Sales reports and a dashboard
 
 **Super admin**
@@ -166,6 +169,7 @@ the three can stay signed in side by side). Run the seed again afterwards to res
    Card, FPX and GrabPay go through Stripe and need a Stripe test key in `backend/.env`.
 3. The confirmation page shows the order number and "Verifying payment".
 4. Open **Messages** (`/chat`): there is an unread message from Golden Dragon. Reply to it.
+5. The bell on the top bar lists Jane's notifications. Clicking one marks it read and opens its page.
 
 ### 3. Caterer: verify the transfer and run the order (Golden Dragon)
 
@@ -182,7 +186,7 @@ the three can stay signed in side by side). Run the seed again afterwards to res
    completed with **Write a review** if you finished it in step 3.
 2. The completed **Rasa Fusion Kitchen** order also shows **Write a review**: give it stars and a comment.
    The review appears on Rasa Fusion's profile page and in that caterer's **Reviews** page.
-   The Dapur Mak Long order shows "Reviewed ★5".
+   The Dapur Mak Long order shows "Reviewed ★5". Paid orders have a **Receipt** button that downloads a PDF.
 3. **My account** (`/account`) edits Jane's details and password.
 
 ### 5. Caterer with a busy shop (Dapur Mak Long)
@@ -192,7 +196,10 @@ Sign in as Mak Long to show the rest of the seller portal:
 - **Dashboard**: new quote requests, an order to confirm, a transfer to verify and events this week.
 - **Quotations**: open a request and price it on the full-page editor; the PDF preview updates as you
   type. Aisyah's and Hafiz's requests are still waiting.
-- **Events**: the month calendar and the "coming up" list.
+- **Events**: the month calendar and the "coming up" list. Two days are closed (striped); pick a day
+  to close or reopen it, and set how many events Mak Long can take in a day (2 in the seed).
+- **Orders**: in an order's details, **Pack list** starts a pack list in **Logistics** with the event filled in.
+- **Notifications**: new quote requests, payments and reviews, with an unread badge in the sidebar.
 - **Packages & dishes**, **Inventory** and **Logistics**: menus, stock alerts and equipment pack lists.
 - **Reports**: booked and paid value for a period, with CSV and PDF export.
 - **Shop profile**: cover photo, logo, gallery, opening hours, documents and bank details.
@@ -261,11 +268,12 @@ in-page dialogs and messages instead of browser pop-ups.
 | Quotations | `/provider/quotations` | Price a request on a full-page editor with a PDF preview, edit a sent quote |
 | Reviews | `/provider/reviews` | Average rating and every review from completed orders |
 | Packages & dishes | `/provider/menu` | Packages (per guest or lump sum) and the dishes customers can pick in each |
-| Events | `/provider/events` | Month calendar and a "coming up" list of confirmed events |
+| Events | `/provider/events` | Month calendar and a "coming up" list of confirmed events; close days and set a bookings-per-day limit |
 | Inventory | `/provider/inventory` | Ingredients and equipment, stock adjustments, low-stock and expiry alerts |
 | Logistics | `/provider/logistics` | Pack lists per event: check equipment out, check it back in with damage or loss |
 | Reports | `/provider/reports` | Booked and paid value for a period, orders by status, top packages, CSV and PDF export |
 | Messages | `/provider/chat` | Chat with customers |
+| Notifications | `/provider/notifications` | New requests, accepted and declined quotes, orders, payments and reviews |
 | Shop profile | `/provider/profile` | Cover photo, logo, gallery, order rules, opening hours, documents, banking, password |
 
 To try it with full demo data, sign in as a demo caterer, e.g. **maklong@demo.caterflow.local** /

@@ -1,11 +1,13 @@
 import express from 'express';
 import Order from '../models/Order.js';
+import User from '../models/User.js';
 import { Package } from '../models/Menu.js';
 import { authenticate, isAdmin } from '../middleware/auth.js';
 import { sendOrderCreatedEmails, sendOrderStatusEmail } from '../services/emailService.js';
-import { computeOrderTotal, toCents, loadPayableQuotation } from '../services/pricing.js';
+import { priceBreakdown, toCents, loadPayableQuotation } from '../services/pricing.js';
 import { getStripe } from './payment.js';
 import { sendError, validateObjectId } from '../utils/errors.js';
+import { notify, money, eventDay } from '../services/notifications.js';
 
 const router = express.Router();
 router.param('id', validateObjectId);
@@ -102,7 +104,7 @@ router.post('/', authenticate, async (req, res) => {
     }
 
     // Price, pax, provider and package come from the quotation, not the browser
-    const totalAmount = computeOrderTotal(quotation.quotedAmount);
+    const { subtotal, serviceFee, deliveryFee, total: totalAmount } = priceBreakdown(quotation.quotedAmount);
     const paymentMethod = PAYMENT_METHODS.includes(req.body.paymentMethod) ? req.body.paymentMethod : 'card';
 
     let paymentStatus = 'pending';
@@ -142,6 +144,9 @@ router.post('/', authenticate, async (req, res) => {
       selectedDrinks: quotation.selectedDrinks || [],
       selectedCakes: quotation.selectedCakes || [],
       specialRequests: typeof req.body.specialRequests === 'string' ? req.body.specialRequests : '',
+      subtotal,
+      serviceFee,
+      deliveryFee,
       totalAmount,
       paymentStatus,
       paymentMethod,
@@ -154,6 +159,16 @@ router.post('/', authenticate, async (req, res) => {
       .populate('userId', 'username email')
       .populate('packageId')
       .populate('providerId', 'businessName email');
+
+    await notify(order.providerId, {
+      type: 'order-placed',
+      title: `New order ${order.orderNumber}`,
+      body: paymentMethod === 'manual_transfer'
+        ? `${order.customerName} paid ${money(totalAmount)} by bank transfer. Check the bank transfer and mark it as paid.`
+        : `${order.customerName} paid ${money(totalAmount)} online for ${eventDay(order.eventDate)}.`,
+      link: '/provider/orders',
+      refId: order._id
+    });
 
     await sendOrderCreatedEmails({
       customerEmail: populatedOrder?.customerEmail || populatedOrder?.userId?.email,
@@ -246,6 +261,8 @@ router.post('/:id/verify-payment', authenticate, async (req, res) => {
       }
     }
 
+    // The caterer's name is shown on the receipt
+    await order.populate('providerId', 'businessName');
     res.json({ message: 'Payment status checked', order });
   } catch (error) {
     console.error('Error verifying payment:', error);
@@ -269,6 +286,13 @@ router.put('/:id/cancel', authenticate, async (req, res) => {
 
     order.status = 'cancelled';
     await order.save();
+    await notify(order.providerId, {
+      type: 'order-cancelled',
+      title: `${order.customerName} cancelled order ${order.orderNumber}`,
+      body: `The event on ${eventDay(order.eventDate)} is off, and the day is free again.`,
+      link: '/provider/orders',
+      refId: order._id
+    });
     res.json({ message: 'Order cancelled', order });
   } catch (error) {
     sendError(res, error, { message: 'Server error', error: error.message });
@@ -278,6 +302,37 @@ router.put('/:id/cancel', authenticate, async (req, res) => {
 // A finished order stays finished: reopening a cancelled one could leave two active orders
 // for one quotation, and a completed one may already be paid out and reviewed
 const FINAL_STATUSES = ['completed', 'cancelled'];
+
+// What the customer is told when the caterer moves their order on
+const STATUS_TITLES = {
+  confirmed: caterer => `${caterer} confirmed your order`,
+  preparing: caterer => `${caterer} is preparing your order`,
+  completed: caterer => `Your event with ${caterer} is complete`,
+  cancelled: caterer => `${caterer} cancelled your order`
+};
+
+const notifyCustomer = async (order, field) => {
+  const caterer = (await User.findById(order.providerId).select('businessName'))?.businessName || 'Your caterer';
+  const common = { link: '/orders', refId: order._id };
+  if (field === 'paymentStatus' && order.paymentStatus === 'paid') {
+    await notify(order.userId, {
+      ...common,
+      type: 'payment-received',
+      title: `Payment received for ${order.orderNumber}`,
+      body: `${caterer} has confirmed your payment of ${money(order.totalAmount)}. Your receipt is in My orders.`
+    });
+  }
+  if (field === 'status' && STATUS_TITLES[order.status]) {
+    await notify(order.userId, {
+      ...common,
+      type: 'order-status',
+      title: STATUS_TITLES[order.status](caterer),
+      body: order.status === 'completed'
+        ? 'How did it go? You can leave a review in My orders.'
+        : `Order ${order.orderNumber} · ${eventDay(order.eventDate)}`
+    });
+  }
+};
 
 // Generic "update one field" handler for the provider status endpoints
 const providerFieldUpdate = (field) => async (req, res) => {
@@ -289,8 +344,10 @@ const providerFieldUpdate = (field) => async (req, res) => {
       return res.status(400).json({ message: `This order is ${order.status}, so its status can't change.` });
     }
 
+    const previous = order[field];
     order[field] = req.body[field];
     await order.save(); // runs schema enum validation
+    if (order[field] !== previous) await notifyCustomer(order, field);
 
     await order.populate([
       { path: 'userId', select: 'username email' },

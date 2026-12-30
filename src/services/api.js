@@ -164,4 +164,18 @@ export const chatAPI = {
   getUnreadCount: () => api.get('/chat/unread-count')
 }
 
+// Notification bell
+export const notificationAPI = {
+  list: () => api.get('/notifications'),
+  markRead: (id) => api.put(`/notifications/${id}/read`),
+  markAllRead: () => api.put('/notifications/read-all')
+}
+
+// Caterer's blocked days and daily limit; customers read the public calendar
+export const availabilityAPI = {
+  mine: () => api.get('/provider/availability'),
+  save: (data) => api.put('/provider/availability', data),
+  forCaterer: (id) => api.get(`/caterers/${id}/availability`)
+}
+
 export default api

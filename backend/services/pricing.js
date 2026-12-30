@@ -12,10 +12,14 @@ export const DELIVERY_FEE = 50;
 
 const round2 = (value) => Math.round(value * 100) / 100;
 
-export const computeOrderTotal = (quotedAmount) => {
-  const subtotal = Number(quotedAmount) || 0;
-  return round2(subtotal + subtotal * SERVICE_FEE_RATE + DELIVERY_FEE);
+// The lines of the receipt: the quoted amount, the service fee and delivery
+export const priceBreakdown = (quotedAmount) => {
+  const subtotal = round2(Number(quotedAmount) || 0);
+  const serviceFee = round2(subtotal * SERVICE_FEE_RATE);
+  return { subtotal, serviceFee, deliveryFee: DELIVERY_FEE, total: round2(subtotal + serviceFee + DELIVERY_FEE) };
 };
+
+export const computeOrderTotal = (quotedAmount) => priceBreakdown(quotedAmount).total;
 
 export const toCents = (amount) => Math.round(Number(amount) * 100);
 

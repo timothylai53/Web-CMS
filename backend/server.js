@@ -15,6 +15,7 @@ import userRoutes from './routes/user.js';
 import adminRoutes from './routes/admin.js';
 import providerRoutes from './routes/provider.js';
 import inventoryRoutes from './routes/inventory.js';
+import notificationRoutes from './routes/notifications.js';
 import chatRoutes from './routes/chat.js';
 import paymentRoutes from './routes/payment.js';
 import aiRoutes from './routes/aiRoutes.js';
@@ -69,6 +70,7 @@ app.use('/api/payment', paymentRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/caterers', catererRoutes);
 app.use('/api/reviews', reviewRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {
