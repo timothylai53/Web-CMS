@@ -15,6 +15,11 @@ describe('resolveAssetUrl', () => {
     expect(resolveAssetUrl('/images/b.png', API)).toBe('http://localhost:5000/images/b.png')
   })
 
+  it('keeps the signature on private file links (slips, quote PDFs, chat files)', () => {
+    const link = '/uploads/slips/slip-ab.png?expires=1798700000&sig=' + 'f'.repeat(64)
+    expect(resolveAssetUrl(link, API)).toBe(`http://localhost:5000/api${link}`)
+  })
+
   it('returns an empty string for missing paths', () => {
     expect(resolveAssetUrl('', API)).toBe('')
     expect(resolveAssetUrl(null, API)).toBe('')

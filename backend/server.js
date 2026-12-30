@@ -21,6 +21,7 @@ import paymentRoutes from './routes/payment.js';
 import aiRoutes from './routes/aiRoutes.js';
 import { scheduleHousekeeping } from './services/housekeeping.js';
 import { securityHeaders, limit } from './middleware/security.js';
+import { PRIVATE_FOLDERS, PUBLIC_FOLDERS, requireSignedLink, signPrivateLinks } from './utils/fileLinks.js';
 import catererRoutes from './routes/caterers.js';
 import reviewRoutes from './routes/reviews.js';
 import { checkEnv } from './utils/env.js';
@@ -63,11 +64,20 @@ app.use(PICTURE_ROUTES, express.json({ limit: '50mb' }));
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 
-// Serve uploaded files
+// Serve uploaded files, one folder at a time so nothing else under uploads is reachable.
+// Photos are public; slips, quote PDFs and chat files need the signed link the API hands out.
 // nosniff: browsers use the type the server sends instead of guessing from the content
-app.use('/api/uploads', express.static(path.join(__dirname, 'uploads'), {
+const serveUploads = folder => express.static(path.join(__dirname, 'uploads', folder), {
   setHeaders: res => res.set('X-Content-Type-Options', 'nosniff')
-}));
+});
+for (const folder of PUBLIC_FOLDERS) app.use(`/api/uploads/${folder}`, serveUploads(folder));
+for (const folder of PRIVATE_FOLDERS) {
+  app.use(`/api/uploads/${folder}`, requireSignedLink(folder), (req, res, next) => {
+    res.set({ 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' });
+    next();
+  }, serveUploads(folder));
+}
+app.set('json replacer', signPrivateLinks);
 
 // Routes
 app.use('/api/auth', authRoutes);

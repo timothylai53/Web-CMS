@@ -32,7 +32,7 @@ test('a customer attaches a transfer slip, and the caterer sees it and is told',
   const order = await placeOrder();
   const r = await sendSlip(order);
   assert.equal(r.status, 200, r.data?.message);
-  assert.match(r.data.order.transferSlip.url, /^\/uploads\/slips\/slip-[a-f0-9]{32}\.png$/);
+  assert.match(r.data.order.transferSlip.url, /^\/uploads\/slips\/slip-[a-f0-9]{32}\.png\?expires=\d+&sig=/);
   assert.ok(r.data.order.transferSlip.uploadedAt);
 
   const file = await fetch(API + r.data.order.transferSlip.url);
@@ -41,7 +41,7 @@ test('a customer attaches a transfer slip, and the caterer sees it and is told',
 
   const forCaterer = (await call('GET', '/orders', caterer.token)).data;
   const listed = (Array.isArray(forCaterer) ? forCaterer : forCaterer.orders).find(o => o._id === order._id);
-  assert.equal(listed.transferSlip.url, r.data.order.transferSlip.url);
+  assert.equal(listed.transferSlip.url.split('?')[0], r.data.order.transferSlip.url.split('?')[0]);
 
   const n = (await call('GET', '/notifications', caterer.token)).data.notifications.find(x => String(x.refId) === order._id && x.type === 'transfer-slip');
   assert.ok(n, 'caterer notified');
@@ -54,7 +54,7 @@ test('sending a new slip replaces the old one, and puts a rejected transfer back
   await call('PUT', `/orders/${order._id}/payment`, caterer.token, { paymentStatus: 'pending' });
   const second = await sendSlip(order, customer.token, { name: 'slip.pdf', type: 'application/pdf', content: '%PDF-1.4' });
   assert.equal(second.status, 200, second.data?.message);
-  assert.notEqual(second.data.order.transferSlip.url, first);
+  assert.notEqual(second.data.order.transferSlip.url.split('?')[0], first.split('?')[0]);
   assert.equal(second.data.order.paymentStatus, 'pending_verification');
   assert.equal((await fetch(API + first)).status, 404, 'old slip removed');
 });

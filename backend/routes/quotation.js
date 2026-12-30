@@ -17,6 +17,7 @@ import { quoteValidUntil, isQuoteExpired } from '../utils/quoteExpiry.js';
 import { dayKey, dayRange, formatDay } from '../utils/availability.js';
 import { notify, money, eventDay } from '../services/notifications.js';
 import { reopenLapsedQuotes } from '../services/quoteLapse.js';
+import { withoutLinkSignature } from '../utils/fileLinks.js';
 
 const router = express.Router();
 router.param('id', validateObjectId);
@@ -311,6 +312,8 @@ router.put('/:id', authenticate, isAdmin, async (req, res) => {
     if (!existing) return;
 
     const updates = pick(req.body, PROVIDER_UPDATE_FIELDS);
+    // The app sends back the signed link it was given; the plain path is what gets stored
+    if (updates.quotationPdfUrl != null) updates.quotationPdfUrl = withoutLinkSignature(String(updates.quotationPdfUrl));
     if (updates.status !== undefined && !PROVIDER_STATUSES.includes(updates.status)) {
       return res.status(400).json({ message: 'Invalid quotation status' });
     }

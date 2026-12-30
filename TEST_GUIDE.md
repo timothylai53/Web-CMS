@@ -51,6 +51,7 @@ npm test                    # in another
 | `transferSlips.test.mjs` | Customers attach a slip (photo or PDF) to a bank transfer; a new one replaces the old; only while unchecked; the caterer is told |
 | `quoteRequests.test.mjs` | A second open request for the same package and day is flagged, unless the customer insists |
 | `housekeeping.test.mjs` | The hourly tidy-up: expired requests, unconfirmed orders cancelled, reminders, paid orders completed after a week; running twice changes nothing |
+| `fileLinks.test.mjs` | Slips, quote PDFs and chat files open only from the signed link the API gives (bare, changed or expired links refused); photos stay public; a signed quote PDF link sent back is stored plain |
 | `security.test.mjs` | Security headers; request limits refuse with 429 and Retry-After, per address or per account |
 | `authorization.test.mjs` | Every order, quote, menu, stock and notification route tried as another customer, another caterer and signed out; extra fields can't change owners or prices; filters in the address match plain values only; size limits; no reply carries a password hash |
 | `indexes.test.mjs` | The busiest queries use a database index (checked against MongoDB's query plan) |

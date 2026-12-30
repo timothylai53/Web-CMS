@@ -34,7 +34,7 @@ test('an uploaded chat file is saved with an extension that matches its type', a
   const r = await upload('/chat/send-file', customer, 'file',
     { name: 'page.html', type: 'text/plain', content: '<script>alert(1)</script>' }, { receiverId: caterer.id });
   assert.equal(r.status, 201, r.data?.message);
-  assert.match(r.data.fileUrl, /\.txt$/);
+  assert.match(r.data.fileUrl, /\.txt\?expires=/);
 
   const file = await fetch(API + r.data.fileUrl);
   assert.match(file.headers.get('content-type'), /^text\/plain/);
