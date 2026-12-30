@@ -9,6 +9,7 @@ import User from '../models/User.js';
 import { authenticate } from '../middleware/auth.js';
 import { sendError, validateObjectId } from '../utils/errors.js';
 import { extensionFor } from '../utils/uploads.js';
+import { chatRefusal } from '../services/chatRules.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -145,9 +146,13 @@ router.post('/send', authenticate, async (req, res) => {
       return res.status(400).json({ message: 'You cannot send a message to yourself' });
     }
 
-    const receiver = await User.findById(receiverId);
+    const receiver = await User.findById(receiverId).select('role approvalStatus isActive');
     if (!receiver) {
       return res.status(404).json({ message: 'Receiver not found' });
+    }
+    const refusal = await chatRefusal(req.user, receiver);
+    if (refusal) {
+      return res.status(403).json({ message: refusal });
     }
 
     const newMessage = new Message({
@@ -180,10 +185,15 @@ router.post('/send-file', authenticate, upload.single('file'), async (req, res) 
       return res.status(400).json({ message: 'You cannot send a message to yourself' });
     }
 
-    const receiver = await User.findById(receiverId);
+    const receiver = await User.findById(receiverId).select('role approvalStatus isActive');
     if (!receiver) {
       fs.unlink(file.path, () => {});
       return res.status(404).json({ message: 'Receiver not found' });
+    }
+    const refusal = await chatRefusal(req.user, receiver);
+    if (refusal) {
+      fs.unlink(file.path, () => {});
+      return res.status(403).json({ message: refusal });
     }
 
     // Determine message type from mimetype

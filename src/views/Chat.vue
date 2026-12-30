@@ -408,7 +408,7 @@ export default {
         this.$nextTick(() => { this.scrollToBottom() })
         await chatStore.fetchConversations()
       } catch (error) {
-        this.chatError = "Your message wasn't sent. Check your connection and try again."
+        this.chatError = error.response?.data?.message || "Your message wasn't sent. Check your connection and try again."
       } finally {
         this.sending = false
       }
@@ -427,7 +427,7 @@ export default {
         this.$nextTick(() => { this.scrollToBottom() })
         await chatStore.fetchConversations()
       } catch (error) {
-        this.chatError = "Your file wasn't sent. Please try again."
+        this.chatError = error.response?.data?.message || "Your file wasn't sent. Please try again."
       } finally {
         this.sending = false
       }
