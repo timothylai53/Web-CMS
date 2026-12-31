@@ -12,7 +12,7 @@ A multi-provider catering marketplace built solo as my Final Year Project at Uni
 - Customise a package's food, drinks and desserts within its limits, with the price updating live as the guest count (pax) changes
 - Request a quote with event details, dietary notes and special requests (anyone can browse caterers; opening a caterer or package asks visitors to sign in or register, then brings them back)
 - Accept a quote and pay online with Stripe (card, FPX, GrabPay) or by bank transfer / DuitNow QR, attaching the transfer slip
-- Order history with cancellation (or a cancellation request once confirmed) and refunds, PDF receipts and 1–5 star reviews, quotation tracking, and chat with the caterer
+- Order history with cancellation (or a cancellation request once confirmed) and refunds, branded PDF receipts and 1–5 star reviews, quotation tracking, and chat with the caterer
 - Dates a caterer can't take (too soon, closed or fully booked) are flagged before the request is sent; quotes are valid for 7 days, and sending the same request twice asks first
 - Notifications in the top bar for quotes, payments and order updates
 - **CaterFlow AI**: a Gemini-powered assistant that recommends caterers and packages based on budget, guest count and location
@@ -21,9 +21,10 @@ A multi-provider catering marketplace built solo as my Final Year Project at Uni
 - Sign up with an F&B licence; super admin approval required
 - Menu and package management, isolated per provider
 - Order and quotation handling, event calendar, and delivery status tracking
+- Pricing a request starts from a suggested price worked out with the same rules as the estimate the customer saw (group discounts, extra guests on fixed-price sets, waiters and venue only if asked for); the quote goes out as a branded PDF whose lines add up to the total
 - Close days on the calendar and limit bookings per day; notifications for new requests, payments and reviews
 - Kitchen inventory, equipment and logistics tracking, with pack lists started from an order
-- Sales reports and a dashboard
+- Sales reports and a dashboard, with CSV and PDF export
 - Reminders to mark finished events completed; paid orders are completed for them a week after the event
 
 **Super admin**
@@ -42,8 +43,11 @@ A multi-provider catering marketplace built solo as my Final Year Project at Uni
 - Security headers on every API response, and request limits (per address, plus per account for
   quote requests, chat messages and the AI assistant)
 - File uploads in chat
-- Automated tests: Vitest unit tests (frontend) and API tests (backend), including one test that
-  walks a whole booking from search to review
+- Private files (transfer slips, quote PDFs, chat attachments) open only from a signed link that lasts
+  12 hours; the API hands it to whoever may see the order, quote or conversation. Photos stay public
+- Automated tests: Vitest unit tests (frontend), API tests (backend, including one that walks a whole
+  booking from search to review) and Playwright browser tests (a customer and a caterer book, price,
+  pay and download a receipt; every page opens without errors), plus ESLint code checks
 
 ## Tech stack
 
@@ -54,7 +58,7 @@ A multi-provider catering marketplace built solo as my Final Year Project at Uni
 | Database | MongoDB |
 | Integrations | Stripe (payments), SendGrid (email), Google Gemini (AI assistant) |
 | Auth | JWT, bcrypt |
-| Testing | Vitest, Node test runner |
+| Testing | Vitest, Node test runner, Playwright, ESLint |
 
 ## Project structure
 
@@ -142,9 +146,10 @@ npm test                    # API tests: needs the backend running on :5000 and 
 
 The API tests add "Test Biz" caterers to the database; run `npm run seed` again afterwards for a clean storefront.
 
-Both suites run on GitHub Actions for every push and pull request
-([`.github/workflows/tests.yml`](.github/workflows/tests.yml)): the frontend tests and build, and the API
-tests against a fresh MongoDB loaded with the seed.
+Everything runs on GitHub Actions for every push and pull request
+([`.github/workflows/tests.yml`](.github/workflows/tests.yml)), in three jobs: lint, frontend tests and
+build; the API tests against a fresh MongoDB loaded with the seed; and the browser tests in Chromium
+against their own seeded database.
 
 ## Demo walkthrough
 
